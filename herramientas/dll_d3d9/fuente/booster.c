@@ -197,7 +197,19 @@ static int bo_gdip_anim(const wchar_t *ruta, BO_ANIM *a)
     return 1;
 }
 
-/* cualquier imagen → BO_ANIM (un TGA es un cuadro) */
+/* ★ 28-nov: ¿es una tira de cuadros del creador? (TGA con el id «N2TIRA»: los cuadros, cuadrados, uno debajo del otro) */
+static int bo_tga_tira(const wchar_t *ruta)
+{
+    BYTE b[24];
+    DWORD l = 0;
+    HANDLE f = CreateFileW(ruta, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE) return 0;
+    int ok = ReadFile(f, b, 24, &l, NULL) && l == 24 && b[0] == 6 && !memcmp(b + 18, "N2TIRA", 6);
+    CloseHandle(f);
+    return ok;
+}
+
+/* cualquier imagen → BO_ANIM (un TGA es un cuadro, salvo la tira del creador) */
 static int bo_anim_cargar(const wchar_t *ruta, BO_ANIM *a)
 {
     ZeroMemory(a, sizeof(*a));
@@ -206,6 +218,21 @@ static int bo_anim_cargar(const wchar_t *ruta, BO_ANIM *a)
         int w = 0, h = 0;
         DWORD *px = pdr_cargar(ruta, &w, &h);
         if (!px) return 0;
+        if (w > 0 && h > w && h % w == 0 && h / w <= BO_MAX_CUADROS && bo_tga_tira(ruta)) {
+            int n = h / w;
+            a->px = (DWORD **)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, n * sizeof(DWORD *));
+            a->ms = (int *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, n * sizeof(int));
+            for (int i = 0; a->px && a->ms && i < n; i++) {
+                DWORD *c = (DWORD *)HeapAlloc(GetProcessHeap(), 0, (SIZE_T)w * w * 4);
+                if (!c) break;
+                CopyMemory(c, px + (SIZE_T)i * w * w, (SIZE_T)w * w * 4);
+                a->px[i] = c; a->ms[i] = 70; a->total += 70; a->n++;
+            }
+            HeapFree(GetProcessHeap(), 0, px);
+            a->w = w; a->h = w;
+            if (!a->n) { bo_anim_soltar(a); return 0; }
+            return 1;
+        }
         a->px = (DWORD **)HeapAlloc(GetProcessHeap(), 0, sizeof(DWORD *));
         a->ms = (int *)HeapAlloc(GetProcessHeap(), 0, sizeof(int));
         if (!a->px || !a->ms) { HeapFree(GetProcessHeap(), 0, px); bo_anim_soltar(a); return 0; }

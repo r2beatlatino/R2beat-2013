@@ -6,7 +6,8 @@
 enum { B_BO_LLENO = 90, B_BO_LLENO_Q, B_BO_VACIO, B_BO_VACIO_Q, B_BO_TENIR, B_BO_TENIR_Q, B_BO_MARCO, B_BO_MARCO_Q,
        B_BO_IZQ, B_BO_DER, B_BO_ARR, B_BO_ABA, B_BO_CENTRO,
        B_BO_AURA, B_BO_AURA_Q, B_BO_TENIR_IMG, B_BO_AURA_MENOS, B_BO_AURA_MAS,
-       B_BO_ANIM_MENOS, B_BO_ANIM_MAS };   /* ★ 28-nov */
+       B_BO_ANIM_MENOS, B_BO_ANIM_MAS,   /* ★ 28-nov */
+       B_BC_ABRIR, B_BC_VOLVER, B_BC_C1, B_BC_C2, B_BC_CAMBIAR, B_BC_AZAR, B_BC_CREAR };   /* ★ 28-nov: el creador */
 
 /* ★ 28-nov (anonimo03): el booster en su pestaña, con lo del AutoCtrl del ToolBit: el lleno que parpadea (lleno_2), el
  *   marco grande y el AURA alrededor del botón, TEÑIR CON IMAGEN y las listas de EJEMPLOS
@@ -254,8 +255,11 @@ static void bo_mover(int dx, int dy)
     if (!g_bo_mover_activo) bo_aviso(L"⚠ Mover no está enganchado (mira d3d9_proxy.log).");
 }
 
+#include "n2h_booster_crear.c"          /* ★ 28-nov: «Crear el mío…» */
+
 static int bo_comando(int ref)
 {
+    if (bc_comando(ref)) return 1;
     int paso = (GetKeyState(VK_SHIFT) & 0x8000) ? 20 : 4;
     switch (ref) {
     case B_BO_LLENO: bo_elegir(1); return 1;
@@ -377,7 +381,8 @@ static void bo_maquetar(void)
     }
     n2_lienzo(N2P_BO);
     const int Y0 = 8;
-    n2_lbl(8, Y0, 330, 20, L"El botón del booster (AutoCtrl) en la carrera", N2_C_ACENTO, N2_IZQ);
+    n2_lbl(8, Y0, 226, 20, L"El botón del booster en la carrera", N2_C_ACENTO, N2_IZQ);
+    n2_boton(236, Y0 - 2, 102, 24, L"Crear el mío...", B_BC_ABRIR);   /* ★ 28-nov */
     g_bo_vista = CreateWindowExW(0, L"N2HBooster", L"", WS_CHILD | WS_VISIBLE, 3 + 8, 3 + Y0 + 22, 332, 118,
                                  g_n2_pag[N2P_BO], NULL, GetModuleHandleA(NULL), NULL);
     int y = Y0 + 146;
@@ -428,4 +433,5 @@ static void bo_maquetar(void)
                               L"(4 px; con Mayús, 20; «0» = centrar)."));
     for (int k = 0; k < BO_N; k++) bo_mini_armar(k);
     bo_pos_texto();
+    bc_maquetar();                                           /* ★ 28-nov: la página del creador (escondida) */
 }
