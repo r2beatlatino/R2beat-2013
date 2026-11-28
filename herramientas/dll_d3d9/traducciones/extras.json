@@ -153,5 +153,475 @@
  "Como espectador: a porcentagem (PD) de cada corredor no seu cartão, ao vivo.",
  "관전 중: 각 주자의 카드에 퍼센트(PD)를 실시간으로 표시합니다.",
  "观战时：在每位跑者的卡片上实时显示百分比（PD）。",
- "観戦中：各ランナーのカードにパーセント（PD）をライブで表示します。"]
+ "観戦中：各ランナーのカードにパーセント（PD）をライブで表示します。"],
+"Piedras": [
+ "Pedras",
+ "돌",
+ "石头",
+ "ストーン"],
+"Aura": [
+ "Aura",
+ "오라",
+ "光环",
+ "オーラ"],
+"Aura...": [
+ "Aura...",
+ "오라...",
+ "光环...",
+ "オーラ..."],
+"Aura %d %%": [
+ "Aura %d %%",
+ "오라 %d %%",
+ "光环 %d %%",
+ "オーラ %d %%"],
+"Botón": [
+ "Botão",
+ "버튼",
+ "按钮",
+ "ボタン"],
+"Teñido": [
+ "Tingido",
+ "염색",
+ "染色",
+ "染め"],
+"Teñir (color)...": [
+ "Tingir (cor)...",
+ "염색 (색)...",
+ "染色（颜色）...",
+ "染める（色）..."],
+"Teñir (imagen)...": [
+ "Tingir (imagem)...",
+ "염색 (이미지)...",
+ "染色（图片）...",
+ "染める（画像）..."],
+"(elige un ejemplo)": [
+ "(escolha um exemplo)",
+ "(예시 선택)",
+ "（选择一个示例）",
+ "（例を選ぶ）"],
+"(no hay ejemplos)": [
+ "(sem exemplos)",
+ "(예시 없음)",
+ "（没有示例）",
+ "（例がありません）"],
+"Botón «%s» puesto%s.": [
+ "Botão «%s» colocado%s.",
+ "버튼 «%s» 적용됨%s.",
+ "已应用按钮«%s»%s。",
+ "ボタン «%s» を設定%s。"],
+" (el lleno parpadea)": [
+ " (o cheio pisca)",
+ " (가득 찬 버튼이 깜빡임)",
+ "（满格时闪烁）",
+ "（満タンで点滅）"],
+" (grande)": [
+ " (grande)",
+ " (큼)",
+ "（大）",
+ "（大）"],
+"No se pudo poner ese botón.": [
+ "Não foi possível colocar esse botão.",
+ "그 버튼을 적용할 수 없습니다.",
+ "无法应用该按钮。",
+ "そのボタンを設定できませんでした。"],
+"Sin aura.": [
+ "Sem aura.",
+ "오라 없음.",
+ "无光环。",
+ "オーラなし。"],
+"Sin teñido con imagen.": [
+ "Sem tingido com imagem.",
+ "이미지 염색 없음.",
+ "不使用图片染色。",
+ "画像染めなし。"],
+"el 2.º cuadro del lleno": [
+ "o 2.º quadro do cheio",
+ "가득 찬 버튼의 2번째 프레임",
+ "满格的第 2 帧",
+ "満タンの2コマ目"],
+"el aura": [
+ "a aura",
+ "오라",
+ "光环",
+ "オーラ"],
+"el teñido con imagen": [
+ "o tingido com imagem",
+ "이미지 염색",
+ "图片染色",
+ "画像染め"],
+"sin\\naura": [
+ "sem\\naura",
+ "오라\\n없음",
+ "无\\n光环",
+ "オーラ\\nなし"],
+"El botón se ajusta a 81 x 81. Un marco de más de 100 px y el aura van por afuera del botón. Un «…_lleno» con su «…_lleno_2» parpadea. Mover lleva también el de equipo y el fuego (4 px; con Mayús, 20; «0» = centrar).": [
+ "O botão se ajusta a 81 x 81. Uma moldura de mais de 100 px e a aura ficam do lado de fora do botão. Um «…_lleno» com seu «…_lleno_2» pisca. Mover leva também o de equipe e o fogo (4 px; com Shift, 20; «0» = centralizar).",
+ "버튼은 81 x 81에 맞춰집니다. 100 px보다 큰 테두리와 오라는 버튼 바깥에 그려집니다. «…_lleno»와 «…_lleno_2»가 함께 있으면 깜빡입니다. 이동하면 팀 버튼과 불꽃도 함께 움직입니다 (4 px; Shift는 20; «0» = 가운데).",
+ "按钮会缩放到 81 x 81。超过 100 px 的边框和光环画在按钮外面。有«…_lleno»和«…_lleno_2»时会闪烁。移动时团队按钮和火焰也一起移动（4 px；按 Shift 为 20；«0» = 居中）。",
+ "ボタンは 81 x 81 に合わせられます。100 px を超える枠とオーラはボタンの外側に描かれます。«…_lleno» と «…_lleno_2» があると点滅します。移動するとチームのボタンと炎も一緒に動きます（4 px、Shift で 20、«0» = 中央）。"],
+"Animación %d %%": [
+ "Animação %d %%",
+ "애니메이션 %d %%",
+ "动画 %d %%",
+ "アニメーション %d %%"],
+"Brillo cuando el impulsor está lleno": [
+ "Brilho quando o impulso está cheio",
+ "부스터가 가득 차면 빛나기",
+ "加速器充满时发光",
+ "ブースター満タンで光る"],
+"Aura sólo lleno": [
+ "Aura só cheio",
+ "가득 찰 때만 오라",
+ "仅满时光环",
+ "満タン時のみオーラ"],
+"Teñir sólo el lleno": [
+ "Tingir só o cheio",
+ "가득 찬 버튼만 염색",
+ "仅染色满格",
+ "満タンのみ染める"],
+"El botón del booster en la carrera": [
+ "O botão do impulso na corrida",
+ "레이스의 부스터 버튼",
+ "比赛中的加速按钮",
+ "レースのブースターボタン"],
+"Crear el mío...": [
+ "Criar o meu...",
+ "내 것 만들기...",
+ "创建我的...",
+ "自分のを作る..."],
+"Crea tu propio booster": [
+ "Crie seu próprio impulso",
+ "나만의 부스터 만들기",
+ "创建你自己的加速器",
+ "自分だけのブースターを作る"],
+"◄ Volver": [
+ "◄ Voltar",
+ "◄ 돌아가기",
+ "◄ 返回",
+ "◄ 戻る"],
+"Color 1...": [
+ "Cor 1...",
+ "색 1...",
+ "颜色 1...",
+ "色 1..."],
+"Color 2...": [
+ "Cor 2...",
+ "색 2...",
+ "颜色 2...",
+ "色 2..."],
+"Intercambiar": [
+ "Trocar",
+ "바꾸기",
+ "交换",
+ "入れ替え"],
+"Forma": [
+ "Forma",
+ "모양",
+ "形状",
+ "形"],
+"Símbolo": [
+ "Símbolo",
+ "기호",
+ "符号",
+ "シンボル"],
+"Estilo": [
+ "Estilo",
+ "스타일",
+ "风格",
+ "スタイル"],
+"Texto": [
+ "Texto",
+ "텍스트",
+ "文字",
+ "テキスト"],
+"(hasta 3 letras: «Ñ», «R2»...)": [
+ "(até 3 letras: «Ñ», «R2»...)",
+ "(최대 3글자: «Ñ», «R2»...)",
+ "（最多 3 个字：«Ñ»、«R2»...）",
+ "（3文字まで：«Ñ»、«R2»...）"],
+"Al azar": [
+ "Aleatório",
+ "무작위",
+ "随机",
+ "ランダム"],
+"Crear y poner": [
+ "Criar e colocar",
+ "만들고 적용",
+ "创建并应用",
+ "作って設定"],
+"Círculo": [
+ "Círculo",
+ "원",
+ "圆形",
+ "円"],
+"Cuadrado redondeado": [
+ "Quadrado arredondado",
+ "둥근 사각형",
+ "圆角方形",
+ "角丸の四角"],
+"Hexágono": [
+ "Hexágono",
+ "육각형",
+ "六边形",
+ "六角形"],
+"Rombo": [
+ "Losango",
+ "마름모",
+ "菱形",
+ "ひし形"],
+"Degradado": [
+ "Degradê",
+ "그라데이션",
+ "渐变",
+ "グラデーション"],
+"Neón": [
+ "Neon",
+ "네온",
+ "霓虹",
+ "ネオン"],
+"Cristal": [
+ "Cristal",
+ "크리스털",
+ "水晶",
+ "クリスタル"],
+"Sin aura": [
+ "Sem aura",
+ "오라 없음",
+ "无光环",
+ "オーラなし"],
+"Anillo de colores": [
+ "Anel de cores",
+ "색깔 고리",
+ "彩色光环",
+ "カラーリング"],
+"Chispas": [
+ "Faíscas",
+ "불꽃",
+ "火花",
+ "火花"],
+"Pulso": [
+ "Pulso",
+ "펄스",
+ "脉冲",
+ "パルス"],
+"Símbolos en órbita": [
+ "Símbolos em órbita",
+ "궤도를 도는 기호",
+ "环绕的符号",
+ "周回するシンボル"],
+"Sin símbolo": [
+ "Sem símbolo",
+ "기호 없음",
+ "无符号",
+ "シンボルなし"],
+"Estrella": [
+ "Estrela",
+ "별",
+ "星星",
+ "星"],
+"Rayo": [
+ "Raio",
+ "번개",
+ "闪电",
+ "稲妻"],
+"Corazón": [
+ "Coração",
+ "하트",
+ "爱心",
+ "ハート"],
+"Notas": [
+ "Notas",
+ "음표",
+ "音符",
+ "音符"],
+"Corona": [
+ "Coroa",
+ "왕관",
+ "皇冠",
+ "王冠"],
+"Flecha": [
+ "Seta",
+ "화살표",
+ "箭头",
+ "矢印"],
+"Copo de nieve": [
+ "Floco de neve",
+ "눈송이",
+ "雪花",
+ "雪の結晶"],
+"Flor": [
+ "Flor",
+ "꽃",
+ "花",
+ "花"],
+"Calavera": [
+ "Caveira",
+ "해골",
+ "骷髅",
+ "ドクロ"],
+"Yin yang": [
+ "Yin yang",
+ "음양",
+ "阴阳",
+ "陰陽"],
+"Texto (escríbelo abajo)": [
+ "Texto (escreva abaixo)",
+ "텍스트 (아래에 입력)",
+ "文字（在下方输入）",
+ "テキスト（下に入力）"],
+"Lleno, con el aura": [
+ "Cheio, com a aura",
+ "가득, 오라와 함께",
+ "满格，带光环",
+ "満タン、オーラ付き"],
+"Color 1 · Color 2": [
+ "Cor 1 · Cor 2",
+ "색 1 · 색 2",
+ "颜色 1 · 颜色 2",
+ "色 1 · 色 2"],
+"No se pudo escribir en la carpeta de los ejemplos.": [
+ "Não foi possível gravar na pasta de exemplos.",
+ "예시 폴더에 쓸 수 없습니다.",
+ "无法写入示例文件夹。",
+ "例のフォルダーに書き込めませんでした。"],
+"Listo: «%s» puesto (botón y aura). Queda en las listas de ejemplos.": [
+ "Pronto: «%s» colocado (botão e aura). Fica nas listas de exemplos.",
+ "완료: «%s» 적용 (버튼과 오라). 예시 목록에 남습니다.",
+ "完成：已应用«%s»（按钮和光环）。保存在示例列表中。",
+ "完了：«%s» を設定（ボタンとオーラ）。例のリストに残ります。"],
+"Listo: «%s» puesto (el botón). Queda en la lista de ejemplos.": [
+ "Pronto: «%s» colocado (o botão). Fica na lista de exemplos.",
+ "완료: «%s» 적용 (버튼). 예시 목록에 남습니다.",
+ "完成：已应用«%s»（按钮）。保存在示例列表中。",
+ "完了：«%s» を設定（ボタン）。例のリストに残ります。"],
+"No se pudo poner «%s».": [
+ "Não foi possível colocar «%s».",
+ "«%s»을(를) 적용할 수 없습니다.",
+ "无法应用«%s»。",
+ "«%s» を設定できませんでした。"],
+"Cambia los colores, la forma, el símbolo, el estilo y el aura: la vista se actualiza al momento. «Crear y poner» lo guarda como «mio N» en las listas de ejemplos y lo pone en la carrera.": [
+ "Mude as cores, a forma, o símbolo, o estilo e a aura: a prévia se atualiza na hora. «Criar e colocar» salva como «mio N» nas listas de exemplos e coloca na corrida.",
+ "색, 모양, 기호, 스타일, 오라를 바꾸면 미리보기가 바로 바뀝니다. «만들고 적용»은 예시 목록에 «mio N»으로 저장하고 레이스에 적용합니다.",
+ "更改颜色、形状、符号、风格和光环：预览会立即更新。«创建并应用»会将其另存为示例列表中的«mio N»并在比赛中使用。",
+ "色・形・シンボル・スタイル・オーラを変えるとプレビューがすぐ更新されます。«作って設定»で例のリストに «mio N» として保存し、レースで使います。"],
+"Octágono": [
+ "Octógono",
+ "팔각형",
+ "八边形",
+ "八角形"],
+"Escudo": [
+ "Escudo",
+ "방패",
+ "盾牌",
+ "盾"],
+"Engranaje": [
+ "Engrenagem",
+ "톱니바퀴",
+ "齿轮",
+ "歯車"],
+"Metal": [
+ "Metal",
+ "메탈",
+ "金属",
+ "メタル"],
+"Anillo doble": [
+ "Anel duplo",
+ "이중 링",
+ "双环",
+ "二重リング"],
+"Píxel": [
+ "Pixel",
+ "픽셀",
+ "像素",
+ "ピクセル"],
+"Rayos": [
+ "Raios",
+ "광선",
+ "光线",
+ "光線"],
+"Espiral": [
+ "Espiral",
+ "나선",
+ "螺旋",
+ "らせん"],
+"Arcoíris": [
+ "Arco-íris",
+ "무지개",
+ "彩虹",
+ "虹"],
+"Burbujas": [
+ "Bolhas",
+ "거품",
+ "泡泡",
+ "泡"],
+"Fuego": [
+ "Fogo",
+ "불꽃",
+ "火焰",
+ "炎"],
+"Sol": [
+ "Sol",
+ "해",
+ "太阳",
+ "太陽"],
+"Luna": [
+ "Lua",
+ "달",
+ "月亮",
+ "月"],
+"Pica": [
+ "Espadas",
+ "스페이드",
+ "黑桃",
+ "スペード"],
+"Diamante": [
+ "Ouros",
+ "다이아몬드",
+ "方块",
+ "ダイヤ"],
+"Trébol": [
+ "Paus",
+ "클로버",
+ "梅花",
+ "クラブ"],
+"Espadas": [
+ "Espadas cruzadas",
+ "검",
+ "双剑",
+ "剣"],
+"Caballo": [
+ "Cavalo",
+ "말",
+ "马",
+ "馬"],
+"Ancla": [
+ "Âncora",
+ "닻",
+ "锚",
+ "錨"],
+"Avión": [
+ "Avião",
+ "비행기",
+ "飞机",
+ "飛行機"],
+"Paz": [
+ "Paz",
+ "평화",
+ "和平",
+ "ピース"],
+"Pelota": [
+ "Bola",
+ "공",
+ "足球",
+ "ボール"],
+"Destello": [
+ "Brilho",
+ "반짝임",
+ "闪光",
+ "きらめき"],
+"Cometa": [
+ "Cometa",
+ "혜성",
+ "彗星",
+ "彗星"]
 }
