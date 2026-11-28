@@ -30,7 +30,7 @@ from .ajustes import ANTITRAMPA_CATEGORIAS, ANTITRAMPA_CLASIFICACION
 from .registro import log
 
 RIESGOS = ("informativo", "bajo", "medio", "alto", "critico")
-ESTADOS = ("nuevo", "revisado", "confirmado", "descartado", "sancionado")
+ESTADOS = ("nuevo", "revisado", "confirmado", "descartado", "sancionado", "permitido")
 _SIN_CLASIFICAR = ("conducta_anormal", "bajo", 30, "servidor")
 
 _cola = queue.Queue(maxsize=20000)
@@ -41,6 +41,10 @@ _vistos = {}                        # (sesión, regla, firma) -> (evento, cuando
 _vistos_lock = threading.Lock()
 _VISTOS_MAX = 20000
 _suscriptores = []                  # funciones a avisar con cada evento NUEVO (el tablero, para el tiempo real)
+_permitidos = None                  # ★ 28-nov: {(regla, firma)} de `antitrampa_permitidos` (None = sin leer todavía)
+_permitidos_lock = threading.Lock()
+# ★ 28-nov: los eventos anotados ANTES de la columna `firma` la tienen en su evidencia (sólo estas reglas la ponían ahí)
+FIRMA_EN_EVIDENCIA = {"dll_desconocida": "dll", "exe_desconocido": "exe"}
 
 
 def clasificar(regla):
@@ -53,8 +57,10 @@ def ahora_txt():
 
 
 def registrar(regla, descripcion, *, usn=None, cuenta=None, nick="", sesion=None, partida=None, modulo="servidor",
-              accion="registrar", evidencia=None, version_cliente=None, version_antitrampa=None, firma=""):
+              accion="registrar", evidencia=None, version_cliente=None, version_antitrampa=None, firma="",
+              estado="nuevo"):
     """Un evento del antitrampa. Barato (no toca la base). -> (id único del evento, es_nuevo).
+    `estado`: «permitido» si esa cosa ya la dio por buena un ADMIN (`es_permitido`; lo decide `antitrampa.anotar`).
 
     `firma` distingue detecciones de la misma regla que NO son la misma cosa (p. ej. dos programas distintos); la misma
     (sesión, regla, firma) otra vez es una REPETICIÓN del evento anterior, no uno nuevo."""
@@ -87,7 +93,8 @@ def registrar(regla, descripcion, *, usn=None, cuenta=None, nick="", sesion=None
           "modulo": modulo, "origen": origen, "descripcion": str(descripcion)[:1000],
           "evidencia": json.dumps(evidencia or {}, ensure_ascii=False, default=str)[:8000],
           "riesgo": riesgo, "confianza": int(confianza), "version_cliente": version_cliente,
-          "version_antitrampa": version_antitrampa, "accion": accion, "estado": "nuevo"}
+          "version_antitrampa": version_antitrampa, "accion": accion,
+          "estado": estado if estado in ESTADOS else "nuevo", "firma": str(firma or "")[:120]}
     _meter(("insertar", ev))
     return evento, True
 
@@ -199,6 +206,87 @@ def revisar(admin, evento, estado="revisado", nota=None):
     n = almacen.ev_marcar(eventos=[evento], estado=estado, por=admin, nota=nota)
     almacen.at_accion(admin, estado, ev.get("cuenta"), ev.get("usn"), evento, nota or "")
     return bool(n), f"evento {estado}" if n else "ya estaba descartado o sancionado"
+
+
+# ═══ ★ 28-nov · LO PERMITIDO (Eñeños: «una pastilla "Permitido" para marcar X y mandarlo a la sección "Permitido"») ══
+#   Un ADMIN da por buena UNA COSA para todos: (regla, firma) — la dll con ese md5, el exe con ese md5, el módulo… (firma
+#   '' = la regla entera, cuando el evento no dice qué cosa fue). Lo abierto de esa cosa pasa a `permitido` (y sus
+#   pendientes de la tanda se perdonan); lo que se detecte después entra YA como `permitido` y sin castigo
+#   (`antitrampa.anotar`). Quitar el permiso no reabre nada: lo próximo vuelve a entrar como `nuevo`.
+def _cargar_permitidos(forzar=False):
+    global _permitidos
+    with _permitidos_lock:
+        if _permitidos is None or forzar:
+            from . import almacen
+            try:
+                _permitidos = {(f["regla"], f["firma"] or "") for f in almacen.permitidos_todos()}
+            except Exception as e:                                           # noqa: BLE001 — sin la lista, nada permitido
+                log("TRAMP", f"  ⚠ no pude leer lo permitido: {e!r}")
+                return set()
+        return _permitidos
+
+
+def es_permitido(regla, firma=""):
+    """¿Un ADMIN dio por buena esta cosa (o la regla entera)? Barato: la lista vive en memoria."""
+    s = _cargar_permitidos()
+    return (regla, "") in s or (regla, str(firma or "")[:120]) in s
+
+
+def firma_de(ev):
+    """QUÉ se detectó en un evento guardado: su `firma`, o (si es de antes de la columna) la de su evidencia."""
+    if ev.get("firma") is not None:
+        return str(ev["firma"])
+    campo = FIRMA_EN_EVIDENCIA.get(ev.get("regla"))
+    if campo:
+        try:
+            return str(json.loads(ev.get("evidencia") or "{}").get(campo) or "")[:120]
+        except ValueError:
+            pass
+    return ""
+
+
+def permitir(admin, evento, nota=None):
+    """La cosa de ese evento queda permitida PARA TODOS. -> (ok, mensaje, {regla, firma, eventos, pendientes})."""
+    from . import almacen
+    ev = _cuenta_de_evento(evento)
+    if not ev:
+        return False, "no existe ese evento", None
+    regla, firma = ev["regla"], firma_de(ev)
+    almacen.permitido_poner(regla, firma, admin, nota, evento)
+    _cargar_permitidos(forzar=True)
+    abiertos = almacen.ev_abiertos_de(regla, firma, FIRMA_EN_EVIDENCIA.get(regla))
+    evs = {e for e, _p in abiertos}
+    pendientes = {p for _e, p in abiertos if p}
+    if ev["estado"] not in almacen.EV_CERRADOS:
+        evs.add(evento)
+        if ev.get("pendiente"):
+            pendientes.add(ev["pendiente"])
+    n = almacen.ev_marcar(eventos=sorted(evs), estado="permitido", por=admin, nota=nota) if evs else 0
+    p = almacen.antitrampa_resolver(sorted(pendientes), "perdonada", admin) if pendientes else 0
+    que = f"{regla} · {firma}" if firma else f"{regla} (la regla entera)"
+    almacen.at_accion(admin, "permitir", ev.get("cuenta"), ev.get("usn"), evento,
+                      f"{que}: {n} evento(s), {p} pendiente(s) perdonado(s). {nota or ''}")
+    log("TRAMP", f"  ✓ PERMITIDO por {admin}: {que} — {n} evento(s) pasaron a permitido, {p} pendiente(s) perdonado(s)")
+    return True, f"permitido: {que} · {n} evento(s), {p} pendiente(s) perdonado(s)", \
+        {"regla": regla, "firma": firma, "eventos": n, "pendientes": p}
+
+
+def quitar_permiso(admin, regla, firma=""):
+    """Lo próximo que se detecte de esa cosa vuelve a entrar como `nuevo`. -> (ok, mensaje)."""
+    from . import almacen
+    n = almacen.permitido_quitar(str(regla), str(firma or ""))
+    _cargar_permitidos(forzar=True)
+    que = f"{regla} · {firma}" if firma else f"{regla} (la regla entera)"
+    if not n:
+        return False, f"{que} no estaba permitido"
+    almacen.at_accion(admin, "quitar_permiso", None, None, None, que)
+    log("TRAMP", f"  ✗ {admin} le QUITÓ el permiso a {que}")
+    return True, f"ya no está permitido: {que}"
+
+
+def permitidos():
+    from . import almacen
+    return almacen.permitidos_todos()
 
 
 def descartar(admin, evento=None, cuenta=None, nota=None):

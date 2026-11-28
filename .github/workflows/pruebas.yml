@@ -33,6 +33,9 @@ jobs:
       - name: antitrampa central (registro de eventos, telemetría de la dll, acciones y el tablero por HTTP)
         run: python pruebas/probar_antitrampa_central.py
 
+      - name: antitrampa permitido (lo que un ADMIN da por bueno para todos entra sin castigo)
+        run: python pruebas/probar_antitrampa_permitido.py
+
       - name: multicuenta (tope de cuentas conectadas a la vez por IP)
         run: python pruebas/probar_multicuenta.py
 

@@ -775,6 +775,8 @@ def anotar(st, regla, detalle, extra, evidencia=None, firma=""):
     usn = getattr(st, "usn", None)
     if regla in ANTITRAMPA_FUERA_DEL_PANEL and accion == "registrar":
         return _solo_log(st, usn, regla, detalle, extra, evidencia, firma)
+    if eventos.es_permitido(regla, firma):                 # ★ 28-nov: un ADMIN ya dio por buena esta cosa
+        return _permitido(st, usn, regla, detalle, extra, evidencia, firma)
     nick = _nick(usn)
     ctx = _contexto(st)
     cuenta = _cuenta_de(st) if usn else None
@@ -822,6 +824,23 @@ def anotar(st, regla, detalle, extra, evidencia=None, firma=""):
                                                   f"({', '.join(alt)}) en la misma sesión", {},
                evidencia={"herramientas": herr, "alteraciones": alt})
     return accion
+
+
+def _permitido(st, usn, regla, detalle, extra, evidencia, firma):
+    """★ 28-nov: una cosa PERMITIDA (`antitrampa_eventos.permitir`): queda en el registro como `permitido` (para saber
+    quién la usa), pero sin castigo — no retiene, no avisa a los GM, no expulsa, no va a la tanda ni a la correlación."""
+    nick = _nick(usn)
+    ctx = _contexto(st)
+    cuenta = _cuenta_de(st) if usn else None
+    modulo = _MODULO_DE.get(regla, "dll" if evidencia and "r2at" in evidencia else "servidor")
+    _evento, nuevo = eventos.registrar(regla, detalle, usn=usn, cuenta=cuenta, nick=nick, sesion=ctx["sesion"],
+                                       partida=ctx["partida"], modulo=modulo, accion="permitido",
+                                       evidencia={**(evidencia or {}), **extra}, firma=firma,
+                                       version_cliente=ctx["version_cliente"],
+                                       version_antitrampa=ctx["version_antitrampa"], estado="permitido")
+    if nuevo:
+        log("TRAMP", f"  ✓ {regla} [permitido] usn={usn} {nick!r}: {detalle}")
+    return "registrar"
 
 
 def _solo_log(st, usn, regla, detalle, extra, evidencia, firma):
