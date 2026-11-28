@@ -256,10 +256,11 @@ static void bo_mover(int dx, int dy)
 }
 
 #include "n2h_booster_crear.c"          /* ★ 28-nov: «Crear el mío…» */
+#include "n2h_piedras_crear.c"          /* ★ 28-nov: «Crear la mía…» de las piedras (usa lo del creador del booster) */
 
 static int bo_comando(int ref)
 {
-    if (bc_comando(ref)) return 1;
+    if (bc_comando(ref) || pc_comando(ref)) return 1;
     int paso = (GetKeyState(VK_SHIFT) & 0x8000) ? 20 : 4;
     switch (ref) {
     case B_BO_LLENO: bo_elegir(1); return 1;

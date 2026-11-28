@@ -623,5 +623,75 @@
  "Cometa",
  "혜성",
  "彗星",
- "彗星"]
+ "彗星"],
+"Piedras del ritmo": [
+ "Pedras do ritmo",
+ "리듬 스톤",
+ "节奏宝石",
+ "リズムストーン"],
+"Crear la mía...": [
+ "Criar a minha...",
+ "직접 만들기...",
+ "自己制作...",
+ "自分で作る..."],
+"Crea tu propia piedra": [
+ "Crie sua própria pedra",
+ "나만의 스톤 만들기",
+ "制作你自己的宝石",
+ "自分だけのストーンを作る"],
+"Colores": [
+ "Cores",
+ "색상",
+ "颜色",
+ "色"],
+"Mis colores: la principal y la barra": [
+ "Minhas cores: a principal e a barra",
+ "내 색상: 메인과 바",
+ "我的颜色：主音符和长条",
+ "自分の色：メインとバー"],
+"Mis 2 colores en todas": [
+ "Minhas 2 cores em todas",
+ "모두 내 2가지 색상",
+ "全部用我的2种颜色",
+ "すべて自分の2色"],
+"Cada nota de su color": [
+ "Cada nota com sua cor",
+ "노트마다 고유 색상",
+ "每个音符用各自的颜色",
+ "ノートごとに本来の色"],
+"La hoja (256 x 256)": [
+ "A folha (256 x 256)",
+ "시트 (256 x 256)",
+ "整张图 (256 x 256)",
+ "シート (256 x 256)"],
+"La principal": [
+ "A principal",
+ "메인",
+ "主音符",
+ "メイン"],
+"La barra (nota larga)": [
+ "A barra (nota longa)",
+ "바 (롱노트)",
+ "长条（长音符）",
+ "バー（ロングノート）"],
+"No se pudo escribir en la carpeta de piedras.": [
+ "Não foi possível gravar na pasta de pedras.",
+ "스톤 폴더에 쓸 수 없습니다.",
+ "无法写入宝石文件夹。",
+ "ストーンのフォルダーに書き込めませんでした。"],
+"Se guardó «%s», pero no aparece en la galería.": [
+ "«%s» foi salva, mas não aparece na galeria.",
+ "«%s»을(를) 저장했지만 갤러리에 나타나지 않습니다.",
+ "已保存「%s」，但没有出现在图库中。",
+ "«%s» を保存しましたが、ギャラリーに表示されません。"],
+"Listo: «%s» puesta. Queda en la galería de piedras. Si estás corriendo se ve al momento; si no, en la próxima carrera.": [
+ "Pronto: «%s» aplicada. Fica na galeria de pedras. Se estiver correndo, aparece na hora; se não, na próxima corrida.",
+ "완료: «%s» 적용됨. 스톤 갤러리에 남습니다. 레이스 중이면 바로, 아니면 다음 레이스에서 보입니다.",
+ "完成：已应用「%s」。它会保留在宝石图库中。正在比赛时立即生效，否则在下一场比赛生效。",
+ "完了：«%s» を適用しました。ストーンのギャラリーに残ります。レース中ならすぐに、そうでなければ次のレースで反映されます。"],
+"Elige los colores, la forma, el símbolo y el estilo: la vista se actualiza al momento. «Crear y poner» la guarda como «mia N» en la galería de piedras y la pone en la carrera.": [
+ "Escolha as cores, a forma, o símbolo e o estilo: a prévia atualiza na hora. «Criar e aplicar» salva como «mia N» na galeria de pedras e a coloca na corrida.",
+ "색상, 모양, 기호, 스타일을 고르세요. 미리보기가 바로 바뀝니다. «만들고 적용»을 누르면 스톤 갤러리에 «mia N»으로 저장되고 레이스에 적용됩니다.",
+ "选择颜色、形状、符号和风格：预览会立即更新。「创建并应用」会将其以「mia N」保存到宝石图库并用于比赛。",
+ "色、形、記号、スタイルを選んでください。プレビューはすぐに更新されます。「作成して適用」で «mia N» としてストーンのギャラリーに保存し、レースで使います。"]
 }

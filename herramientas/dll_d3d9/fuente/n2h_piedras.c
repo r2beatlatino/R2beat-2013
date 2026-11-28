@@ -13,6 +13,7 @@
 #define PIE_MINI 44
 
 enum { B_PIE_INSTALAR = 70, B_PIE_CARPETA_INST, B_PIE_QUITAR, B_PIE_ABRIR, B_PIE_ANT, B_PIE_SIG };
+enum { B_PC_ABRIR = 200, B_PC_VOLVER, B_PC_C1, B_PC_C2, B_PC_CAMBIAR, B_PC_AZAR, B_PC_CREAR };   /* ★ 28-nov: n2h_piedras_crear.c */
 
 static wchar_t g_pie_nombre[PIE_MAX][MAX_PATH];
 static HBITMAP g_pie_mini[PIE_MAX];             /* 44 × 44, 32 bits premultiplicado (AlphaBlend) */
@@ -396,7 +397,8 @@ static void pie_maquetar(void)
         registrada = 1;
     }
     n2_lienzo(N2P_PIEDRAS);
-    n2_lbl(8, 6, 330, 20, L"Piedras del ritmo (el dibujo de las notas)", N2_C_ACENTO, N2_IZQ);
+    n2_lbl(8, 6, 224, 20, L"Piedras del ritmo", N2_C_ACENTO, N2_IZQ);
+    n2_boton(236, 4, 102, 24, L"Crear la mía...", B_PC_ABRIR);   /* ★ 28-nov */
     g_pie_gal = CreateWindowExW(0, L"N2HPiedras", L"", WS_CHILD | WS_VISIBLE, 3 + 14, 3 + 28, PIE_COLS * PIE_CELDA,
                                 PIE_FILAS * PIE_CELDA, g_n2_pag[N2P_PIEDRAS], NULL, GetModuleHandleA(NULL), NULL);
     int y = 28 + PIE_FILAS * PIE_CELDA + 6;

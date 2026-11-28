@@ -1,5 +1,5 @@
 /* traducciones.h — GENERADO por herramientas/dll_d3d9/traducciones/armar_tabla.py: no editar a mano */
-#define TR_N 695
+#define TR_N 709
 static const wchar_t *const TR_TABLA[TR_N][TR_N_IDIOMAS] = {
     { L"Not", L"Nenhuma", L"없음", L"无", L"なし" },
     { L"NUM%d", L"NUM%d", L"NUM%d", L"NUM%d", L"NUM%d" },
@@ -696,4 +696,18 @@ static const wchar_t *const TR_TABLA[TR_N][TR_N_IDIOMAS] = {
     { L"Pelota", L"Bola", L"공", L"足球", L"ボール" },
     { L"Destello", L"Brilho", L"반짝임", L"闪光", L"きらめき" },
     { L"Cometa", L"Cometa", L"혜성", L"彗星", L"彗星" },
+    { L"Piedras del ritmo", L"Pedras do ritmo", L"리듬 스톤", L"节奏宝石", L"リズムストーン" },
+    { L"Crear la mía...", L"Criar a minha...", L"직접 만들기...", L"自己制作...", L"自分で作る..." },
+    { L"Crea tu propia piedra", L"Crie sua própria pedra", L"나만의 스톤 만들기", L"制作你自己的宝石", L"自分だけのストーンを作る" },
+    { L"Colores", L"Cores", L"색상", L"颜色", L"色" },
+    { L"Mis colores: la principal y la barra", L"Minhas cores: a principal e a barra", L"내 색상: 메인과 바", L"我的颜色：主音符和长条", L"自分の色：メインとバー" },
+    { L"Mis 2 colores en todas", L"Minhas 2 cores em todas", L"모두 내 2가지 색상", L"全部用我的2种颜色", L"すべて自分の2色" },
+    { L"Cada nota de su color", L"Cada nota com sua cor", L"노트마다 고유 색상", L"每个音符用各自的颜色", L"ノートごとに本来の色" },
+    { L"La hoja (256 x 256)", L"A folha (256 x 256)", L"시트 (256 x 256)", L"整张图 (256 x 256)", L"シート (256 x 256)" },
+    { L"La principal", L"A principal", L"메인", L"主音符", L"メイン" },
+    { L"La barra (nota larga)", L"A barra (nota longa)", L"바 (롱노트)", L"长条（长音符）", L"バー（ロングノート）" },
+    { L"No se pudo escribir en la carpeta de piedras.", L"Não foi possível gravar na pasta de pedras.", L"스톤 폴더에 쓸 수 없습니다.", L"无法写入宝石文件夹。", L"ストーンのフォルダーに書き込めませんでした。" },
+    { L"Se guardó «%s», pero no aparece en la galería.", L"«%s» foi salva, mas não aparece na galeria.", L"«%s»을(를) 저장했지만 갤러리에 나타나지 않습니다.", L"已保存「%s」，但没有出现在图库中。", L"«%s» を保存しましたが、ギャラリーに表示されません。" },
+    { L"Listo: «%s» puesta. Queda en la galería de piedras. Si estás corriendo se ve al momento; si no, en la próxima carrera.", L"Pronto: «%s» aplicada. Fica na galeria de pedras. Se estiver correndo, aparece na hora; se não, na próxima corrida.", L"완료: «%s» 적용됨. 스톤 갤러리에 남습니다. 레이스 중이면 바로, 아니면 다음 레이스에서 보입니다.", L"完成：已应用「%s」。它会保留在宝石图库中。正在比赛时立即生效，否则在下一场比赛生效。", L"完了：«%s» を適用しました。ストーンのギャラリーに残ります。レース中ならすぐに、そうでなければ次のレースで反映されます。" },
+    { L"Elige los colores, la forma, el símbolo y el estilo: la vista se actualiza al momento. «Crear y poner» la guarda como «mia N» en la galería de piedras y la pone en la carrera.", L"Escolha as cores, a forma, o símbolo e o estilo: a prévia atualiza na hora. «Criar e aplicar» salva como «mia N» na galeria de pedras e a coloca na corrida.", L"색상, 모양, 기호, 스타일을 고르세요. 미리보기가 바로 바뀝니다. «만들고 적용»을 누르면 스톤 갤러리에 «mia N»으로 저장되고 레이스에 적용됩니다.", L"选择颜色、形状、符号和风格：预览会立即更新。「创建并应用」会将其以「mia N」保存到宝石图库并用于比赛。", L"色、形、記号、スタイルを選んでください。プレビューはすぐに更新されます。「作成して適用」で «mia N» としてストーンのギャラリーに保存し、レースで使います。" },
 };

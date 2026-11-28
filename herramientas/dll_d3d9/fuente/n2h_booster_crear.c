@@ -52,13 +52,13 @@ static const wchar_t BC_SIMB_G[BC_NSIMB] = { 0, 0x2605, 0x26A1, 0x2665, 0x266B, 
 static float bc_lim(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 
 /* el símbolo `simb` (o el texto) como máscara lado × lado (0..255): GDI lo dibuja a 4× y se promedia; centrado por la tinta */
-static void bc_glifo(int simb, int lado, float alto, BYTE *m)
+static void bc_glifo_t(int simb, int lado, float alto, BYTE *m, const wchar_t *texto)
 {
     ZeroMemory(m, (SIZE_T)lado * lado);
     if (simb < 0 || simb >= BC_NSIMB || !BC_SIMB_G[simb]) return;
     int es_texto = BC_SIMB_G[simb] == 1;
     wchar_t t[8];
-    if (es_texto) { lstrcpynW(t, g_bc_texto, 4); if (!t[0]) return; }
+    if (es_texto) { lstrcpynW(t, texto, 4); if (!t[0]) return; }
     else { t[0] = BC_SIMB_G[simb]; t[1] = 0; }
     int S = lado * 4, n = lstrlenW(t);
     BITMAPINFO bi;
@@ -106,6 +106,8 @@ static void bc_glifo(int simb, int lado, float alto, BYTE *m)
     SelectObject(dc, ob); DeleteObject(b); DeleteDC(dc);
 }
 
+static void bc_glifo(int simb, int lado, float alto, BYTE *m) { bc_glifo_t(simb, lado, alto, m, g_bc_texto); }
+
 /* desenfoque de caja (dos pasadas, horizontal y vertical) sobre un lado × lado de floats */
 static void bc_desenfocar(float *v, int lado, int r)
 {
@@ -127,10 +129,10 @@ static void bc_desenfocar(float *v, int lado, int r)
 }
 
 /* la forma: distancia con signo (< 0 adentro), en unidades de [-1, 1] */
-static float bc_forma_d(float u, float v)
+static float bc_forma_df(int forma, float u, float v)
 {
     const float R = 0.84f;
-    switch (g_bc_forma) {
+    switch (forma) {
     case 1: {                                                    /* cuadrado redondeado */
         float k = 0.28f, qx = BC_ABS(u) - (R - k), qy = BC_ABS(v) - (R - k);
         float ox = qx > 0 ? qx : 0, oy = qy > 0 ? qy : 0, mx = qx > qy ? qx : qy;
@@ -197,6 +199,8 @@ static float bc_forma_d(float u, float v)
     }
 }
 
+static float bc_forma_d(float u, float v) { return bc_forma_df(g_bc_forma, u, v); }
+
 /* «encima de» con alfa premultiplicado: acc = {r, g, b, a} */
 static void bc_sobre(float *acc, float r, float g, float b, float a)
 {
@@ -220,6 +224,49 @@ static DWORD bc_argb(const float *acc)
 }
 static void bc_rgb(COLORREF c, float *o) { o[0] = GetRValue(c) / 255.f; o[1] = GetGValue(c) / 255.f; o[2] = GetBValue(c) / 255.f; }
 
+/* el cuerpo de la figura (sin el símbolo): u, v ∈ [-1, 1], d = la distancia al borde (< 0 adentro), px = un píxel en
+ * esas unidades, cub = cuánto cubre la figura. ★ 28-nov: lo usa también el creador de piedras */
+static void bc_cuerpo(float *acc, int estilo, float u, float v, float d, float px, float cub, const float *c1, const float *c2)
+{
+    float col[3];
+    if (estilo == 1) {                              /* NEÓN: el borde brilla por afuera */
+        float gl = BC_EXP(-BC_ABS(d) / (px * 3.2f)) * 0.85f;
+        if (d > 0) bc_sobre(acc, c1[0], c1[1], c1[2], gl);
+        for (int k = 0; k < 3; k++) col[k] = c1[k] * 0.10f + c2[k] * 0.06f + 0.03f;
+        float borde = BC_EXP(-BC_ABS(d) / (px * 1.4f));
+        for (int k = 0; k < 3; k++) col[k] = col[k] * (1 - borde) + (c1[k] * 0.7f + 0.3f) * borde;
+    } else {                                             /* DEGRADADO / CRISTAL: de arriba (1) abajo (2) */
+        float t = bc_lim((v + 1) / 2 * 0.9f + (u + 1) * 0.05f);
+        for (int k = 0; k < 3; k++) col[k] = c1[k] * (1 - t) + c2[k] * t;
+        float sombra = 0.86f + 0.14f * (1 - bc_lim(u * u + v * v));
+        float borde = bc_lim(1 + d / (px * 3.5f));      /* el canto, un poco más oscuro */
+        for (int k = 0; k < 3; k++) col[k] *= sombra * (1 - 0.38f * borde);
+        if (estilo == 3) {                          /* METAL: bandas claras y oscuras */
+            float banda = 0.5f + 0.5f * BC_COS(v * 6.0f + u * 1.8f);
+            for (int k = 0; k < 3; k++) {
+                float base = c1[k] * 0.7f + c2[k] * 0.3f;
+                col[k] = base * 0.45f * (1 - banda) + (base * 0.45f + 0.55f) * banda;
+            }
+            float filo = BC_EXP(-BC_ABS(d) / (px * 1.2f)) * 0.6f;
+            for (int k = 0; k < 3; k++) col[k] = col[k] * (1 - filo) + filo;
+        } else if (estilo == 4) {                   /* ANILLO DOBLE: borde del color 1, centro del 2 */
+            float lim = -0.20f, sep = BC_EXP(-BC_ABS(d - lim) / (px * 0.8f));
+            float rr = 1 - bc_lim(u * u + v * v);
+            for (int k = 0; k < 3; k++) {
+                col[k] = d > lim ? c1[k] * (0.75f + 0.25f * (1 - (v + 1) / 2)) : c2[k] * (0.55f + 0.45f * rr);
+                col[k] *= 1 - 0.7f * sep;
+            }
+        }
+        if (estilo == 2) {                          /* CRISTAL: el reflejo de arriba */
+            float gu = u / 0.66f, gv = (v + 0.40f) / 0.34f, q = gu * gu + gv * gv;
+            if (q < 1) { float g = (1 - q) * 0.55f; for (int k = 0; k < 3; k++) col[k] = col[k] * (1 - g) + g; }
+            float aro = BC_EXP(-BC_ABS(d + px * 2.2f) / (px * 0.9f)) * 0.5f;   /* un filo claro adentro */
+            for (int k = 0; k < 3; k++) col[k] = col[k] * (1 - aro) + aro;
+        }
+    }
+    bc_sobre(acc, col[0], col[1], col[2], cub);
+}
+
 /* EL BOTÓN: el lleno, y de él el sin carga (apagado) y el lleno_2 (más claro: el parpadeo) */
 static void bc_boton(void)
 {
@@ -239,44 +286,9 @@ static void bc_boton(void)
             if (yy >= BC_L) yy = BC_L - 1;
             float u = (xx + 0.5f) / BC_L * 2 - 1, v = (yy + 0.5f) / BC_L * 2 - 1;
             float d = bc_forma_d(u, v), cub = pix ? (d < 0 ? 1.f : 0.f) : bc_lim(0.5f - d / px);
-            float acc[4] = { 0, 0, 0, 0 }, col[3];
+            float acc[4] = { 0, 0, 0, 0 };
             int i = yy * BC_L + xx;
-            if (g_bc_estilo == 1) {                              /* NEÓN: el borde brilla por afuera */
-                float gl = BC_EXP(-BC_ABS(d) / (px * 3.2f)) * 0.85f;
-                if (d > 0) bc_sobre(acc, c1[0], c1[1], c1[2], gl);
-                for (int k = 0; k < 3; k++) col[k] = c1[k] * 0.10f + c2[k] * 0.06f + 0.03f;
-                float borde = BC_EXP(-BC_ABS(d) / (px * 1.4f));
-                for (int k = 0; k < 3; k++) col[k] = col[k] * (1 - borde) + (c1[k] * 0.7f + 0.3f) * borde;
-            } else {                                             /* DEGRADADO / CRISTAL: de arriba (1) abajo (2) */
-                float t = bc_lim((v + 1) / 2 * 0.9f + (u + 1) * 0.05f);
-                for (int k = 0; k < 3; k++) col[k] = c1[k] * (1 - t) + c2[k] * t;
-                float sombra = 0.86f + 0.14f * (1 - bc_lim(u * u + v * v));
-                float borde = bc_lim(1 + d / (px * 3.5f));      /* el canto, un poco más oscuro */
-                for (int k = 0; k < 3; k++) col[k] *= sombra * (1 - 0.38f * borde);
-                if (g_bc_estilo == 3) {                          /* METAL: bandas claras y oscuras */
-                    float banda = 0.5f + 0.5f * BC_COS(v * 6.0f + u * 1.8f);
-                    for (int k = 0; k < 3; k++) {
-                        float base = c1[k] * 0.7f + c2[k] * 0.3f;
-                        col[k] = base * 0.45f * (1 - banda) + (base * 0.45f + 0.55f) * banda;
-                    }
-                    float filo = BC_EXP(-BC_ABS(d) / (px * 1.2f)) * 0.6f;
-                    for (int k = 0; k < 3; k++) col[k] = col[k] * (1 - filo) + filo;
-                } else if (g_bc_estilo == 4) {                   /* ANILLO DOBLE: borde del color 1, centro del 2 */
-                    float lim = -0.20f, sep = BC_EXP(-BC_ABS(d - lim) / (px * 0.8f));
-                    float rr = 1 - bc_lim(u * u + v * v);
-                    for (int k = 0; k < 3; k++) {
-                        col[k] = d > lim ? c1[k] * (0.75f + 0.25f * (1 - (v + 1) / 2)) : c2[k] * (0.55f + 0.45f * rr);
-                        col[k] *= 1 - 0.7f * sep;
-                    }
-                }
-                if (g_bc_estilo == 2) {                          /* CRISTAL: el reflejo de arriba */
-                    float gu = u / 0.66f, gv = (v + 0.40f) / 0.34f, q = gu * gu + gv * gv;
-                    if (q < 1) { float g = (1 - q) * 0.55f; for (int k = 0; k < 3; k++) col[k] = col[k] * (1 - g) + g; }
-                    float aro = BC_EXP(-BC_ABS(d + px * 2.2f) / (px * 0.9f)) * 0.5f;   /* un filo claro adentro */
-                    for (int k = 0; k < 3; k++) col[k] = col[k] * (1 - aro) + aro;
-                }
-            }
-            bc_sobre(acc, col[0], col[1], col[2], cub);
+            bc_cuerpo(acc, g_bc_estilo, u, v, d, px, cub, c1, c2);
             /* el símbolo */
             float sa = m[i] / 255.f;
             if (pix) sa = sa > 0.45f ? 1.f : 0.f;
