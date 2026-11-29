@@ -1,5 +1,5 @@
 /* traducciones.h — GENERADO por herramientas/dll_d3d9/traducciones/armar_tabla.py: no editar a mano */
-#define TR_N 717
+#define TR_N 727
 static const wchar_t *const TR_TABLA[TR_N][TR_N_IDIOMAS] = {
     { L"Not", L"Nenhuma", L"없음", L"无", L"なし" },
     { L"NUM%d", L"NUM%d", L"NUM%d", L"NUM%d", L"NUM%d" },
@@ -718,4 +718,14 @@ static const wchar_t *const TR_TABLA[TR_N][TR_N_IDIOMAS] = {
     { L"Automática: al lado del ítem", L"Automática: ao lado do item", L"자동: 아이템 옆", L"自动：道具旁边", L"自動：アイテムの横" },
     { L"Al lado del ítem, retoque x %d · y %d", L"Ao lado do item, ajuste x %d · y %d", L"아이템 옆, 미세 조정 x %d · y %d", L"道具旁边，微调 x %d · y %d", L"アイテムの横、微調整 x %d · y %d" },
     { L"De fábrica va sola al lado del ítem. Las flechas son para un retoque (con Mayús, de a 20).", L"Por padrão vai sozinha ao lado do item. As setas são para um ajuste fino (com Shift, de 20 em 20).", L"기본적으로 아이템 옆에 자동으로 놓입니다. 화살표는 미세 조정용입니다 (Shift를 누르면 20씩).", L"默认会自动放在道具旁边。箭头用于微调（按住 Shift 每次 20）。", L"初期設定では自動でアイテムの横に置かれます。矢印は微調整用です（Shift で 20 ずつ）。" },
+    { L"Resumen de la carrera", L"Resumo da corrida", L"레이스 요약", L"比赛总结", L"レースのまとめ" },
+    { L"Jugador", L"Jogador", L"플레이어", L"玩家", L"プレイヤー" },
+    { L"Precisión", L"Precisão", L"정확도", L"精准度", L"精度" },
+    { L"Combo", L"Combo", L"콤보", L"连击", L"コンボ" },
+    { L"Mejor precisión: %s (%d.%03d %%)", L"Melhor precisão: %s (%d.%03d %%)", L"최고 정확도: %s (%d.%03d %%)", L"最高精准度：%s (%d.%03d %%)", L"最高精度：%s (%d.%03d %%)" },
+    { L"Mayor combo: %s (%d)", L"Maior combo: %s (%d)", L"최대 콤보: %s (%d)", L"最高连击：%s (%d)", L"最大コンボ：%s (%d)" },
+    { L"AC: no se sabe en esta canción", L"AC: desconhecido nesta música", L"AC: 이 곡은 알 수 없음", L"AC：此歌曲无法判断", L"AC：この曲では不明" },
+    { L"AC: nadie", L"AC: ninguém", L"AC: 없음", L"AC：无人", L"AC：なし" },
+    { L"El más rápido: %s", L"O mais rápido: %s", L"가장 빠름: %s", L"最快：%s", L"最速：%s" },
+    { L"El más rápido: nadie llegó", L"O mais rápido: ninguém chegou", L"가장 빠름: 도착한 사람 없음", L"最快：无人到达", L"最速：ゴールした人なし" },
 };

@@ -1351,7 +1351,8 @@ def h_21_ff28(st, cmd, data):
     body = build_ff28_multi(_filas, _grado, winteam=_winteam28, b1=_m1, b2=_m2)
     # ★★ EL CARTEL DE 12 (11-oct): sus datos van PEGADOS detrás del grado (lo último que lee el juego) y los
     #   dibuja la dll encima del de fábrica, que es de 6. Contrato y porqué: `cartel12.py`.
-    if _rid28 is not None and asientos_de_la_sala(_rid28) == 12 and _c12:
+    #   ★ 29-nov: en TODAS las salas (el resumen del espectador, resumen.c), con el combo total para el AC.
+    if _rid28 is not None and _c12:
         try:
             from . import cartel12
             with _mesa_lock:
@@ -1386,8 +1387,9 @@ def h_21_ff28(st, cmd, data):
                     int(_r["pd"]) * 1000 + int(_r.get("milesimas", 0) or 0), _r["star"], _r["combo"],
                     int(_r.get("coin") or 0) + FF28_BASECOIN))
             body += cartel12.cola(_es_equipo28, _winteam28 or 0, _m1, _m2, _cn12, notas.nivel_de(_cn12, 0),
-                                  int(_car12.get("pista") or 0), notas.titulo_de(_cn12), _f12, cuatro=_cuatro)
-            log("LOBBY", f"  ★ cartel de 12: cola C2 de {len(_f12)} filas pegada al FF28 ({len(body)} B en total)")
+                                  int(_car12.get("pista") or 0), notas.titulo_de(_cn12), _f12, cuatro=_cuatro,
+                                  combo_total=notas.combo_total_de(_cn12) or 0)
+            log("LOBBY", f"  ★ cartel / resumen: cola C2 de {len(_f12)} filas pegada al FF28 ({len(body)} B en total)")
         except Exception as _e12:                                     # noqa: BLE001
             log("LOBBY", f"  ⚠ el cartel de 12 (la cola C2): {_e12!r}")
     if _es_equipo28:

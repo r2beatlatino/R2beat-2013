@@ -66,10 +66,10 @@ static void __cdecl mi_antes(BYTE *hud)
              *   (el «lleno» titila): con haberlo visto UNA vez en la carrera alcanza, si no la mira saltaba. Lo que manda
              *   es el cuadro del ítem visto (la animación de tomarlo, el más bajo). */
             int fuente = g_mra_it ? 1 : bo_visto ? 3 : 2;
-            int ix = g_mra_it ? g_mra_ix : W - 134 + 40 + g_bo_dx;
-            int iy = g_mra_it ? g_mra_iy : 185 + 40 + (bo_visto ? 85 : 0) + g_bo_dy;
-            if (g_mra_it && bo_visto && g_mra_iy < 185 + 40 + 85 + g_bo_dy - 40) {   /* lo visto era el de arriba: no */
-                fuente = 3; ix = W - 134 + 40 + g_bo_dx; iy = 185 + 40 + 85 + g_bo_dy;
+            int ix = g_mra_it ? g_mra_ix : W - 134 + 40 + BO_DX;
+            int iy = g_mra_it ? g_mra_iy : 185 + 40 + (bo_visto ? 85 : 0) + BO_DY;
+            if (g_mra_it && bo_visto && g_mra_iy < 185 + 40 + 85 + BO_DY - 40) {   /* lo visto era el de arriba: no */
+                fuente = 3; ix = W - 134 + 40 + BO_DX; iy = 185 + 40 + 85 + BO_DY;
             }
             {   /* el registro: cada cambio de fuente o de lugar (hasta 30) */
                 static int fu = 0, lx = 0, ly = 0, n = 0;
@@ -122,7 +122,7 @@ static void mi_item(BYTE *e)
     /* ★ 29-nov (captura de anonimo03: la mira se fue a la izquierda y el muñequito no salía): hay OTRA pieza con el
      *   mismo recorte a la izquierda (la tarjeta del jugador). El cuadro del ítem está en la mitad derecha. */
     if (!g_ancho || *(float *)(e + 0x08) + w / 2 < (float)g_ancho * 0.6f) return;
-    int ix = (int)(*(float *)(e + 0x08) + w / 2) + g_bo_dx, iy = (int)(*(float *)(e + 0x0C) + h / 2) + g_bo_dy;
+    int ix = (int)(*(float *)(e + 0x08) + w / 2) + BO_DX, iy = (int)(*(float *)(e + 0x0C) + h / 2) + BO_DY;
     /* ★ 29-nov (video de anonimo03, modo jefe: dos cuadros apilados; el ítem es el de ABAJO): en cada cuadro se queda
      *   el más bajo */
     /* ★ 29-nov (2.º video de anonimo03): al empezar la carrera la mira se iba al de arriba (se animaba ése) y después

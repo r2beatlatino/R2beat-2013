@@ -733,5 +733,55 @@
  "Por padrão vai sozinha ao lado do item. As setas são para um ajuste fino (com Shift, de 20 em 20).",
  "기본적으로 아이템 옆에 자동으로 놓입니다. 화살표는 미세 조정용입니다 (Shift를 누르면 20씩).",
  "默认会自动放在道具旁边。箭头用于微调（按住 Shift 每次 20）。",
- "初期設定では自動でアイテムの横に置かれます。矢印は微調整用です（Shift で 20 ずつ）。"]
+ "初期設定では自動でアイテムの横に置かれます。矢印は微調整用です（Shift で 20 ずつ）。"],
+"Resumen de la carrera": [
+ "Resumo da corrida",
+ "레이스 요약",
+ "比赛总结",
+ "レースのまとめ"],
+"Jugador": [
+ "Jogador",
+ "플레이어",
+ "玩家",
+ "プレイヤー"],
+"Precisión": [
+ "Precisão",
+ "정확도",
+ "精准度",
+ "精度"],
+"Combo": [
+ "Combo",
+ "콤보",
+ "连击",
+ "コンボ"],
+"Mejor precisión: %s (%d.%03d %%)": [
+ "Melhor precisão: %s (%d.%03d %%)",
+ "최고 정확도: %s (%d.%03d %%)",
+ "最高精准度：%s (%d.%03d %%)",
+ "最高精度：%s (%d.%03d %%)"],
+"Mayor combo: %s (%d)": [
+ "Maior combo: %s (%d)",
+ "최대 콤보: %s (%d)",
+ "最高连击：%s (%d)",
+ "最大コンボ：%s (%d)"],
+"AC: no se sabe en esta canción": [
+ "AC: desconhecido nesta música",
+ "AC: 이 곡은 알 수 없음",
+ "AC：此歌曲无法判断",
+ "AC：この曲では不明"],
+"AC: nadie": [
+ "AC: ninguém",
+ "AC: 없음",
+ "AC：无人",
+ "AC：なし"],
+"El más rápido: %s": [
+ "O mais rápido: %s",
+ "가장 빠름: %s",
+ "最快：%s",
+ "最速：%s"],
+"El más rápido: nadie llegó": [
+ "O mais rápido: ninguém chegou",
+ "가장 빠름: 도착한 사람 없음",
+ "最快：无人到达",
+ "最速：ゴールした人なし"]
 }

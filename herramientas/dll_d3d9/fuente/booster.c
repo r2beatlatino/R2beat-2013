@@ -90,6 +90,16 @@ static float g_bo_uvc[2][4];                    /* ★ 28-nov: y los de la CARGA
 static volatile LONG g_bo_uv_ok;
 static COLORREF g_bo_tenir = CLR_INVALID;       /* CLR_INVALID = sin teñir */
 static volatile int g_bo_dx = 0, g_bo_dy = 0;   /* mover, en px del juego */
+/* ★ 29-nov (captura de anonimo03 en modo espectador: el booster corrido quedaba encima del panel del Far): de
+ *   ESPECTADOR el booster va en su lugar de fábrica; el corrimiento es para cuando uno corre. [cGame+0xC01] */
+static int bo_espectador(void)
+{
+    if (!g_ht_base) return 0;
+    BYTE *g = *(BYTE **)((BYTE *)g_ht_base + (0x9314C8 - 0x400000));
+    return g && g[0xC01] != 0;
+}
+#define BO_DX (bo_espectador() ? 0 : g_bo_dx)
+#define BO_DY (bo_espectador() ? 0 : g_bo_dy)
 static volatile BYTE g_bo_en_columna = 0;
 static volatile LONG g_bo_version = 1;
 static LONG    g_bo_revisada = 0;
@@ -506,7 +516,7 @@ static void __cdecl bo_desplazar(BYTE *e, BYTE *cola)
     /*   … y sin correrlo queda donde estaba el botón: el juego lo dibuja con zoom y su lugar no sigue un corrimiento
      *   simple. Con el botón MOVIDO, el destello se esconde (tamaño 0); en su sitio de siempre, sale como siempre. */
     if (*(float *)(e + 0x14) >= 120 && *(float *)(e + 0x1C) < 0.001f && *(float *)(e + 0x20) < 0.001f) {
-        if (g_bo_dx || g_bo_dy) { *(float *)(e + 0x14) = 0; *(float *)(e + 0x18) = 0; }
+        if (BO_DX || BO_DY) { *(float *)(e + 0x14) = 0; *(float *)(e + 0x18) = 0; }
         return;
     }
     {   /* ★ 28-nov: ¿está lleno? el «listo» (la fila de abajo de la hoja, v0 = 334/512) o la carga entera (81 de alto) */
@@ -515,7 +525,7 @@ static void __cdecl bo_desplazar(BYTE *e, BYTE *cola)
         int carga = w0 > 76 && w0 < 86 && h0 > 78 && u0 > 0.548f && u0 < 0.552f;
         if (listo || carga) g_bo_lleno_t = GetTickCount() | 1;
     }
-    float dx = (float)g_bo_dx, dy = (float)g_bo_dy;
+    float dx = (float)BO_DX, dy = (float)BO_DY;
     *(float *)(e + 0x08) += dx; *(float *)(e + 0x0C) += dy;
     *(float *)(e + 0x38) += dx; *(float *)(e + 0x3C) += dy;
     /* ★ 28-nov: ¿es el botón «sin carga»? (sus u/v) → su lugar en pantalla, para el aura y el marco grande. La cola le
@@ -533,7 +543,7 @@ static void __cdecl bo_desplazar(BYTE *e, BYTE *cola)
         /* ★ 28-nov (medido en las capturas de anonimo03): el HUD tiene OTRA pieza con el mismo recorte, a la izquierda
          *   (debajo de la tarjeta), y el aura se iba ahí. El botón de verdad está en la mitad derecha (sin contar lo
          *   que se lo movió) y mide más de 48 px. */
-        float px0 = *(float *)(e + 0x08) - (float)g_bo_dx, pw = *(float *)(e + 0x14), ph = *(float *)(e + 0x18);
+        float px0 = *(float *)(e + 0x08) - (float)BO_DX, pw = *(float *)(e + 0x14), ph = *(float *)(e + 0x18);
         if (pw < 48 || (!carga && ph < 48) || (g_ancho && px0 + pw / 2 < (float)g_ancho / 2)) continue;
         /* ★ 28-nov: el juego pone otra copia del botón FUERA de la pantalla (x 1644 en 1600): ésa no */
         if (g_ancho && *(float *)(e + 0x08) + pw > (float)g_ancho + 2) continue;
