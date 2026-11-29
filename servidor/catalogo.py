@@ -246,6 +246,10 @@ COLORES_APODO = 28
 LAPICES_CIRCULO.update({1000989: 18, 1000990: 19, 1000991: 20, 1000992: 21})
 COLORES_CIRCULO = 22
 # <<< R2 Banner Studio: crayones
+# ★ 29-nov · R2 Wardrobe Studio: Ola Roja, Zafira Rojo/Blanco y Tecno Azul — estilos 15..17 de la dll. ⛔ El tope va
+#   DESPUÉS del de arriba: la entrega sumaba el 28 pero dejaba COLORES_APODO = 28 (0..27) y el apodo salía blanco.
+LAPICES_APODO.update({1000997: 28, 1000998: 29, 1001000: 30})
+COLORES_APODO = 31
 
 
 def _vigente(ch, item):
