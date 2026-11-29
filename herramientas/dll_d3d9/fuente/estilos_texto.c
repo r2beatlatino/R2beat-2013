@@ -19,7 +19,7 @@
 
 #define EST_MARCA(n) (0xFEA5C000u | (DWORD)(n))
 #define EST_ES(c) (((c) & 0xFFFFFFE0u) == 0xFEA5C000u)
-#define EST_N 15                 /* len(crayon_crear.ESTILOS) */
+#define EST_N 18                 /* len(crayon_crear.ESTILOS) */
 
 /* ★ 24-oct (anonimo03: «los colores, 1 a 1 con los slot ID Mazino y los últimos que añadimos; la única excepción el
  *   arcoíris»): 0..8 = un color por slot (los 6 de la Bruma / Slot Mazino y azul, verde, magenta de la Flama) — el
@@ -42,12 +42,19 @@ static const struct { DWORD letra, brillo, borde; int anim; } g_est[EST_N] = {
     { 0xFFFFE8B0, 0xFFFF6A00, 0xFF3F1205, 4 },   /* 12 Fuego */
     { 0xFFF0FCFF, 0xFF5FD8FF, 0xFF0A2A3F, 4 },   /* 13 Hielo */
     { 0xFFFFF1B8, 0xFFFFC21A, 0xFF3F2C05, 5 },   /* 14 Oro Brillante */
+    /* ★ R2 Wardrobe Studio: crayones propios */
+    { 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFF2A2A, 6 },   /* 15 Crayón Ola Roja */
+    { 0xFFFFFFFF, 0xFFFF2828, 0xFF3F0A0A, 6 },   /* 16 Crayón Zafira Rojo/Blanco (letra Forum, OFL) */
+    { 0xFFEAF8FF, 0xFF1E9BFF, 0xFF07263F, 6 },   /* 17 Crayón Tecno Azul (letra R2 Tecno Black = Orbitron Black, OFL) */
 };
 static const DWORD g_est_pal[EST_N][3] = {
     [11] = { 0xFF9B2CE0, 0xFF2D5BFF, 0xFFD7A6FF },
     [12] = { 0xFFFF2A1A, 0xFFFF8A00, 0xFFFFE14D },
     [13] = { 0xFF5FD8FF, 0xFFFFFFFF, 0xFF8FB8FF },
     [14] = { 0xFF8A5A00, 0xFFFFC21A, 0xFFFFC21A },
+    [15] = { 0xFFFF1A1A, 0xFFFFFFFF, 0xFFFFFFFF },
+    [16] = { 0xFFFF8989, 0xFFFF2828, 0xFFFF2828 },
+    [17] = { 0xFF83C8FF, 0xFF1E9BFF, 0xFF1E9BFF },
 };
 
 static DWORD est_paleta(int n, float t)
@@ -71,7 +78,16 @@ static float est_latido(float fase) { float v = 2.0f * fase; return v <= 1.0f ? 
 /* ★ R2 Banner Studio: la LETRA de cada estilo (cara vacía = la del .ini; tam 0 = el del .ini) */
 static const struct { const char *cara; int peso, tam; } g_est_letra[EST_N] = {
     [0] = { "", 0, 0 },
+    /* ★ 29-nov · letras LIBRES (SIL OFL), dentro de la dll (fuentes_propias.h): las de la entrega (Safira March «personal
+     *   use only» y Ethnocentric, sin permiso para juegos) se cambiaron por éstas, elegidas por Eñeños. */
+    [16] = { "Forum", 400, 112 },
+    [17] = { "R2 Tecno Black", 400, 75 },
 };
+#include "fuentes_propias.h"
+static const unsigned char g_est_intenso[EST_N] = { [15] = 1, };   /* ★ Wardrobe: halo intenso */
+static const struct { DWORD letra2, borde2; int ms; float ola; int respira, golpe; } g_est_alt[EST_N] = {
+    [15] = { 0xFF141414, 0, 4500, 0.350f, 1, 0 },   /* 15 Crayón Ola Roja */
+};   /* ★ Wardrobe: letra que alterna */
 #define EST_ARCO_NEON 9
 #define EST_ARCO 10
 #define EST_MS_ARCOIRIS 3000     /* una vuelta de colores (como el sol arcoíris) */
@@ -130,7 +146,7 @@ static void est_colores(int n, DWORD *letra, DWORD *brillo, DWORD *borde)
     } else if (g_est[n].anim == 4) {                           /* R2 Banner Studio: degradé de 3 colores */
         *brillo = est_paleta(n, h / 6.0f);
         *letra = est_mezcla(0xFFFFFFFF, *brillo, 0.25f);
-    } else if (g_est[n].anim == 5) {                           /* R2 Banner Studio: latido */
+    } else if (g_est[n].anim == 5 || g_est[n].anim == 6) {                           /* R2 Banner Studio: latido */
         *brillo = est_mezcla(g_est_pal[n][0], g_est[n].brillo, est_latido(h / 6.0f));
     }
 }
@@ -185,6 +201,7 @@ typedef struct {
     int n, w, h;                 /* estilo y tamaño final (con el margen)                                  */
     int ax, ay;                  /* dónde está en la textura                                                */
     int tw, th;                  /* lo que ocupa el TEXTO (sin margen), para centrar                        */
+    int dx;                      /* ★ Wardrobe: cuánto correr para centrar por la tinta (estilos nuevos)    */
     BYTE *capas;                 /* w×h×4: relleno, halo, 2.ª capa, 3.ª capa (según el brillo; 0..255)      */
     long long compuesto;         /* el ms del último compuesto (los animados se recomponen si cambió)      */
 } EL_ENT;
@@ -355,10 +372,18 @@ static int el_armar(EL_ENT *e, const char *s, int alto)
     el_achicar(filo, c2, W, w, h);
     el_morf(m, filo, W, H, (EL_SS * 4 + 5) / 10, 0);
     el_achicar(filo, c3, W, w, h);
-    el_halo(c1, rel, tmp2, w, h, 6, 1.3f, 0.70f);
+    if (g_est_intenso[e->n]) el_halo(c1, rel, tmp2, w, h, 12, 2.4f, 0.95f);   /* ★ Wardrobe: halo intenso */
+    else el_halo(c1, rel, tmp2, w, h, 6, 1.3f, 0.70f);
     HeapFree(GetProcessHeap(), 0, m);
     e->w = w; e->h = h;
     e->tw = t.cx / EL_SS; e->th = t.cy / EL_SS;
+    e->dx = 0;
+    if (e->n >= 15) {                                       /* ★ Wardrobe: centrar por lo que se ve */
+        int x0 = w, x1 = -1;
+        for (int yy = 0; yy < h; yy++) for (int xx = 0; xx < w; xx++)
+            if (rel[yy * w + xx] > 40) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; }
+        if (x1 >= x0) e->dx = (x0 + x1 + 1) / 2 - (EL_PAD + e->tw / 2);
+    }
     e->capas = capas;
     return 1;
 }
@@ -385,8 +410,19 @@ static void el_componer(EL_ENT *e, long long ms)
         } else if (g_est[e->n].anim == 4) {                    /* R2 Banner Studio: el degradé recorre la palabra */
             DWORD c = est_paleta(e->n, xn * 0.9f - fase);
             col[0] = (float)((c >> 16) & 255); col[1] = (float)((c >> 8) & 255); col[2] = (float)(c & 255);
-        } else if (g_est[e->n].anim == 5) {                    /* R2 Banner Studio: latido */
+        } else if (g_est[e->n].anim == 5 || g_est[e->n].anim == 6) {                    /* R2 Banner Studio: latido */
             DWORD c = est_mezcla(g_est_pal[e->n][0], g_est[e->n].brillo, est_latido(fase));
+            col[0] = (float)((c >> 16) & 255); col[1] = (float)((c >> 8) & 255); col[2] = (float)(c & 255);
+        }
+        float k_alt = 0;                                        /* ★ Wardrobe: letra que alterna */
+        if (g_est[e->n].anim == 6 && g_est_alt[e->n].ms > 0) {
+            float f2 = (float)(ms % g_est_alt[e->n].ms) / (float)g_est_alt[e->n].ms - xn * g_est_alt[e->n].ola;
+            f2 -= (float)(int)f2;
+            if (f2 < 0) f2 += 1;
+            k_alt = est_latido(f2);
+            k_alt = k_alt * k_alt * (3 - 2 * k_alt);                   /* suave: más tiempo en cada punta */
+            if (g_est_alt[e->n].golpe) k_alt = k_alt * k_alt * (3 - 2 * k_alt);
+            DWORD c = est_mezcla(g_est_pal[e->n][0], g_est[e->n].brillo, k_alt);
             col[0] = (float)((c >> 16) & 255); col[1] = (float)((c >> 8) & 255); col[2] = (float)(c & 255);
         }
         for (int y = 0; y < e->h; y++) {
@@ -402,6 +438,25 @@ static void el_componer(EL_ENT *e, long long ms)
                 float osc[3] = { 20, 20, 20 };
                 EL_SOBRE(osc, a2 * 0.9f);
                 EL_MEZ(t, col, 0.2f, 255);
+                EL_SOBRE(t, m);
+            } else if (g_est[e->n].anim == 6) {               /* letra propia: halo del brillo, borde oscuro, letra */
+                float bo[3] = { (float)((g_est[e->n].borde >> 16) & 255), (float)((g_est[e->n].borde >> 8) & 255),
+                                (float)(g_est[e->n].borde & 255) };
+                float l2[3] = { le[0], le[1], le[2] }, fz = 0.3f + 1.1f * (1 - est_latido(fase));   /* el brillo crece y se apaga */
+                if (g_est_alt[e->n].ms > 0) {                  /* ★ Wardrobe: la letra (y el filo) alternan en contra del halo */
+                    DWORD q2 = g_est_alt[e->n].letra2, b2 = g_est_alt[e->n].borde2;
+                    float o2[3] = { (float)((q2 >> 16) & 255), (float)((q2 >> 8) & 255), (float)(q2 & 255) };
+                    for (int z = 0; z < 3; z++) l2[z] = le[z] + (o2[z] - le[z]) * k_alt;
+                    if (b2) {
+                        float p2[3] = { (float)((b2 >> 16) & 255), (float)((b2 >> 8) & 255), (float)(b2 & 255) };
+                        for (int z = 0; z < 3; z++) bo[z] += (p2[z] - bo[z]) * k_alt;
+                    }
+                    float d = 2 * k_alt - 1;
+                    fz = g_est_alt[e->n].respira ? 0.5f + 0.7f * (d < 0 ? -d : d) : 1.0f;
+                }
+                EL_SOBRE(col, a1 * fz);
+                EL_SOBRE(bo, a2);
+                for (int z = 0; z < 3; z++) t[z] = l2[z] * (0.82f + 0.18f * yy) + 255 * 0.18f * (1 - yy);
                 EL_SOBRE(t, m);
             } else {                                           /* el caramelo */
                 EL_SOBRE(col, a1);
@@ -657,7 +712,7 @@ static int el_texto(void *xfont, int x, int y, const char *s, int n, const RECT 
     long long ms = est_ms();
     if (el_animado(n) && ms != e->compuesto) el_componer(e, ms);
     el_subir();
-    int gx = x + ((r.right - r.left) - e->tw) / 2 - EL_PAD;
+    int gx = x + ((r.right - r.left) - e->tw) / 2 - EL_PAD - e->dx;
     int gy = y + ((r.bottom - r.top) - e->th) / 2 - EL_PAD;
     el_dibujar(dev, e, gx, gy, rec);
     return 1;
@@ -715,6 +770,11 @@ static void estilos_texto_iniciar(void)
         return;
     }
     QueryPerformanceFrequency(&g_est_hz);
+    for (int k = 0; k < (int)(sizeof(g_fuentes_propias_n) / sizeof(g_fuentes_propias_n[0])); k++) {   /* ★ fuentes del Wardrobe */
+        DWORD cuantas = 0;
+        HANDLE h = AddFontMemResourceEx((PVOID)g_fuentes_propias[k], g_fuentes_propias_n[k], NULL, &cuantas);
+        apuntar("  [estilos_texto] fuente propia %d: %s", k + 1, h ? "cargada" : "⛔ NO se pudo cargar");
+    }
     /* la letra propia (§2): las fuentes «Nombre:peso|Nombre:peso…»; Ctrl+F8 pasa de una a otra en vivo */
     if (!GetPrivateProfileIntA("estilos_texto", "letra", 1, ini)) {
         g_el_estado = -1;
