@@ -292,6 +292,23 @@ def antitrampa_sumar_falta(uid, regla):
         return cuenta, int(n)
 
 
+def antitrampa_faltas(cuenta):
+    """★ 29-nov: cuántas faltas de la escalera lleva la cuenta (0 si ninguna)."""
+    with _lock:
+        r = conectar().execute("SELECT faltas FROM antitrampa_faltas WHERE username = ?", (cuenta,)).fetchone()
+        return int(r["faltas"]) if r else 0
+
+
+def antitrampa_restar_falta(cuenta):
+    """★ 29-nov: una falta MENOS (el «Deshacer» de una sanción del panel; nunca baja de 0). -> las que quedan."""
+    with _lock:
+        c = conectar()
+        c.execute("UPDATE antitrampa_faltas SET faltas = MAX(faltas - 1, 0) WHERE username = ?", (cuenta,))
+        c.commit()
+        r = c.execute("SELECT faltas FROM antitrampa_faltas WHERE username = ?", (cuenta,)).fetchone()
+        return int(r["faltas"]) if r else 0
+
+
 # ★ 24-nov · cuánto tarda cada canción, aprendido de las llegadas LIMPIAS (antitrampa: «llegada_anticipada»).
 def antitrampa_llegadas(cancion, n, excluir=None):
     """Los `frame` de las últimas `n` llegadas limpias de `cancion` (la más nueva primero).
@@ -392,6 +409,20 @@ def antitrampa_resolver(ids, estado, quien=""):
         return n
 
 
+def antitrampa_reabrir(ids):
+    """★ 29-nov: esas detecciones vuelven a estar PENDIENTES (el «Deshacer» de perdonar o sancionar en el panel).
+    -> cuántas cambió."""
+    ids = [int(i) for i in ids]
+    if not ids:
+        return 0
+    with _lock:
+        c = conectar()
+        n = c.execute(f"UPDATE antitrampa_pendientes SET estado = 'pendiente', resuelta = NULL, quien = NULL "
+                      f"WHERE estado != 'pendiente' AND id IN ({','.join('?' * len(ids))})", ids).rowcount
+        c.commit()
+        return n
+
+
 # ═══ ★ 26-nov · EL REGISTRO CENTRAL DEL ANTITRAMPA (antitrampa_eventos.py escribe; tablero_antitrampa.py lee) ═════
 _EV_COLS = ("id", "evento", "cuando", "ultimo", "usn", "cuenta", "nick", "sesion", "partida", "categoria", "regla",
             "modulo", "origen", "descripcion", "evidencia", "riesgo", "confianza", "reincidencias", "repeticiones",
@@ -464,6 +495,27 @@ def ev_abiertos_de(regla, firma, campo_evidencia=None):
         c = conectar()
         return [(r[0], r[1]) for r in c.execute(
             f"SELECT evento, pendiente FROM antitrampa_eventos WHERE {' AND '.join(donde)}", args).fetchall()]
+
+
+def ev_estados(eventos):
+    """★ 29-nov: {evento: estado} de esos eventos (para poder volverlos atrás)."""
+    eventos = [str(e) for e in eventos]
+    if not eventos:
+        return {}
+    with _lock:
+        c = conectar()
+        return {r[0]: r[1] for r in c.execute(
+            f"SELECT evento, estado FROM antitrampa_eventos WHERE evento IN ({','.join('?' * len(eventos))})", eventos)}
+
+
+def permitido_nota(regla, firma, nota):
+    """★ 29-nov: cambia sólo la nota de algo permitido. -> True si existía."""
+    with _lock:
+        c = conectar()
+        n = c.execute("UPDATE antitrampa_permitidos SET nota = ? WHERE regla = ? AND firma = ?",
+                      (nota, regla, firma or "")).rowcount
+        c.commit()
+        return n > 0
 
 
 def permitidos_todos():

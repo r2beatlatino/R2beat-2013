@@ -156,6 +156,24 @@ valor). Los bytes van como hex separados por `_`: `E9_46_81_A9_03_90_90_6A`. El 
 
 Las acciones se cambian en `ANTITRAMPA_REGLAS` (`ajustes.py`), una por regla.
 
+★ 29-nov · **En vivo, sin reiniciar.** `ANTITRAMPA_REGLAS` es un dict compartido: todo lee la acción con
+`antitrampa.accion_de(regla)` en el momento, así que cambiarla en el dict vale para la próxima detección. Y
+`antitrampa.CASTIGOS = False` es el **interruptor general**: ninguna regla retiene ni deja sanción pendiente (todas
+«registran»). Lo usa el panel del server (desde el Coordinador). La retención **se decide al pagar** (`_retiene`):
+cada sesión anota POR QUÉ regla no cobra (`retener_por`), y si esa regla se pasa a «registrar» o se apagan los
+castigos, el jugador vuelve a cobrar desde su próxima carrera, sin reabrir el juego. Lo que un GM ya **sancionó**
+(`sancionado`, la escalera) no lo suelta un interruptor. Prueba: `pruebas/probar_antitrampa_castigos.py`.
+
+★ 29-nov · **Permitir por zona de memoria.** Las alertas de memoria (`codigo_modificado`, `codigo_previo`,
+`n2hock_permitido`, `trampa_conocida`…) traen como firma la dirección del primer byte tocado (la dll manda un renglón
+por página de 4 KB). `antitrampa_eventos.permitir(…, zona=True)` permite la página entera para ESA regla
+(`zona:0x00501000`); ⚠ una trampa en los mismos 4 KB tampoco avisaría, por eso lo primero es la dirección exacta.
+`codigo_previo` ahora también trae su dirección (`previo_va`) como firma.
+
+★ 29-nov · **Deshacer.** `antitrampa_eventos.volver_atras` (los eventos a su estado de antes y los pendientes otra
+vez a la tanda), `antitrampa.deshacer_falta` (una falta menos y, si hace falta, el baneo; con Coordinador devuelve
+el Eñeños ID para que la saque Cuenta Eñeños) y `antitrampa.soltar_sancion`.
+
 ## 5. Las acciones
 
 | Acción | Qué hace |
