@@ -25,6 +25,10 @@ services:
       R2_CUENTAS_CLAVE_PUBLICA: ${R2_CUENTAS_CLAVE_PUBLICA:-}
       R2_CUENTAS_URL: ${R2_CUENTAS_URL:-}
       R2_CUENTAS_FICHA_INTERNA: ${R2_CUENTAS_FICHA_INTERNA:-}
+      # ★ 29-nov: cuántas cuentas a la vez desde una IP / una PC (2 de fábrica; 0 = sin tope). Para probar salas grandes
+      #   desde una sola PC en el entorno de prueba (ver ejemplo.env)
+      R2_MAX_CUENTAS_IP: ${R2_MAX_CUENTAS_IP:-2}
+      R2_MAX_CUENTAS_MAQUINA: ${R2_MAX_CUENTAS_MAQUINA:-2}
     volumes:
       # las cuentas de los jugadores (datos.db), el log, gm.txt/admin.txt: AFUERA del contenedor, para
       #   que sobrevivan a cada actualización y se puedan llevar a otro VPS con la carpeta
