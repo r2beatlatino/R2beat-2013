@@ -783,5 +783,85 @@
  "O mais rápido: ninguém chegou",
  "가장 빠름: 도착한 사람 없음",
  "最快：无人到达",
- "最速：ゴールした人なし"]
+ "最速：ゴールした人なし"],
+"Equipo": [
+ "Equipe",
+ "팀",
+ "团队",
+ "チーム"],
+"Como el mío": [
+ "Como o meu",
+ "내 것과 같이",
+ "和我的一样",
+ "自分と同じ"],
+"Propio": [
+ "Próprio",
+ "전용",
+ "专属",
+ "専用"],
+"Crear para el equipo": [
+ "Criar para a equipe",
+ "팀용으로 만들기",
+ "为团队创建",
+ "チーム用に作る"],
+"Todavía no hay un booster de equipo propio: arma uno y aprieta «Crear para el equipo».": [
+ "Ainda não há um booster de equipe próprio: monte um e aperte «Criar para a equipe».",
+ "아직 전용 팀 부스터가 없습니다: 하나 만들고 «팀용으로 만들기»를 누르세요.",
+ "还没有专属团队加速器：先做一个，再按「为团队创建」。",
+ "まだ専用のチームブースターがありません：作ってから「チーム用に作る」を押してください。"],
+"Booster de equipo: de fábrica.": [
+ "Booster de equipe: de fábrica.",
+ "팀 부스터: 기본값.",
+ "团队加速器：默认。",
+ "チームブースター：初期設定。"],
+"Booster de equipo: igual que el tuyo.": [
+ "Booster de equipe: igual ao seu.",
+ "팀 부스터: 내 것과 같음.",
+ "团队加速器：和你的一样。",
+ "チームブースター：自分と同じ。"],
+"Booster de equipo: el propio.": [
+ "Booster de equipe: o próprio.",
+ "팀 부스터: 전용.",
+ "团队加速器：专属。",
+ "チームブースター：専用。"],
+"No se pudo escribir en la carpeta del booster.": [
+ "Não foi possível gravar na pasta do booster.",
+ "부스터 폴더에 쓸 수 없습니다.",
+ "无法写入加速器文件夹。",
+ "ブースターのフォルダーに書き込めませんでした。"],
+"Listo: el booster de equipo ahora es éste (sin carga y lleno). Se ve en la próxima carrera por equipos.": [
+ "Pronto: o booster de equipe agora é este (vazio e cheio). Aparece na próxima corrida por equipes.",
+ "완료: 이제 팀 부스터는 이것입니다 (빈 상태와 가득 찬 상태). 다음 팀 레이스에서 보입니다.",
+ "完成：团队加速器现在是这个（空的和满的）。下一场团队比赛中可见。",
+ "完了：チームブースターはこれになりました（空と満タン）。次のチームレースで表示されます。"],
+"Fondo de fábrica (rosa).": [
+ "Fundo de fábrica (rosa).",
+ "기본 배경 (분홍).",
+ "默认背景（粉色）。",
+ "初期設定の背景（ピンク）。"],
+"El panel PD de la carrera": [
+ "O painel PD da corrida",
+ "레이스 PD 패널",
+ "比赛的 PD 面板",
+ "レースの PD パネル"],
+"Ver aquí...": [
+ "Ver aqui...",
+ "여기서 보기...",
+ "在这里查看...",
+ "ここで見る..."],
+"Ñ2Hock · El panel PD": [
+ "Ñ2Hock · O painel PD",
+ "Ñ2Hock · PD 패널",
+ "Ñ2Hock · PD 面板",
+ "Ñ2Hock · PD パネル"],
+"El panel PD, como se ve": [
+ "O painel PD, como aparece",
+ "PD 패널 미리보기",
+ "PD 面板预览",
+ "PD パネルの見え方"],
+"Las teclas se encienden al apretarlas. Fuera de la carrera los números están en 0.": [
+ "As teclas acendem ao apertá-las. Fora da corrida os números ficam em 0.",
+ "키를 누르면 불이 켜집니다. 레이스 밖에서는 숫자가 0입니다.",
+ "按下按键时会亮起。比赛外数字为 0。",
+ "キーを押すと光ります。レース外では数字は 0 です。"]
 }

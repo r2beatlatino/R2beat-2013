@@ -41,7 +41,7 @@ static COLORREF g_n2_acento = RGB(255, 0, 128);  /* el color de los títulos y d
 #define N2_W 330
 #define N2_H 761                                /* ★ 26-nov (boceto de anonimo03): +90 para el Idioma abajo */
 #define N2_PAGS 5                               /* las de la ventana principal */
-#define N2_PAGS_TOT 13                          /* + las 6 de Personalización (5 Ventana con AutoFar · 6 Far · 7 Piedras · 8 PD
+#define N2_PAGS_TOT 14                          /* + las 6 de Personalización (5 Ventana con AutoFar · 6 Far · 7 Piedras · 8 PD
                                                  *   · ★ 28-nov 9 Panel Far: el panel del Far en la carrera · 10 Booster) */
 #define N2P_PIEDRAS 7                           /* ★ 26-nov (boceto de anonimo03): piedras y booster en UNA pestaña */
 #define N2P_AUTOFAR 5                           /* ★ y AutoFar debajo de la Personalización, en Ventana (AF_Y0) */
@@ -50,6 +50,7 @@ static COLORREF g_n2_acento = RGB(255, 0, 128);  /* el color de los títulos y d
 #define N2P_BO      10                          /* ★ 28-nov: el booster, en su pestaña (antes, debajo de las piedras) */
 #define N2P_BC      11                          /* ★ 28-nov: «Crear el mío…» del booster (sin pestaña: se abre desde Booster) */
 #define N2P_PC      12                          /* ★ 28-nov: «Crear la mía…» de las piedras (se abre desde Piedras) */
+#define N2P_PDV     13                          /* ★ 29-nov: «Ver aquí…» del panel PD (se abre desde PD) */
 #define WM_N2H_SYNC_ (WM_N2H_SYNC)
 
 enum { C_CHK, C_TECLA, C_COMBO, C_BOTON, C_SLIDER, C_EDIT, C_LISTA };
@@ -58,7 +59,8 @@ enum { B_CONECTAR = 1, B_RESTAURAR, B_PERSONAL, B_NADA, B_FONDO, B_QUITAR, B_COL
 enum { L_LETRA = 1, L_TEMA, L_IND_LETRA, L_IDIOMA, L_CUENTA, L_CANAL, L_COD, L_FJ_LETRA,
        L_BO_BOTON, L_BO_MARCO, L_BO_AURA, L_BO_TENIR,
        L_BC_FORMA, L_BC_SIMB, L_BC_ESTILO, L_BC_AURA,
-       L_PC_FORMA, L_PC_SIMB, L_PC_ESTILO, L_PC_COLORES };   /* ★ 28-nov: el creador de piedras */   /* ★ 28-nov: el creador del booster */   /* ★ 28-nov: los ejemplos del booster */
+       L_PC_FORMA, L_PC_SIMB, L_PC_ESTILO, L_PC_COLORES,
+       L_BC_EQUIPO };   /* ★ 29-nov: el booster de equipo */   /* ★ 28-nov: el creador de piedras */   /* ★ 28-nov: el creador del booster */   /* ★ 28-nov: los ejemplos del booster */
 #define N2_TRAMOS 12                       /* ★ 26-nov: las filas de la pestaña Tramos (antes 6; se ven de a 6) */
 enum { B_CHAT_VACIAR = 40, B_E_REINICIAR, B_E_GUARDAR, B_E_BORRAR_TODO, B_E_BORRAR0, B_E_MOVER0 = B_E_BORRAR0 + N2_TRAMOS,
        B_E_MAPA = B_E_MOVER0 + 4, B_E_TR_PAG };
@@ -2158,6 +2160,7 @@ static void n2_per_guardar(HT_BUF *x, const char *eol)
         wsprintfA(u, "%d", g_bo_brillo); ht_buf_poner(x, "booster_brillo", u, eol);
         wsprintfA(u, "%d", g_bo_aura_lleno); ht_buf_poner(x, "booster_aura_lleno", u, eol);
         wsprintfA(u, "%d", g_bo_tenir_lleno); ht_buf_poner(x, "booster_tenir_lleno", u, eol);
+        wsprintfA(u, "%d", g_bo_eq_modo); ht_buf_poner(x, "booster_equipo", u, eol);   /* ★ 29-nov */
         bc_guardar(x, eol);
         pc_guardar(x, eol);
         for (int i = 0; i < 4; i++) {                    /* ★ 28-nov: el ejemplo puesto de cada lista */
@@ -2607,6 +2610,7 @@ static void n2_lista_cambio(int ref, HWND h)
     else if (ref >= L_BO_BOTON && ref <= L_BO_TENIR) bo_ejemplo(ref - L_BO_BOTON, k);   /* ★ 28-nov */
     else if (ref >= L_BC_FORMA && ref <= L_BC_AURA) bc_lista(ref, k);
     else if (ref >= L_PC_FORMA && ref <= L_PC_COLORES) pc_lista(ref, k);
+    else if (ref == L_BC_EQUIPO) bc_equipo_lista(k);           /* ★ 29-nov */
     else if (ref == L_FJ_LETRA) {                      /* ★ 28-nov: la letra del panel del Far */
         if (t[0] == L'(') g_fj_letra[0] = 0; else lstrcpynW(g_fj_letra, t, 64);
         InterlockedIncrement(&g_fj_letra_ver);

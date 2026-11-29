@@ -104,6 +104,7 @@ static COLORREF bod_color_lleno(void)
 
 static void bod_dibujar(void)
 {
+    if (bo_espectador()) return;                        /* ★ 29-nov: de espectador, nada del booster */
     if (!g_bo_activo || !g_bo_cs_lista || !g_bo_bt || GetTickCount() - g_bo_bt > 300 || g_bo_bw < 8) return;
     /* ★ 28-nov: el brillo de lleno, detrás de todo (aura incluida) */
     if (g_bo_brillo && g_bo_lleno_t && GetTickCount() - g_bo_lleno_t < 250) {

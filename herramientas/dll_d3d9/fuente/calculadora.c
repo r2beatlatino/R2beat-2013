@@ -628,10 +628,10 @@ static char   g_pdn_fc_nombre[64];
 static int    g_pdn_sombra = 0;                     /* con imagen o fondo tenue: las letras con sombra */
 
 /* lo editable (Personalización · PD; la ventana es otro hilo) */
-static volatile int   g_pdn_arco = 1;                /* [herramienta] pd_arcoiris */
+static volatile int   g_pdn_arco = 0;                /* [herramienta] pd_arcoiris (★ 29-nov: de fábrica, blanco) */
 static volatile DWORD g_pdn_num_color = 0xFFFFFF;    /* pd_numero (sin arcoíris) */
-static volatile DWORD g_pdn_fondo_color = 0xFFFFFFFF;/* pd_fondo_color (0xFFFFFFFF = el azul de fábrica) */
-static volatile int   g_pdn_fondo_op = 0;            /* pd_fondo_op, 0..100 */
+static volatile DWORD g_pdn_fondo_color = 0xFF0080;  /* pd_fondo_color (0xFFFFFFFF = el azul de antes) · ★ 29-nov: de fábrica, el rosa */
+static volatile int   g_pdn_fondo_op = 100;          /* pd_fondo_op, 0..100 · ★ 29-nov: de fábrica, entero (anonimo03) */
 static int            g_pdn_ver_abajo = 1, g_pdn_ver_teclado = 1;   /* pd_ver_abajo · pd_ver_teclado */
 static wchar_t        g_pdn_fondo_ruta[MAX_PATH];    /* pd_fondo (la copia en n2hock_pd\) */
 #define PDN_FW (CN_W * 2)                            /* la imagen de fondo se guarda armada al 200 % */
@@ -651,6 +651,33 @@ static BYTE   g_pdn_fila[PDN_LADO];                  /* 1 = la fila tiene algo a
 static BYTE   g_pdn_fl[PDN_LADO * PDN_LADO];         /* las flechas del teclado (0..255) */
 static BYTE   g_pdn_fl_fila[PDN_LADO];
 static int    g_pdn_fl_x[5], g_pdn_fl_n = 0;         /* dónde empieza cada flecha (px) */
+/* ★ 29-nov (anonimo03: «¿podemos poner los 2 teclados cuando se usan?» · «si activan la configuración de teclado
+ *   aparecen los 2; si sólo están con las flechas, que aparezca sólo el que sale»): las teclas, en tecladitos de 4
+ *   (arriba / izquierda · abajo · derecha). Con «Configuración de Teclado» prendida, los DOS juegos (los que estén
+ *   asignados); si no, sólo el que lee la carrera (las flechas, o W A S D si el juego está así). Lo da herramienta.c. */
+static BYTE   g_pdn_flk[PDN_LADO * PDN_LADO];        /* qué tecla es cada píxel de la capa (0 = ninguna, 1..8) */
+static int    g_pdn_kb_n = 1;                        /* cuántos tecladitos */
+static BYTE   g_pdn_kb_dik[2][4] = { { 0xC8, 0xCB, 0xD0, 0xCD }, { 0xC8, 0xCB, 0xD0, 0xCD } };   /* arriba izq abajo der */
+static int  (*g_pdn_teclado_cfg)(BYTE dik[2][4]) = NULL;   /* herramienta.c: 1 o 2 tecladitos y sus teclas */
+static void pdn_kb_leer(void)
+{
+    if (g_pdn_teclado_cfg) { BYTE d[2][4]; int n = g_pdn_teclado_cfg(d); if (n == 1 || n == 2) { g_pdn_kb_n = n; CopyMemory(g_pdn_kb_dik, d, sizeof(d)); } }
+}
+static int pdn_dik_vk(BYTE dik)
+{
+    UINT sc = dik & 0x7F;
+    if (dik & 0x80) sc |= 0xE000;                          /* las flechas y el bloque de edición: extendidas */
+    return (int)MapVirtualKeyW(sc, 3 /* MAPVK_VSC_TO_VK_EX */);
+}
+static void pdn_dik_nombre(BYTE dik, wchar_t *t, int n)
+{
+    static const BYTE FL[4] = { 0xC8, 0xCB, 0xD0, 0xCD };
+    static const wchar_t *G[4] = { L"▲", L"◀", L"▼", L"▶" };
+    for (int i = 0; i < 4; i++) if (dik == FL[i]) { lstrcpynW(t, G[i], n); return; }
+    LONG lp = (LONG)((dik & 0x7F) << 16) | ((dik & 0x80) ? (1 << 24) : 0);
+    if (!GetKeyNameTextW(lp, t, n)) wsprintfW(t, L"%02X", dik);
+    if (lstrlenW(t) > 3) t[3] = 0;
+}
 static int    g_pdn_teclas = -1;                     /* las flechas encendidas en la salida */
 static int    g_pdn_w = CN_W, g_pdn_hh = CN_H;       /* en píxeles */
 static int    g_pdn_h = CN_H;                        /* en puntos */
@@ -735,11 +762,14 @@ static int cn_txt_c(int f, int x, int y, const wchar_t *s, UINT al)
     TextOutW(g_pdn_dc, px, py, s, n);
     return z.cx * 100 / g_pdn_s;
 }
-static int cn_teclas(void)
+static int cn_teclas(void)                                  /* ★ 29-nov: bit = tecladito × 4 + tecla */
 {
-    static const int VK[4] = { VK_LEFT, VK_UP, VK_DOWN, VK_RIGHT };
     int m = 0;
-    for (int i = 0; i < 4; i++) if (GetAsyncKeyState(VK[i]) & 0x8000) m |= 1 << i;
+    for (int k = 0; k < g_pdn_kb_n; k++)
+        for (int i = 0; i < 4; i++) {
+            int vk = pdn_dik_vk(g_pdn_kb_dik[k][i]);
+            if (vk && (GetAsyncKeyState(vk) & 0x8000)) m |= 1 << (k * 4 + i);
+        }
     return m;
 }
 
@@ -812,7 +842,7 @@ static int pdn_alto(void)                                     /* en puntos */
 {
     int y = 213;
     if (g_pdn_ver_abajo) y += 19;
-    if (g_pdn_ver_teclado) y += 20;
+    if (g_pdn_ver_teclado) y += 36;                        /* ★ 29-nov: dos filas de teclas */
     return (g_pdn_ver_abajo || g_pdn_ver_teclado) ? y : 208;
 }
 static DWORD cn_clave(void)
@@ -822,6 +852,10 @@ static DWORD cn_clave(void)
                   0, (int)g_pdn_fondo_serie, (int)g_pdn_fondo_color, g_pdn_fondo_op, g_pdn_ver_abajo,
                   g_pdn_ver_teclado, (int)g_pdn_num_color, g_pdn_arco, g_pdn_s, 0, 0 };
     for (int i = 0; i < 11; i++) v[17 + i] = g_calc_caj[i];
+    pdn_kb_leer();
+    v[15] = g_pdn_kb_n;
+    v[16] = (int)(g_pdn_kb_dik[0][0] | g_pdn_kb_dik[0][1] << 8 | g_pdn_kb_dik[0][2] << 16 | (DWORD)g_pdn_kb_dik[0][3] << 24)
+            ^ (int)(g_pdn_kb_dik[1][0] << 4 | g_pdn_kb_dik[1][1] << 12 | g_pdn_kb_dik[1][2] << 20 | (DWORD)g_pdn_kb_dik[1][3] << 27);
     for (int i = 0; i < 28; i++) { f ^= (DWORD)v[i]; f *= 16777619u; }
     for (const char *c = g_pdn_fc_nombre; *c; c++) { f ^= (BYTE)*c; f *= 16777619u; }
     return f | 1;
@@ -1005,29 +1039,39 @@ static void cn_armar_quieto(void)
     /* las flechas del teclado: otra capa (se encienden sin rearmar nada: apretar teclas no da tirones) */
     ZeroMemory(g_pdn_fl_fila, sizeof(g_pdn_fl_fila));
     g_pdn_fl_n = 0;
+    ZeroMemory(g_pdn_flk, sizeof(g_pdn_flk));
     if (g_pdn_ver_teclado) {
-        static const wchar_t *FL[4] = { L"◀", L"▲", L"▼", L"▶" };
-        SIZE z;
-        SelectObject(g_pdn_dc, g_pdn_f[3]);
-        GetTextExtentPoint32W(g_pdn_dc, L"Teclado:", 8, &z);
-        int ty = 213 + (g_pdn_ver_abajo ? 19 : 0) + 1, tx = 11 + z.cx * 100 / g_pdn_s + 8;
+        /* ★ 29-nov: uno o dos tecladitos (arriba encima; izquierda · abajo · derecha debajo), cada tecla en su cajita */
+        int ty = 213 + (g_pdn_ver_abajo ? 19 : 0) + 1;
+        const int CW = 19, CH = 15, GAP = 2, X0 = 70, XS = 66;
         pdn_llenar(0);
-        SelectObject(g_pdn_dc, g_pdn_f[5]);
         SetTextColor(g_pdn_dc, RGB(255, 255, 255));
-        for (int i = 0; i < 4; i++) {
-            TextOutW(g_pdn_dc, PS(tx + i * 17), PS(ty), FL[i], 1);
-            g_pdn_fl_x[i] = PS(tx + i * 17);
-        }
-        g_pdn_fl_x[4] = PS(tx + 4 * 17);
-        g_pdn_fl_n = 4;
-        GdiFlush();
-        for (int y = 0; y < HH; y++)
-            for (int x = 0; x < W; x++) {
-                DWORD c = g_pdn_px[y * PDN_LADO + x];
-                BYTE m = (BYTE)(((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)) / 3);
-                g_pdn_fl[y * PDN_LADO + x] = m;
-                if (m) g_pdn_fl_fila[y] = 1;
+        RECT caja[8];
+        int nk = 0;
+        for (int k = 0; k < g_pdn_kb_n; k++)
+            for (int i = 0; i < 4; i++, nk++) {
+                int col = i == 0 ? 1 : i == 1 ? 0 : i == 2 ? 1 : 2, fila = i == 0 ? 0 : 1;
+                int x = X0 + k * XS + col * (CW + GAP), y = ty + fila * (CH + GAP);
+                SetRect(&caja[nk], PS(x), PS(y), PS(x + CW), PS(y + CH));
+                HBRUSH br = CreateSolidBrush(RGB(255, 255, 255));
+                FrameRect(g_pdn_dc, &caja[nk], br);
+                DeleteObject(br);
+                wchar_t t[8];
+                pdn_dik_nombre(g_pdn_kb_dik[k][i], t, 8);
+                int flecha = t[0] >= 0x25B2 && t[0] <= 0x25C0;
+                SelectObject(g_pdn_dc, g_pdn_f[flecha ? 5 : 4]);
+                DrawTextW(g_pdn_dc, t, -1, &caja[nk], DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
             }
+        g_pdn_fl_n = nk;
+        GdiFlush();
+        for (int j = 0; j < nk; j++)
+            for (int y = caja[j].top; y < caja[j].bottom && y < HH; y++)
+                for (int x = caja[j].left; x < caja[j].right && x < W; x++) {
+                    DWORD c = g_pdn_px[y * PDN_LADO + x];
+                    g_pdn_fl[y * PDN_LADO + x] = (BYTE)(((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)) / 3);
+                    g_pdn_flk[y * PDN_LADO + x] = (BYTE)(j + 1);
+                    g_pdn_fl_fila[y] = 1;
+                }
     }
     /* el borde: la máscara engordada (más grueso en la cabeza) */
     ZeroMemory(g_pdn_fila, sizeof(g_pdn_fila));
@@ -1126,20 +1170,35 @@ static void pdn_animar(void)
     for (int y = 0; y < HH && g_pdn_fl_n; y++) {
         if (!g_pdn_fl_fila[y]) continue;
         for (int x = 0; x < W; x++) {
-            int i = y * PDN_LADO + x, a = g_pdn_fl[i];
-            if (!a) continue;
-            int k = 0;
-            while (k < 3 && x >= g_pdn_fl_x[k + 1]) k++;
-            DWORD c = (m >> k) & 1 ? 0xFFCC00 : 0x788EAF;
+            int i = y * PDN_LADO + x, a = g_pdn_fl[i], k = g_pdn_flk[i] - 1;
+            if (k < 0) continue;
+            int ap = (m >> k) & 1;
+            DWORD c = ap ? 0xFFCC00 : 0x788EAF;
             DWORD d = g_pdn_base[i];
+            if (ap) d = pdn_sobre(d, 0xFFCC00, 70);       /* ★ 29-nov: la tecla apretada, rellena de dorado */
+            if (!a) { g_pdn_out[i] = pdn_premul(d); continue; }
             if (g_pdn_sombra) d = pdn_sobre(d, 0, a * 7 / 10);
             g_pdn_out[i] = pdn_premul(pdn_sobre(d, c, a));
         }
     }
 }
 
-/* arma lo que haga falta para este cuadro; *W, *H en píxeles. g_pdn_cambio = 1 si hay que subirlo */
+/* ★ 29-nov: la ventanita «Ver aquí» de Ñ2Hock (n2h_pd.c) también lo arma, desde su hilo: un candado para los dos (el
+ *   lienzo GDI es uno solo) y, si lo armó ella, el juego vuelve a subir la textura (si no, se quedaría con la vieja). */
+static SRWLOCK g_pdn_candado = SRWLOCK_INIT;
+static volatile LONG g_pdn_resubir = 0;
+static int pdn_armar_(int *W, int *H);
 static int pdn_armar(int *W, int *H)
+{
+    AcquireSRWLockExclusive(&g_pdn_candado);
+    int r = pdn_armar_(W, H);
+    if (r && InterlockedExchange(&g_pdn_resubir, 0)) g_pdn_cambio = 1;
+    ReleaseSRWLockExclusive(&g_pdn_candado);
+    return r;
+}
+
+/* arma lo que haga falta para este cuadro; *W, *H en píxeles. g_pdn_cambio = 1 si hay que subirlo */
+static int pdn_armar_(int *W, int *H)
 {
     int s = g_calc_escala < 50 ? 50 : g_calc_escala > 200 ? 200 : g_calc_escala;
     g_pdn_s = s;
@@ -1510,14 +1569,14 @@ static void calculadora_iniciar(void)
         }
         if (ok) g_calc_tinte = v;
         /* ★ 26-nov: el panel nuevo, editable */
-        g_pdn_arco = GetPrivateProfileIntA("herramienta", "pd_arcoiris", 1, g_calc_ini) != 0;
+        g_pdn_arco = GetPrivateProfileIntA("herramienta", "pd_arcoiris", 0, g_calc_ini) != 0;
         g_pdn_ver_abajo = GetPrivateProfileIntA("herramienta", "pd_ver_abajo", 1, g_calc_ini) != 0;
         g_pdn_ver_teclado = GetPrivateProfileIntA("herramienta", "pd_ver_teclado", 1, g_calc_ini) != 0;
-        int fo = (int)GetPrivateProfileIntA("herramienta", "pd_fondo_op", 0, g_calc_ini);
+        int fo = (int)GetPrivateProfileIntA("herramienta", "pd_fondo_op", 100, g_calc_ini);
         g_pdn_fondo_op = fo < 0 ? 0 : fo > 100 ? 100 : fo;
         GetPrivateProfileStringA("herramienta", "pd_numero", "#FFFFFF", t, sizeof(t), g_calc_ini);
         if (calc_hex(t, &v)) g_pdn_num_color = v;
-        GetPrivateProfileStringA("herramienta", "pd_fondo_color", "", t, sizeof(t), g_calc_ini);
+        GetPrivateProfileStringA("herramienta", "pd_fondo_color", "#FF0080", t, sizeof(t), g_calc_ini);
         if (calc_hex(t, &v)) g_pdn_fondo_color = v;
         char r[MAX_PATH * 3];
         GetPrivateProfileStringA("herramienta", "pd_fondo", "", r, sizeof(r), g_calc_ini);

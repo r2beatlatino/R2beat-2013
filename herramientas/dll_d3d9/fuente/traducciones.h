@@ -1,5 +1,5 @@
 /* traducciones.h — GENERADO por herramientas/dll_d3d9/traducciones/armar_tabla.py: no editar a mano */
-#define TR_N 727
+#define TR_N 742
 static const wchar_t *const TR_TABLA[TR_N][TR_N_IDIOMAS] = {
     { L"Not", L"Nenhuma", L"없음", L"无", L"なし" },
     { L"NUM%d", L"NUM%d", L"NUM%d", L"NUM%d", L"NUM%d" },
@@ -171,7 +171,7 @@ static const wchar_t *const TR_TABLA[TR_N][TR_N_IDIOMAS] = {
     { L"El botón del booster LLENO (81 x 81)", L"O botão do booster CHEIO (81 x 81)", L"충전 완료 부스터 버튼 (81 x 81)", L"加速器按钮（已充满）(81 x 81)", L"ブースターボタン チャージ満タン(81 x 81)" },
     { L"Un marco para el botón (con transparencia; se ajusta al botón)", L"Uma moldura para o botão (com transparência; ajusta-se ao botão)", L"버튼 프레임 (투명도 지원, 버튼에 맞춰짐)", L"按钮边框（带透明度；自动适应按钮）", L"ボタンのフレーム(透過対応・ボタンに合わせて調整)" },
     { L"No se pudo abrir esa imagen (o es muy chica).", L"Não foi possível abrir essa imagem (ou é muito pequena).", L"이미지를 열 수 없습니다 (또는 너무 작습니다).", L"无法打开该图片（或图片太小）。", L"その画像を開けませんでした(または小さすぎます)。" },
-    { L"No se pudo escribir en la carpeta del booster.", L"Não foi possível gravar na pasta do booster.", L"부스터 폴더에 쓸 수 없습니다.", L"无法写入加速器文件夹。", L"ブースターのフォルダに書き込めませんでした。" },
+    { L"No se pudo escribir en la carpeta del booster.", L"Não foi possível gravar na pasta do booster.", L"부스터 폴더에 쓸 수 없습니다.", L"无法写入加速器文件夹。", L"ブースターのフォルダーに書き込めませんでした。" },
     { L"el botón sin carga", L"o botão sem carga", L"충전 전 버튼", L"未充能按钮", L"チャージなしのボタン" },
     { L"el botón lleno", L"o botão cheio", L"충전 완료 버튼", L"已充满按钮", L"満タンのボタン" },
     { L"el marco", L"a moldura", L"프레임", L"边框", L"フレーム" },
@@ -728,4 +728,19 @@ static const wchar_t *const TR_TABLA[TR_N][TR_N_IDIOMAS] = {
     { L"AC: nadie", L"AC: ninguém", L"AC: 없음", L"AC：无人", L"AC：なし" },
     { L"El más rápido: %s", L"O mais rápido: %s", L"가장 빠름: %s", L"最快：%s", L"最速：%s" },
     { L"El más rápido: nadie llegó", L"O mais rápido: ninguém chegou", L"가장 빠름: 도착한 사람 없음", L"最快：无人到达", L"最速：ゴールした人なし" },
+    { L"Equipo", L"Equipe", L"팀", L"团队", L"チーム" },
+    { L"Como el mío", L"Como o meu", L"내 것과 같이", L"和我的一样", L"自分と同じ" },
+    { L"Propio", L"Próprio", L"전용", L"专属", L"専用" },
+    { L"Crear para el equipo", L"Criar para a equipe", L"팀용으로 만들기", L"为团队创建", L"チーム用に作る" },
+    { L"Todavía no hay un booster de equipo propio: arma uno y aprieta «Crear para el equipo».", L"Ainda não há um booster de equipe próprio: monte um e aperte «Criar para a equipe».", L"아직 전용 팀 부스터가 없습니다: 하나 만들고 «팀용으로 만들기»를 누르세요.", L"还没有专属团队加速器：先做一个，再按「为团队创建」。", L"まだ専用のチームブースターがありません：作ってから「チーム用に作る」を押してください。" },
+    { L"Booster de equipo: de fábrica.", L"Booster de equipe: de fábrica.", L"팀 부스터: 기본값.", L"团队加速器：默认。", L"チームブースター：初期設定。" },
+    { L"Booster de equipo: igual que el tuyo.", L"Booster de equipe: igual ao seu.", L"팀 부스터: 내 것과 같음.", L"团队加速器：和你的一样。", L"チームブースター：自分と同じ。" },
+    { L"Booster de equipo: el propio.", L"Booster de equipe: o próprio.", L"팀 부스터: 전용.", L"团队加速器：专属。", L"チームブースター：専用。" },
+    { L"Listo: el booster de equipo ahora es éste (sin carga y lleno). Se ve en la próxima carrera por equipos.", L"Pronto: o booster de equipe agora é este (vazio e cheio). Aparece na próxima corrida por equipes.", L"완료: 이제 팀 부스터는 이것입니다 (빈 상태와 가득 찬 상태). 다음 팀 레이스에서 보입니다.", L"完成：团队加速器现在是这个（空的和满的）。下一场团队比赛中可见。", L"完了：チームブースターはこれになりました（空と満タン）。次のチームレースで表示されます。" },
+    { L"Fondo de fábrica (rosa).", L"Fundo de fábrica (rosa).", L"기본 배경 (분홍).", L"默认背景（粉色）。", L"初期設定の背景（ピンク）。" },
+    { L"El panel PD de la carrera", L"O painel PD da corrida", L"레이스 PD 패널", L"比赛的 PD 面板", L"レースの PD パネル" },
+    { L"Ver aquí...", L"Ver aqui...", L"여기서 보기...", L"在这里查看...", L"ここで見る..." },
+    { L"Ñ2Hock · El panel PD", L"Ñ2Hock · O painel PD", L"Ñ2Hock · PD 패널", L"Ñ2Hock · PD 面板", L"Ñ2Hock · PD パネル" },
+    { L"El panel PD, como se ve", L"O painel PD, como aparece", L"PD 패널 미리보기", L"PD 面板预览", L"PD パネルの見え方" },
+    { L"Las teclas se encienden al apretarlas. Fuera de la carrera los números están en 0.", L"As teclas acendem ao apertá-las. Fora da corrida os números ficam em 0.", L"키를 누르면 불이 켜집니다. 레이스 밖에서는 숫자가 0입니다.", L"按下按键时会亮起。比赛外数字为 0。", L"キーを押すと光ります。レース外では数字は 0 です。" },
 };

@@ -7,7 +7,8 @@ enum { B_BO_LLENO = 90, B_BO_LLENO_Q, B_BO_VACIO, B_BO_VACIO_Q, B_BO_TENIR, B_BO
        B_BO_IZQ, B_BO_DER, B_BO_ARR, B_BO_ABA, B_BO_CENTRO,
        B_BO_AURA, B_BO_AURA_Q, B_BO_TENIR_IMG, B_BO_AURA_MENOS, B_BO_AURA_MAS,
        B_BO_ANIM_MENOS, B_BO_ANIM_MAS,   /* ★ 28-nov */
-       B_BC_ABRIR, B_BC_VOLVER, B_BC_C1, B_BC_C2, B_BC_CAMBIAR, B_BC_AZAR, B_BC_CREAR };   /* ★ 28-nov: el creador */
+       B_BC_ABRIR, B_BC_VOLVER, B_BC_C1, B_BC_C2, B_BC_CAMBIAR, B_BC_AZAR, B_BC_CREAR,
+       B_BC_EQUIPO };   /* ★ 29-nov: «Crear para el equipo» */   /* ★ 28-nov: el creador */
 
 /* ★ 28-nov (anonimo03): el booster en su pestaña, con lo del AutoCtrl del ToolBit: el lleno que parpadea (lleno_2), el
  *   marco grande y el AURA alrededor del botón, TEÑIR CON IMAGEN y las listas de EJEMPLOS

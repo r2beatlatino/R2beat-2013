@@ -706,6 +706,43 @@ static void bc_lista(int ref, int k)
     bc_generar();
 }
 
+/* ★ 29-nov · EL BOOSTER DE EQUIPO: «Crear para el equipo» guarda el sin carga y el lleno de lo que está armado en
+ *   n2hock_booster/equipo/ (TGA) y lo pone en «Propio»; la lista elige de fábrica / como el mío / propio */
+static const wchar_t *const BC_EQ_MODOS[3] = { L"De fábrica", L"Como el mío", L"Propio" };
+static void bc_equipo_combo(void)
+{
+    for (int i = 0; i < g_n2n; i++)
+        if (g_n2c[i].tipo == C_COMBO && g_n2c[i].h && g_n2c[i].ref == L_BC_EQUIPO)
+            SendMessageW(g_n2c[i].h, CB_SETCURSEL, (WPARAM)g_bo_eq_modo, 0);
+}
+static void bc_equipo_lista(int k)
+{
+    if (k < 0 || k > 2) return;
+    bo_eq_poner_modo(k);
+    ht_pedir_guardar();
+    if (k == 2 && !g_bo_eq[0].n && !g_bo_eq[1].n)
+        bc_aviso(TR(L"Todavía no hay un booster de equipo propio: arma uno y aprieta «Crear para el equipo»."));
+    else bc_aviso(TR(k == 0 ? L"Booster de equipo: de fábrica." : k == 1 ? L"Booster de equipo: igual que el tuyo."
+                            : L"Booster de equipo: el propio."));
+}
+static void bc_crear_equipo(void)
+{
+    bc_generar();
+    wchar_t d[MAX_PATH * 2], a[MAX_PATH * 2];
+    bo_carpeta(d); CreateDirectoryW(d, NULL);
+    lstrcatW(d, L"equipo\\"); CreateDirectoryW(d, NULL);
+    for (int q = 0; q < 2; q++) {
+        bo_eq_ruta(q, 0, a); DeleteFileW(a);                     /* un .png viejo taparía al .tga nuevo */
+        bo_eq_ruta(q, 1, a);
+        if (!bc_tga(a, g_bc_px[q], BC_L, BC_L, 0)) { bc_aviso(TR(L"No se pudo escribir en la carpeta del booster.")); return; }
+    }
+    bo_eq_cargar();
+    bo_eq_poner_modo(2);
+    bc_equipo_combo();
+    ht_pedir_guardar();
+    bc_aviso(TR(L"Listo: el booster de equipo ahora es éste (sin carga y lleno). Se ve en la próxima carrera por equipos."));
+}
+
 static int bc_comando(int ref)
 {
     switch (ref) {
@@ -737,6 +774,7 @@ static int bc_comando(int ref)
         return 1;
     }
     case B_BC_CREAR: bc_crear(); return 1;
+    case B_BC_EQUIPO: bc_crear_equipo(); return 1;
     }
     return 0;
 }
@@ -788,6 +826,15 @@ static void bc_maquetar(void)
     n2_boton(14, y, 100, 30, L"Al azar", B_BC_AZAR);
     n2_boton(118, y, 220, 30, L"Crear y poner", B_BC_CREAR);
     y += 38;
+    /* ★ 29-nov: el booster de equipo */
+    n2_lbl(14, y + 2, 60, 22, L"Equipo", N2_TEXTO, N2_IZQ);
+    {
+        HWND ce = n2_combo_lista(78, y, 120, 22, L_BC_EQUIPO, 0);
+        if (ce) for (int i = 0; i < 3; i++) SendMessageW(ce, CB_ADDSTRING, 0, (LPARAM)TR(BC_EQ_MODOS[i]));
+        bc_equipo_combo();
+    }
+    n2_boton(204, y - 1, 134, 26, L"Crear para el equipo", B_BC_EQUIPO);
+    y += 32;
     n2_lbl(14, y, 324, 60, NULL, N2_SUAVE, N2_PARR); g_n2l[g_n2nl - 1].dyn = g_bc_estado;
     if (!g_bc_estado[0])
         lstrcpyW(g_bc_estado, TR(L"Cambia los colores, la forma, el símbolo, el estilo y el aura: la vista se actualiza al momento. "

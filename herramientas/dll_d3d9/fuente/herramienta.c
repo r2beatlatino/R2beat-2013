@@ -495,6 +495,18 @@ static int ht_escribiendo(void)
     return g_calc_base && g_calc_frec.QuadPart ? calc_escribiendo() : 0;
 }
 static int ht_kb_modo_wasd(void) { return *(volatile int *)HT_VA(HT_KB_MODO) != 0; }
+/* ★ 29-nov: para los tecladitos de la calculadora: con la opción, los dos juegos asignados; si no, el que lee la carrera.
+ *   dik[k] = arriba, izquierda, abajo, derecha */
+static int ht_teclado_calc(BYTE dik[2][4])
+{
+    if (g_op[O_TECLADO].puesta || g_op[O_TECLADO].quiere) {
+        for (int k = 0; k < 2; k++) for (int i = 0; i < 4; i++) dik[k][i] = (BYTE)g_ht_kb[k][i];
+        return 2;
+    }
+    const BYTE *f = g_ht_base && ht_kb_modo_wasd() ? HT_KB_WASD : HT_KB_FLECHAS;
+    for (int i = 0; i < 4; i++) dik[0][i] = dik[1][i] = f[i];
+    return 1;
+}
 /* punteros, para que el banco los pueda simular sin el juego */
 static int (*g_ht_kb_es_carrera)(void) = ht_en_carrera;
 static int (*g_ht_kb_wasd)(void) = ht_kb_modo_wasd;
@@ -3143,6 +3155,7 @@ static void herramienta_iniciar(void)
         g_ht_f_modelo = (HT_FMODELO)HT_VA(HT_F_MODELO);
         g_ht_tabla_mod = (void **)HT_VA(HT_TABLA_MOD);
     }      /* el que carga la dll; lo corrige el gancho */
+    g_pdn_teclado_cfg = ht_teclado_calc;             /* ★ 29-nov: los tecladitos de la calculadora */
     g_calc_despues_de_dibujar = ht_por_cuadro;      /* ★ 19-nov: AutoFar y el cartel del Far (§ 5b) */
 
     /* el aviso del launcher: SIEMPRE, aunque hoy esté apagada (así se puede prender en vivo) */
