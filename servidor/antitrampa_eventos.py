@@ -245,13 +245,18 @@ def firma_de(ev):
     return ""
 
 
-def permitir(admin, evento, nota=None):
-    """La cosa de ese evento queda permitida PARA TODOS. -> (ok, mensaje, {regla, firma, eventos, pendientes})."""
+def permitir(admin, evento, nota=None, regla_entera=False):
+    """La cosa de ese evento queda permitida PARA TODOS. -> (ok, mensaje, {regla, firma, eventos, pendientes}).
+    ⛔ Si el evento NO dice qué se detectó (sin firma), permitirlo apagaría la REGLA ENTERA para todos los jugadores
+    (p. ej. `llegada_imposible`): eso sólo con `regla_entera=True`, pedido a propósito. Sin eso, se niega."""
     from . import almacen
     ev = _cuenta_de_evento(evento)
     if not ev:
         return False, "no existe ese evento", None
     regla, firma = ev["regla"], firma_de(ev)
+    if not firma and not regla_entera:
+        return False, (f"este evento de {regla} no dice QUÉ se detectó: permitirlo apagaría la regla entera para "
+                       f"todos (eso se pide a propósito, con regla_entera)"), None
     almacen.permitido_poner(regla, firma, admin, nota, evento)
     _cargar_permitidos(forzar=True)
     abiertos = almacen.ev_abiertos_de(regla, firma, FIRMA_EN_EVIDENCIA.get(regla))

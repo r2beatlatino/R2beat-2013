@@ -26,7 +26,8 @@ sys.path.insert(0, RAIZ)
 from servidor import almacen, antitrampa, antitrampa_eventos as eventos, basedatos   # noqa: E402
 
 EXE_BUENO = next(iter(antitrampa.ANTITRAMPA_EXE_MD5))
-DLL_RARA = "2df15a9f0dfa"           # la del pedido (una d3d9.dll que no es ninguna de las nuestras)
+DLL_RARA = "a1b2c3d4e5f6"           # INVENTADA: ⛔ no usar un md5 real (el 2df15a9f del pedido ES la dll de develop
+#                                     #    desde el #31, y en el CI cuenta como nuestra: no hay evento y la prueba no prueba nada)
 DLL_OTRA = "999999999999"
 FALLAS = []
 
@@ -92,6 +93,8 @@ def probar_migracion():
 # ═══ 2 · permitir una dll ═════════════════════════════════════════════════════════════════════════════════════════
 def probar_permitir():
     print("permitir la dll rara (la cosa de UN evento, para todos):")
+    ok(DLL_RARA not in antitrampa._dlls_nuestras() and DLL_OTRA not in antitrampa._dlls_nuestras(),
+       "control: las dos dll «raras» de la prueba no son ninguna de las nuestras (si no, no hay evento)")
     a, b = Conn(cuenta("miyuki")), Conn(cuenta("otro"))
     hola(a, DLL_RARA)
     antitrampa.al_ff59(a, "R2AT modulo=speedhack.dll s=2")
@@ -142,6 +145,29 @@ def probar_sin_castigo():
     ok(accion != "registrar", f"revés: OTRO módulo sí hace lo suyo ({accion})")
 
 
+def probar_regla_entera():
+    print("un evento SIN firma no apaga la regla entera por un clic:")
+    c = Conn(cuenta("rapido"))
+    hola(c, DLL_RARA)
+    accion = antitrampa.anotar(c, "llegada_imposible", "llegó en 12 s a una canción de 90", {})
+    ok(accion not in ("registrar", None), f"revés: sin permiso, la regla hace lo suyo ({accion})")
+    e = evs(cuenta="rapido", regla="llegada_imposible")[0]
+    ok(eventos.firma_de(e) == "", "control: este evento no dice QUÉ se detectó (sin firma)")
+    bien, msj, info = eventos.permitir("ana", e["evento"])
+    ok(not bien and info is None, f"⛔ permitirlo así se NIEGA: {msj}")
+    ok(not eventos.es_permitido("llegada_imposible"), "y la regla sigue activa para todos")
+    ok(evs(cuenta="rapido", regla="llegada_imposible")[0]["estado"] == "nuevo", "y el evento sigue abierto")
+    d = Conn(cuenta("rapido2"))
+    hola(d, DLL_RARA)
+    accion = antitrampa.anotar(d, "llegada_imposible", "llegó en 10 s a una canción de 90", {})
+    ok(accion not in ("registrar", None), f"revés: al próximo la regla lo sigue frenando ({accion})")
+    bien, _m, info = eventos.permitir("ana", e["evento"], regla_entera=True)
+    ok(bien and info["firma"] == "", "pedido A PROPÓSITO (regla_entera=True), sí se permite la regla entera")
+    ok(eventos.es_permitido("llegada_imposible", "cualquier-cosa"), "y entonces vale para todo lo de esa regla")
+    bien, _m = eventos.quitar_permiso("ana", "llegada_imposible", "")
+    ok(bien and not eventos.es_permitido("llegada_imposible"), "quitarle el permiso la vuelve a prender")
+
+
 # ═══ 4 · los eventos de antes de la columna ═══════════════════════════════════════════════════════════════════════
 def probar_viejos():
     print("los eventos de ANTES de la columna (la firma está en su evidencia):")
@@ -189,6 +215,7 @@ def main():
         probar_migracion()
         probar_permitir()
         probar_sin_castigo()
+        probar_regla_entera()
         probar_viejos()
         probar_quitar()
     finally:
