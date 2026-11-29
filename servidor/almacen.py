@@ -54,6 +54,10 @@ def _migrar_esquema(c):
     cols_ll = {r[1] for r in c.execute("PRAGMA table_info(antitrampa_llegadas)").fetchall()}
     if cols_ll and "cuenta" not in cols_ll:
         c.execute("ALTER TABLE antitrampa_llegadas ADD COLUMN cuenta TEXT")
+    # ★ 28-nov: QUÉ se detectó (la `firma` de `antitrampa_eventos.registrar`): con ella se PERMITE una cosa para todos.
+    cols_ev = {r[1] for r in c.execute("PRAGMA table_info(antitrampa_eventos)").fetchall()}
+    if cols_ev and "firma" not in cols_ev:
+        c.execute("ALTER TABLE antitrampa_eventos ADD COLUMN firma TEXT")
 
 
 def conectar():
@@ -288,6 +292,23 @@ def antitrampa_sumar_falta(uid, regla):
         return cuenta, int(n)
 
 
+def antitrampa_faltas(cuenta):
+    """★ 29-nov: cuántas faltas de la escalera lleva la cuenta (0 si ninguna)."""
+    with _lock:
+        r = conectar().execute("SELECT faltas FROM antitrampa_faltas WHERE username = ?", (cuenta,)).fetchone()
+        return int(r["faltas"]) if r else 0
+
+
+def antitrampa_restar_falta(cuenta):
+    """★ 29-nov: una falta MENOS (el «Deshacer» de una sanción del panel; nunca baja de 0). -> las que quedan."""
+    with _lock:
+        c = conectar()
+        c.execute("UPDATE antitrampa_faltas SET faltas = MAX(faltas - 1, 0) WHERE username = ?", (cuenta,))
+        c.commit()
+        r = c.execute("SELECT faltas FROM antitrampa_faltas WHERE username = ?", (cuenta,)).fetchone()
+        return int(r["faltas"]) if r else 0
+
+
 # ★ 24-nov · cuánto tarda cada canción, aprendido de las llegadas LIMPIAS (antitrampa: «llegada_anticipada»).
 def antitrampa_llegadas(cancion, n, excluir=None):
     """Los `frame` de las últimas `n` llegadas limpias de `cancion` (la más nueva primero).
@@ -388,11 +409,27 @@ def antitrampa_resolver(ids, estado, quien=""):
         return n
 
 
+def antitrampa_reabrir(ids):
+    """★ 29-nov: esas detecciones vuelven a estar PENDIENTES (el «Deshacer» de perdonar o sancionar en el panel).
+    -> cuántas cambió."""
+    ids = [int(i) for i in ids]
+    if not ids:
+        return 0
+    with _lock:
+        c = conectar()
+        n = c.execute(f"UPDATE antitrampa_pendientes SET estado = 'pendiente', resuelta = NULL, quien = NULL "
+                      f"WHERE estado != 'pendiente' AND id IN ({','.join('?' * len(ids))})", ids).rowcount
+        c.commit()
+        return n
+
+
 # ═══ ★ 26-nov · EL REGISTRO CENTRAL DEL ANTITRAMPA (antitrampa_eventos.py escribe; tablero_antitrampa.py lee) ═════
 _EV_COLS = ("id", "evento", "cuando", "ultimo", "usn", "cuenta", "nick", "sesion", "partida", "categoria", "regla",
             "modulo", "origen", "descripcion", "evidencia", "riesgo", "confianza", "reincidencias", "repeticiones",
             "version_cliente", "version_antitrampa", "accion", "pendiente", "estado", "revisado_por",
-            "revisado_cuando", "nota")
+            "revisado_cuando", "nota", "firma")
+# ★ 28-nov: los estados CERRADOS (un humano ya decidió): `ev_marcar` con `solo_abiertos` no los toca.
+EV_CERRADOS = ("descartado", "sancionado", "permitido")
 
 
 def ev_insertar(ev):
@@ -435,10 +472,74 @@ def ev_marcar(eventos=None, estado=None, por=None, nota=None, pendientes=None, s
             return 0
         filtro = "(" + " OR ".join(donde) + ")"
         if solo_abiertos:
-            filtro += " AND estado NOT IN ('descartado', 'sancionado')"
+            filtro += f" AND estado NOT IN ({','.join(repr(x) for x in EV_CERRADOS)})"
         n = c.execute(f"UPDATE antitrampa_eventos SET estado = ?, revisado_por = ?, nota = COALESCE(?, nota), "
                       f"revisado_cuando = datetime('now', 'localtime') WHERE {filtro}",
                       (estado, por, nota, *args)).rowcount
+        c.commit()
+        return n
+
+
+def ev_abiertos_de(regla, firma, campo_evidencia=None):
+    """★ 28-nov: los eventos ABIERTOS de esa cosa (regla + firma; firma '' = toda la regla). Los anotados antes de que
+    existiera la columna `firma` se reconocen por su evidencia (`campo_evidencia`, p. ej. «dll»). -> [(evento, pendiente)]"""
+    donde, args = ["regla = ?", f"estado NOT IN ({','.join('?' * len(EV_CERRADOS))})"], [regla, *EV_CERRADOS]
+    if firma:
+        if campo_evidencia:
+            donde.append("(firma = ? OR (firma IS NULL AND json_extract(evidencia, ?) = ?))")
+            args += [firma, f"$.{campo_evidencia}", firma]
+        else:
+            donde.append("firma = ?")
+            args.append(firma)
+    with _lock:
+        c = conectar()
+        return [(r[0], r[1]) for r in c.execute(
+            f"SELECT evento, pendiente FROM antitrampa_eventos WHERE {' AND '.join(donde)}", args).fetchall()]
+
+
+def ev_estados(eventos):
+    """★ 29-nov: {evento: estado} de esos eventos (para poder volverlos atrás)."""
+    eventos = [str(e) for e in eventos]
+    if not eventos:
+        return {}
+    with _lock:
+        c = conectar()
+        return {r[0]: r[1] for r in c.execute(
+            f"SELECT evento, estado FROM antitrampa_eventos WHERE evento IN ({','.join('?' * len(eventos))})", eventos)}
+
+
+def permitido_nota(regla, firma, nota):
+    """★ 29-nov: cambia sólo la nota de algo permitido. -> True si existía."""
+    with _lock:
+        c = conectar()
+        n = c.execute("UPDATE antitrampa_permitidos SET nota = ? WHERE regla = ? AND firma = ?",
+                      (nota, regla, firma or "")).rowcount
+        c.commit()
+        return n > 0
+
+
+def permitidos_todos():
+    """★ 28-nov: lo permitido para todos, el más nuevo primero."""
+    with _lock:
+        c = conectar()
+        return [dict(r) for r in c.execute("SELECT * FROM antitrampa_permitidos ORDER BY cuando DESC").fetchall()]
+
+
+def permitido_poner(regla, firma, por, nota=None, evento=None):
+    with _lock:
+        c = conectar()
+        c.execute("INSERT INTO antitrampa_permitidos (regla, firma, por, cuando, nota, evento) "
+                  "VALUES (?, ?, ?, datetime('now', 'localtime'), ?, ?) "
+                  "ON CONFLICT(regla, firma) DO UPDATE SET por = excluded.por, cuando = excluded.cuando, "
+                  "nota = excluded.nota, evento = excluded.evento", (regla, firma or "", por, nota, evento))
+        c.commit()
+
+
+def permitido_quitar(regla, firma):
+    """-> cuántas filas borró (0 = no estaba permitido)."""
+    with _lock:
+        c = conectar()
+        n = c.execute("DELETE FROM antitrampa_permitidos WHERE regla = ? AND firma = ?", (regla, firma or "")).rowcount
         c.commit()
         return n
 

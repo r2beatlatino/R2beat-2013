@@ -103,6 +103,44 @@ _R2AT_LINEA = re.compile(r"R2AT((?: \w+=[^\r\n]*?)+)[ \t]*(?=[\r\n]|$)")
 _R2AT_PAR = re.compile(r"(\w+)=(.*?)(?= \w+=|$)")
 
 
+# ★ 29-nov · LOS CASTIGOS SE PRENDEN Y APAGAN EN VIVO (Eñeños: «switches activar desactivar castigos de exp rcoin»).
+#   `CASTIGOS = False` = el antitrampa SÓLO ANOTA: ninguna regla retiene el premio ni deja una sanción pendiente, y los
+#   que ya no cobraban vuelven a cobrar desde su próxima carrera (`_retiene` lo decide al momento de pagar, no al
+#   detectar). Lo cambia el panel (`seguridad_panel` del juego, desde el Coordinador) sin reiniciar, como cada acción de
+#   `ANTITRAMPA_REGLAS` (un dict compartido: cambiarlo en vivo alcanza, porque todo lee la acción con `accion_de`).
+CASTIGOS = True
+
+
+def accion_de(regla):
+    """La acción VIGENTE de la regla: la de `ANTITRAMPA_REGLAS`, o «registrar» si los castigos están apagados."""
+    accion = ANTITRAMPA_REGLAS.get(regla, "registrar")
+    if not CASTIGOS and accion in _QUE_RETIENEN:
+        return "registrar"
+    return accion
+
+
+def _retiene(c):
+    """¿Esta sesión NO cobra? ⚠ Con `_cuentas_lock` tomado. Se decide al pagar, con las acciones de AHORA: si la regla
+    que la frenó se pasó a «sólo anotar» (o se apagaron los castigos), vuelve a cobrar sin reabrir el juego. Lo que un
+    GM ya sancionó (`sancionado`) no se suelta solo. Una retención sin motivo anotado (de antes) se respeta."""
+    if not c.get("retener"):
+        return False
+    if c.get("sancionado"):
+        return True
+    if not CASTIGOS:
+        return False
+    por = c.get("retener_por")
+    if not por:
+        return True
+    return any(ANTITRAMPA_REGLAS.get(r, "registrar") in _QUE_RETIENEN for r in por)
+
+
+def _retener(c, regla):
+    """Marca la sesión para que no cobre, anotando POR QUÉ regla. ⚠ Con `_cuentas_lock` tomado."""
+    c["retener"] = True
+    c.setdefault("retener_por", set()).add(regla)
+
+
 def _sesion(usn):
     """El estado de esta cuenta EN ESTA SESIÓN DEL JUEGO (de «hola» a «hola»). ⚠ Con `_cuentas_lock` tomado."""
     c = _CUENTAS.get(usn)
@@ -285,9 +323,9 @@ def _revisar_cuenta(st):
                               and ahora - desde >= ANTITRAMPA_SIN_DLL_GRACIA_S)
         avisar_sin_hola = sin_dll and not c["sin_hola_avisado"]       # una vez por sesión
         c["sin_hola_avisado"] |= avisar_sin_hola
-        retener = c["retener"] or _BLOQUEADOS.get(usn, 0) > ahora
+        retener = _retiene(c) or _BLOQUEADOS.get(usn, 0) > ahora
         decirle = False
-        if sin_dll and ANTITRAMPA_REGLAS.get("sin_antitrampa") in _QUE_RETIENEN:
+        if sin_dll and accion_de("sin_antitrampa") in _QUE_RETIENEN:
             retener = True
             decirle = not c.get("sin_dll_dicho")
             c["sin_dll_dicho"] = True
@@ -602,6 +640,8 @@ def _al_hola(st, d, crudo):
         if nuevo["retener"]:
             nuevo["expulsado"] = viejo.get("expulsado")
             nuevo["reglas_pendientes"] = set(viejo.get("reglas_pendientes") or ())
+            nuevo["retener_por"] = set(viejo.get("retener_por") or ())          # ★ 29-nov: el motivo viaja con ella
+            nuevo["sancionado"] = viejo.get("sancionado")
         _CUENTAS[st.usn] = nuevo
         c = _sesion(st.usn)
         n = str(d.get("n") or "")
@@ -622,7 +662,8 @@ def _al_hola(st, d, crudo):
     if d.get("previo", "0") not in ("0", "-1"):
         f, usa, ev_usa = _usa(_va(d.get("previo_va") or ""))
         anotar(st, "codigo_previo", f"{d['previo']} página(s) del exe ya tocadas al abrir el juego, la primera "
-                                    f"en {d.get('previo_va')}{usa}", {}, evidencia={**ev, **ev_usa})
+                                    f"en {d.get('previo_va')}{usa}", {}, evidencia={**ev, **ev_usa},
+               firma=d.get("previo_va") or "")       # ★ 29-nov: la dirección, para poder permitirla (o su zona)
 
 
 def _tiene_pendientes(usn):
@@ -702,7 +743,7 @@ def estado_de(usn):
     return {"estado": est, "sesion": c.get("sesion"), "version": c.get("v"), "dll": c.get("dll"), "exe": c.get("exe"),
             "latido_hace_s": round(t - c["ult_latido"]) if c.get("ult_latido") and c.get("lat") else None,
             "latidos": c.get("latidos", 0), "perdidos": c.get("perdidos", 0), "descartados": c.get("descartados", 0),
-            "reloj": c.get("reloj_razon"), "retenido": bool(c.get("retener")), "reglas": sorted(c.get("reglas") or ()),
+            "reloj": c.get("reloj_razon"), "retenido": _retiene(c), "reglas": sorted(c.get("reglas") or ()),
             "pendiente": bool(c.get("expulsado")),
             "usa": [{"texto": k, "tipo": v} for k, v in sorted((c.get("usa") or {}).items(),
                                                                  key=lambda kv: (firmas._ORDEN_TIPO.get(kv[1], 9), kv[0]))]}
@@ -769,12 +810,14 @@ def anotar(st, regla, detalle, extra, evidencia=None, firma=""):
     """Aplica la acción de la regla y la deja en el REGISTRO CENTRAL. Devuelve la acción (`"retener"`, `"avisar"`, …).
     `extra` va al jsonl de siempre; `evidencia` (más `extra`) va al evento; `firma` separa detecciones distintas de la
     misma regla (dos programas distintos) de la MISMA detección repetida (que sólo suma repeticiones)."""
-    accion = ANTITRAMPA_REGLAS.get(regla, "registrar")
+    accion = accion_de(regla)                          # ★ 29-nov: la de AHORA (el panel la cambia en vivo)
     if accion == "apagado":
         return accion
     usn = getattr(st, "usn", None)
     if regla in ANTITRAMPA_FUERA_DEL_PANEL and accion == "registrar":
         return _solo_log(st, usn, regla, detalle, extra, evidencia, firma)
+    if eventos.es_permitido(regla, firma):                 # ★ 28-nov: un ADMIN ya dio por buena esta cosa
+        return _permitido(st, usn, regla, detalle, extra, evidencia, firma)
     nick = _nick(usn)
     ctx = _contexto(st)
     cuenta = _cuenta_de(st) if usn else None
@@ -796,7 +839,7 @@ def anotar(st, regla, detalle, extra, evidencia=None, firma=""):
             c = _sesion(usn)
             c["reglas"].add(regla)
             if accion == "retener" and regla in _REGLAS_DE_CUENTA:
-                c["retener"] = True
+                _retener(c, regla)
             if regla == "antitrampa_apagado":
                 c["apagado"] = True
             herr = sorted(c["reglas"] & set(ANTITRAMPA_CORRELACION_HERRAMIENTA))
@@ -822,6 +865,23 @@ def anotar(st, regla, detalle, extra, evidencia=None, firma=""):
                                                   f"({', '.join(alt)}) en la misma sesión", {},
                evidencia={"herramientas": herr, "alteraciones": alt})
     return accion
+
+
+def _permitido(st, usn, regla, detalle, extra, evidencia, firma):
+    """★ 28-nov: una cosa PERMITIDA (`antitrampa_eventos.permitir`): queda en el registro como `permitido` (para saber
+    quién la usa), pero sin castigo — no retiene, no avisa a los GM, no expulsa, no va a la tanda ni a la correlación."""
+    nick = _nick(usn)
+    ctx = _contexto(st)
+    cuenta = _cuenta_de(st) if usn else None
+    modulo = _MODULO_DE.get(regla, "dll" if evidencia and "r2at" in evidencia else "servidor")
+    _evento, nuevo = eventos.registrar(regla, detalle, usn=usn, cuenta=cuenta, nick=nick, sesion=ctx["sesion"],
+                                       partida=ctx["partida"], modulo=modulo, accion="permitido",
+                                       evidencia={**(evidencia or {}), **extra}, firma=firma,
+                                       version_cliente=ctx["version_cliente"],
+                                       version_antitrampa=ctx["version_antitrampa"], estado="permitido")
+    if nuevo:
+        log("TRAMP", f"  ✓ {regla} [permitido] usn={usn} {nick!r}: {detalle}")
+    return "registrar"
 
 
 def _solo_log(st, usn, regla, detalle, extra, evidencia, firma):
@@ -989,7 +1049,7 @@ def _detener_en_silencio(usn, nick, regla, detalle, evento=None):
     ni Rcoin, ni récord, ni medallas, ni misiones: `retenido`), los GM conectados lo ven y la detección queda en
     `antitrampa_pendientes` hasta la tanda (`sancionar_tanda`, `.sanciones aplicar`)."""
     with _cuentas_lock:
-        _sesion(usn)["retener"] = True
+        _retener(_sesion(usn), regla)
     pid = None
     try:
         from . import almacen
@@ -1022,7 +1082,9 @@ def _sancionar(st, usn, nick, regla, detalle, otros_usns=()):
         if ANTITRAMPA_BLOQUEO_S:
             _BLOQUEADOS[usn] = time.monotonic() + ANTITRAMPA_BLOQUEO_S
         with _cuentas_lock:                   # lo que quede de esta sesión no cobra (al reabrir limpio, sí)
-            _sesion(usn)["retener"] = True
+            c = _sesion(usn)
+            c["retener"] = True
+            c["sancionado"] = True                # ★ 29-nov: un GM ya decidió: apagar los castigos no lo suelta
         _FARMEO.pop(usn, None)                # al volver, el farmeo se cuenta de cero (y puede volver a saltar)
     if baneada:
         al_jugador = (f"Fuiste expulsado por el antitrampa ({regla}). Es la {faltas}.ª vez: "
@@ -1184,7 +1246,53 @@ def _soltar_retencion(usns, cuentas=()):
             if c.get("retener"):
                 c["retener"] = False
                 c.pop("correlacionado", None)
+                c.pop("retener_por", None)
+                c.pop("sancionado", None)
                 log("TRAMP", f"  🕊 usn={usn}: retención levantada (perdonado)")
+
+
+def soltar_sancion(cuenta):
+    """★ 29-nov · el «Deshacer» de una sanción (panel): las sesiones vivas de esa cuenta dejan de estar «sancionadas» y
+    vuelven a cobrar según lo que digan los castigos de AHORA (lo que la tenía frenada en silencio, si sigue prendido,
+    la sigue frenando). -> cuántas sesiones tocó."""
+    from . import almacen
+    n = 0
+    with _cuentas_lock:
+        usns = list(_CUENTAS)
+    for usn in usns:
+        try:
+            mia = almacen.cuenta_de_uid(usn)[0] == cuenta
+        except Exception:                     # noqa: BLE001
+            mia = False
+        if not mia:
+            continue
+        _EXPULSADOS.pop(usn, None)
+        with _cuentas_lock:
+            c = _CUENTAS.get(usn)
+            if c is None:
+                continue
+            c.pop("sancionado", None)
+            if not c.get("retener_por"):
+                c["retener"] = False
+            n += 1
+    return n
+
+
+def deshacer_falta(cuenta, desbanear=False):
+    """★ 29-nov · le saca UNA falta de la escalera a la cuenta (el «Deshacer» de «Sancionar» en el panel) y, con
+    `desbanear`, el baneo que esa falta le había puesto. Con pases y Coordinador las faltas las lleva Cuenta Eñeños:
+    entonces no toca nada acá y devuelve su Eñeños ID para que las saque él.
+    -> {"faltas": n o None, "desbaneada": bool, "enenos_id": eid o None}"""
+    from . import almacen
+    soltar_sancion(cuenta)
+    if _usa_coordinador():
+        eid = _enenos_id_de_cuenta(cuenta)
+        if eid is not None:
+            return {"faltas": None, "desbaneada": False, "enenos_id": eid}
+    n = almacen.antitrampa_restar_falta(cuenta)
+    des = bool(desbanear) and almacen.desbanear_cuenta(cuenta)
+    log("TRAMP", f"  ↩ falta deshecha: {cuenta!r} queda con {n}{' · desbaneada' if des else ''}")
+    return {"faltas": n, "desbaneada": des, "enenos_id": None}
 
 
 _ALT_DEBILES = ("memoria_ajena",)

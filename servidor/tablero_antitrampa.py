@@ -375,7 +375,7 @@ dialog::backdrop{background:#000a}.acciones{display:flex;gap:6px;flex-wrap:wrap;
 <select id="f-riesgo"><option value="">todo riesgo</option><option value="bajo">bajo o más</option><option value="medio">medio o más</option>
 <option value="alto">alto o más</option><option value="critico">crítico</option></select>
 <select id="f-estado"><option value="">todo estado</option><option>nuevo</option><option>revisado</option><option>confirmado</option>
-<option>descartado</option><option>sancionado</option></select>
+<option>descartado</option><option>sancionado</option><option>permitido</option></select>
 <select id="f-usa"><option value="">todo lo que usa</option><option value="trampa">sólo trampas</option>
 <option value="sospecha">trampas y sospechas</option></select>
 <input id="f-desde" type="date"><input id="f-hasta" type="date"><button class="btn" id="buscar">Buscar</button></div>

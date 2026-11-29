@@ -577,11 +577,20 @@ static void __cdecl bo_desplazar(BYTE *e, BYTE *cola)
     }
     {   /* ★ 28-nov: ¿está lleno? el «listo» (la fila de abajo de la hoja, v0 = 334/512) o la carga entera (81 de alto) */
         float w0 = *(float *)(e + 0x14), h0 = *(float *)(e + 0x18), u0 = *(float *)(e + 0x1C), v0 = *(float *)(e + 0x20);
-        /* ★ 29-nov (anonimo03: el aura y el brillo salían sin estar lleno, en modo equipo): en la misma fila (v0 = 334/512)
-         *   están el gris y el rosa del booster de EQUIPO. El «listo» es SÓLO el amarillo de (182, 334): u0 = 182/512. */
-        int listo = w0 > 76 && w0 < 86 && v0 > 0.650f && v0 < 0.655f && u0 > 0.352f && u0 < 0.359f;
+        /* ★ 28-nov (Eñeños, server de prueba: el «Brillo» dorado se prendía con el impulsor SIN llenar; al apagar
+         *   «Brillo» se iba): la fila del «listo» (v0 = 334/512) tiene CUATRO botones — azul (14) · rosa (99) ·
+         *   amarillo = LISTO (182) · gris (273) — y sólo se miraba la fila: cualquiera de los otros tres contaba como
+         *   lleno. Ahora, también la COLUMNA del amarillo (u0 = 182/512 = 0,3555). */
+        /*   (29-nov, Hysteria: lo mismo en modo EQUIPO: el gris y el rosa de esa fila son del booster de equipo.) */
+        int listo = w0 > 76 && w0 < 86 && v0 > 0.650f && v0 < 0.655f && u0 > 0.353f && u0 < 0.358f;
         int carga = w0 > 76 && w0 < 86 && h0 > 78 && u0 > 0.548f && u0 < 0.552f;
         if (listo || carga) g_bo_lleno_t = GetTickCount() | 1;
+        {   /* … y se anota (las 4 primeras veces) qué pieza de esa fila pasó, la cuente o no: para medirlo en carrera */
+            static LONG dichos;
+            if (w0 > 76 && w0 < 86 && ((v0 > 0.650f && v0 < 0.655f) || carga) && InterlockedIncrement(&dichos) <= 4)
+                apuntar("  [booster] pieza %s: u0 %d v0 %d (x10000) · %dx%d", listo ? "LISTO (lleno)" : carga ? "carga entera (lleno)"
+                        : "de la fila del listo, NO es el listo", (int)(u0 * 10000), (int)(v0 * 10000), (int)w0, (int)h0);   /* wvsprintf: sin %f */
+        }
     }
     float dx = (float)BO_DX, dy = (float)BO_DY;
     *(float *)(e + 0x08) += dx; *(float *)(e + 0x0C) += dy;

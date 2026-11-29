@@ -337,8 +337,17 @@ CREATE TABLE IF NOT EXISTS antitrampa_eventos (
     version_cliente TEXT, version_antitrampa TEXT,
     accion TEXT,                            -- lo que hizo el server (registrar, avisar, retener, pendiente…)
     pendiente INTEGER,                      -- antitrampa_pendientes.id, si quedó para la tanda
-    estado TEXT NOT NULL DEFAULT 'nuevo',   -- nuevo | revisado | confirmado | descartado | sancionado
-    revisado_por TEXT, revisado_cuando TEXT, nota TEXT);
+    estado TEXT NOT NULL DEFAULT 'nuevo',   -- nuevo | revisado | confirmado | descartado | sancionado | permitido
+    revisado_por TEXT, revisado_cuando TEXT, nota TEXT,
+    firma TEXT);                            -- ★ 28-nov: QUÉ se detectó (el md5 de la dll, el módulo…): lo que se permite
+-- ★ 28-nov · LO PERMITIDO (Eñeños: «una pastilla "Permitido" para marcar X y mandarlo a la sección "Permitido"»). Una
+--   fila = una cosa que un ADMIN dio por buena PARA TODOS: (regla, firma) — p. ej. (dll_desconocida, md5 de esa dll).
+--   firma '' = la regla entera. Lo que vuelva a detectarse entra ya como `permitido`: no suma falta, no retiene, no
+--   avisa a los GM ni cuenta para la correlación. Quitar el permiso = borrar la fila (lo ya anotado queda como está).
+CREATE TABLE IF NOT EXISTS antitrampa_permitidos (
+    regla TEXT NOT NULL, firma TEXT NOT NULL DEFAULT '', por TEXT, cuando TEXT NOT NULL, nota TEXT,
+    evento TEXT,                            -- el evento desde el que se permitió (para saber qué se vio)
+    PRIMARY KEY (regla, firma));
 CREATE INDEX IF NOT EXISTS ix_at_ev_cuando ON antitrampa_eventos(cuando);
 CREATE INDEX IF NOT EXISTS ix_at_ev_cuenta ON antitrampa_eventos(cuenta, regla);
 CREATE INDEX IF NOT EXISTS ix_at_ev_estado ON antitrampa_eventos(estado, riesgo);
