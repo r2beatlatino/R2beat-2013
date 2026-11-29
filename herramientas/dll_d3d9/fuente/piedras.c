@@ -31,7 +31,7 @@ typedef DWORD (__stdcall *PDR_T_NIVELES)(void *tex);                            
 typedef BYTE *(__attribute__((thiscall)) *PDR_F_ENTRADA)(void *mgr, DWORD h);
 typedef void *(__attribute__((thiscall)) *PDR_F_D3D)(void *mgr, DWORD h, int k);
 
-typedef struct { void *tex; DWORD *orig; UINT w, h; LONG version; int malo; } PDR_SLOT;
+typedef struct { void *tex; DWORD hnd; DWORD *orig; UINT w, h; LONG version; int malo; } PDR_SLOT;   /* hnd: ★ 29-nov */
 
 static CRITICAL_SECTION g_pdr_cs;
 static int     g_pdr_cs_lista = 0;
@@ -129,13 +129,14 @@ static void pdr_componer(DWORD *dst, int w, int h, const DWORD *src, int sw, int
 }
 
 /* la textura nueva para nosotros: se guarda la original (nivel 0) */
-static PDR_SLOT *pdr_slot(void *tex)
+static PDR_SLOT *pdr_slot(void *tex, DWORD hnd)
 {
-    for (int i = 0; i < g_pdr_nslot; i++) if (g_pdr_slot[i].tex == tex) return &g_pdr_slot[i];
+    for (int i = 0; i < g_pdr_nslot; i++) if (g_pdr_slot[i].tex == tex && g_pdr_slot[i].hnd == hnd) return &g_pdr_slot[i];
     if (g_pdr_nslot >= PDR_SLOTS) return NULL;
     PDR_SLOT *s = &g_pdr_slot[g_pdr_nslot++];
     ZeroMemory(s, sizeof(*s));
     s->tex = tex;
+    s->hnd = hnd;
     void **vt = *(void ***)tex;
     PDR_DESC d;
     if (((PDR_T_DESC)vt[17])(tex, 0, &d) != 0) { s->malo = 1; return s; }
@@ -157,6 +158,8 @@ static PDR_SLOT *pdr_slot(void *tex)
         if (d.Format == 22) for (UINT x = 0; x < d.Width; x++) s->orig[y * d.Width + x] |= 0xFF000000u;
     }
     ((PDR_T_UNLOCK)vt[20])(tex, 0);
+    static int vistas = 0;
+    if (vistas++ < 16)
     apuntar("  [piedras] textura de la piedra %d: %ux%u, %u nivel(es), pool %u", g_pdr_nslot, d.Width, d.Height,
             ((PDR_T_NIVELES)vt[13])(tex), d.Pool);
     return s;
@@ -172,12 +175,31 @@ static void __cdecl pdr_hud(BYTE *hud)
     if ((++g_pdr_cuadro & 31) && v == g_pdr_revisada) return;          /* cada 32 cuadros o al cambiar */
     if (!hud || !ht_memoria_ok(hud + 0x98, 32, 0) || !TryEnterCriticalSection(&g_pdr_cs)) return;
     LONG aplicadas = 0;
+    /* ★ 29-nov (anonimo03: «las piedras fallan: de cada 3 a 4 canciones se bugean y vuelven a la de fábrica»): cada
+     *   carrera el juego arma texturas NUEVAS y los lugares de las viejas no se soltaban nunca: a los 16 no se escribía
+     *   más (lo mismo que tuvo el booster el 28-nov). Se sueltan los de las texturas que ya no son las del HUD, y cada
+     *   una se reconoce también por su handle (una nueva puede caer en la dirección de una vieja). */
+    void *cur_tex[8];
+    DWORD cur_h[8];
     for (int i = 0; i < 8; i++) {
         BYTE *img = *(BYTE **)(hud + 0x98 + i * 4);
-        if (!img) continue;
-        void *tex = pdr_textura(img);
+        cur_tex[i] = img ? pdr_textura(img) : NULL;
+        cur_h[i] = img && cur_tex[i] ? *(DWORD *)(img + 4) : 0;
+    }
+    if (g_pdr_nslot > PDR_SLOTS - 8) {                  /* sólo cuando se llena: no perder el original de una viva */
+        int j = 0;
+        for (int i = 0; i < g_pdr_nslot; i++) {
+            int vivo = 0;
+            for (int k = 0; k < 8 && !vivo; k++) vivo = cur_tex[k] && g_pdr_slot[i].tex == cur_tex[k] && g_pdr_slot[i].hnd == cur_h[k];
+            if (vivo) { g_pdr_slot[j++] = g_pdr_slot[i]; continue; }
+            if (g_pdr_slot[i].orig) HeapFree(GetProcessHeap(), 0, g_pdr_slot[i].orig);
+        }
+        g_pdr_nslot = j;
+    }
+    for (int i = 0; i < 8; i++) {
+        void *tex = cur_tex[i];
         if (!tex) continue;
-        PDR_SLOT *s = pdr_slot(tex);
+        PDR_SLOT *s = pdr_slot(tex, cur_h[i]);
         if (!s || s->malo) continue;
         if (s->version != v) {
             int bien;
