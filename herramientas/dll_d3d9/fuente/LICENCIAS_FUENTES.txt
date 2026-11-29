@@ -5,11 +5,12 @@ Las letras de los crayones del Wardrobe que van DENTRO de la dll (fuentes_propia
 2) R2 Tecno Black (crayón Tecno Azul, 1001000) — una instancia FIJA en peso 900 (Black) de la fuente variable
    Orbitron, RENOMBRADA porque «Orbitron» es un Nombre de Fuente Reservado de su licencia.
 
-Las dos son SIL Open Font License 1.1. Abajo, sus licencias completas.
+Las dos son SIL Open Font License 1.1. Abajo, sus licencias completas. (El aviso de copyright EXACTO de cada
+una, con el contacto del autor, va también dentro de la propia fuente, en su tabla «name».)
 
 ────────────────────────────── Forum ──────────────────────────────
 
-Copyright (c) 2011, Denis Masharov <denis.masharov@gmail.com>,
+Copyright (c) 2011, Denis Masharov <denis.masharov [arroba] gmail.com>,
 with Reserved Font Name "Forum".
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
