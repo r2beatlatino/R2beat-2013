@@ -2150,6 +2150,9 @@ static void n2_per_guardar(HT_BUF *x, const char *eol)
         ht_buf_poner(x, "booster_tenir", u, eol);
         wsprintfA(u, "%d", g_bo_dx); ht_buf_poner(x, "booster_x", u, eol);
         wsprintfA(u, "%d", g_bo_dy); ht_buf_poner(x, "booster_y", u, eol);
+        wsprintfA(u, "%d", g_mra_dx); ht_buf_poner(x, "mira_x", u, eol);   /* ★ 29-nov */
+        wsprintfA(u, "%d", g_mra_dy); ht_buf_poner(x, "mira_y", u, eol);
+        wsprintfA(u, "%d", g_mra_auto); ht_buf_poner(x, "mira_auto", u, eol);
         wsprintfA(u, "%d", g_bo_aura_pct); ht_buf_poner(x, "booster_aura", u, eol);   /* ★ 28-nov */
         wsprintfA(u, "%d", g_bo_anim_pct); ht_buf_poner(x, "booster_anim", u, eol);
         wsprintfA(u, "%d", g_bo_brillo); ht_buf_poner(x, "booster_brillo", u, eol);

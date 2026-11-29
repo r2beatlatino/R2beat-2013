@@ -493,9 +493,13 @@ static void __cdecl bo_hud(BYTE *hud)
 
 /* ── mover: 0x554CA0 con la bandera puesta corre la COPIA del corte ── */
 static LONG g_bo_visto_log;
+static void mi_desplazar(BYTE *e);               /* ★ 29-nov: la mira del ítem (mira.c) usa la misma cola, bandera = 2 */
+static void mi_item(BYTE *e);
 static void __cdecl bo_desplazar(BYTE *e, BYTE *cola)
 {
     if (!e) return;
+    if (g_bo_en_columna == 2) { mi_desplazar(e); return; }
+    mi_item(e);                                  /* ★ 29-nov: ¿el cuadro del ítem? (para la mira, mira.c) */
     /* ★ 28-nov (anonimo03: con el botón corrido 180 px, el destello amarillo del impulsor lleno quedaba ~360 más abajo,
      *   en los videos): el juego YA pone el destello (la pieza grande, 205 x 205, con la textura entera: u0 v0 = 0, 0)
      *   donde está el botón, que nosotros corrimos; si además se lo corre a él, queda al doble. Ése no se corre. */

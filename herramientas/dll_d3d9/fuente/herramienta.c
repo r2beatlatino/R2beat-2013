@@ -3033,6 +3033,7 @@ static void ht_tema_poner(int n)
 #include "n2h_chat.c"                           /* ★ 19-nov: el Chat de Ñ2Hock (lectura del chat del juego) */
 #include "piedras.c"                             /* ★ 25-nov: las piedras del ritmo propias (Personalización · Piedras) */
 #include "booster.c"                             /* ★ 25-nov: el botón del booster propio (Personalización · Booster) */
+#include "mira.c"                                /* ★ 29-nov: mover la mira del ítem (Personalización · Piedras) */
 #include "far_juego.c"                           /* ★ 26-nov: el panel del Far (y de la velocidad) dentro del juego */
 #include "n2h_ventana.c"                         /* ★ 19-nov: la ventana de Ñ2Hock, hecha de cero */
 
@@ -3154,6 +3155,7 @@ static void herramienta_iniciar(void)
     }
     piedras_iniciar();                              /* ★ 25-nov: siempre (la piedra elegida vale aunque la ventana esté apagada) */
     booster_iniciar();                              /* ★ 25-nov: igual, el botón del booster */
+    mira_iniciar();                                 /* ★ 29-nov: la mira del ítem, al lado del ítem */
     fj_leer_ini();                                  /* ★ 26-nov: el panel del Far en la carrera */
     if (GetPrivateProfileIntA("herramienta", "activo", 0, g_ht_ini)) ht_arrancar(0);
     else apuntar("  [tool] apagada ([herramienta] activo=0) · el launcher la puede prender en vivo");

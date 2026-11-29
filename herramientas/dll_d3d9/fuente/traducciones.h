@@ -1,5 +1,5 @@
 /* traducciones.h — GENERADO por herramientas/dll_d3d9/traducciones/armar_tabla.py: no editar a mano */
-#define TR_N 709
+#define TR_N 717
 static const wchar_t *const TR_TABLA[TR_N][TR_N_IDIOMAS] = {
     { L"Not", L"Nenhuma", L"없음", L"无", L"なし" },
     { L"NUM%d", L"NUM%d", L"NUM%d", L"NUM%d", L"NUM%d" },
@@ -710,4 +710,12 @@ static const wchar_t *const TR_TABLA[TR_N][TR_N_IDIOMAS] = {
     { L"Se guardó «%s», pero no aparece en la galería.", L"«%s» foi salva, mas não aparece na galeria.", L"«%s»을(를) 저장했지만 갤러리에 나타나지 않습니다.", L"已保存「%s」，但没有出现在图库中。", L"«%s» を保存しましたが、ギャラリーに表示されません。" },
     { L"Listo: «%s» puesta. Queda en la galería de piedras. Si estás corriendo se ve al momento; si no, en la próxima carrera.", L"Pronto: «%s» aplicada. Fica na galeria de pedras. Se estiver correndo, aparece na hora; se não, na próxima corrida.", L"완료: «%s» 적용됨. 스톤 갤러리에 남습니다. 레이스 중이면 바로, 아니면 다음 레이스에서 보입니다.", L"完成：已应用「%s」。它会保留在宝石图库中。正在比赛时立即生效，否则在下一场比赛生效。", L"完了：«%s» を適用しました。ストーンのギャラリーに残ります。レース中ならすぐに、そうでなければ次のレースで反映されます。" },
     { L"Elige los colores, la forma, el símbolo y el estilo: la vista se actualiza al momento. «Crear y poner» la guarda como «mia N» en la galería de piedras y la pone en la carrera.", L"Escolha as cores, a forma, o símbolo e o estilo: a prévia atualiza na hora. «Criar e aplicar» salva como «mia N» na galeria de pedras e a coloca na corrida.", L"색상, 모양, 기호, 스타일을 고르세요. 미리보기가 바로 바뀝니다. «만들고 적용»을 누르면 스톤 갤러리에 «mia N»으로 저장되고 레이스에 적용됩니다.", L"选择颜色、形状、符号和风格：预览会立即更新。「创建并应用」会将其以「mia N」保存到宝石图库并用于比赛。", L"色、形、記号、スタイルを選んでください。プレビューはすぐに更新されます。「作成して適用」で «mia N» としてストーンのギャラリーに保存し、レースで使います。" },
+    { L"De fábrica (arriba, al lado del booster)", L"De fábrica (em cima, ao lado do booster)", L"기본값 (위쪽, 부스터 옆)", L"默认（上方，加速器旁边）", L"初期設定（上、ブースターの横）" },
+    { L"Corrida: x %d · y %d", L"Deslocada: x %d · y %d", L"이동됨: x %d · y %d", L"已移动：x %d · y %d", L"移動済み：x %d · y %d" },
+    { L"  ⚠ no enganchada", L"  ⚠ não conectada", L"  ⚠ 연결 안 됨", L"  ⚠ 未挂接", L"  ⚠ 未接続" },
+    { L"La mira del ítem (a quién le tiras)", L"A mira do item (em quem você joga)", L"아이템 조준 (누구에게 쓰는지)", L"道具瞄准（对谁使用）", L"アイテムの照準（誰に使うか）" },
+    { L"Al lado del ítem", L"Ao lado do item", L"아이템 옆", L"道具旁边", L"アイテムの横" },
+    { L"Automática: al lado del ítem", L"Automática: ao lado do item", L"자동: 아이템 옆", L"自动：道具旁边", L"自動：アイテムの横" },
+    { L"Al lado del ítem, retoque x %d · y %d", L"Ao lado do item, ajuste x %d · y %d", L"아이템 옆, 미세 조정 x %d · y %d", L"道具旁边，微调 x %d · y %d", L"アイテムの横、微調整 x %d · y %d" },
+    { L"De fábrica va sola al lado del ítem. Las flechas son para un retoque (con Mayús, de a 20).", L"Por padrão vai sozinha ao lado do item. As setas são para um ajuste fino (com Shift, de 20 em 20).", L"기본적으로 아이템 옆에 자동으로 놓입니다. 화살표는 미세 조정용입니다 (Shift를 누르면 20씩).", L"默认会自动放在道具旁边。箭头用于微调（按住 Shift 每次 20）。", L"初期設定では自動でアイテムの横に置かれます。矢印は微調整用です（Shift で 20 ずつ）。" },
 };

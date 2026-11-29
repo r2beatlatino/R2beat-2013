@@ -693,5 +693,45 @@
  "Escolha as cores, a forma, o símbolo e o estilo: a prévia atualiza na hora. «Criar e aplicar» salva como «mia N» na galeria de pedras e a coloca na corrida.",
  "색상, 모양, 기호, 스타일을 고르세요. 미리보기가 바로 바뀝니다. «만들고 적용»을 누르면 스톤 갤러리에 «mia N»으로 저장되고 레이스에 적용됩니다.",
  "选择颜色、形状、符号和风格：预览会立即更新。「创建并应用」会将其以「mia N」保存到宝石图库并用于比赛。",
- "色、形、記号、スタイルを選んでください。プレビューはすぐに更新されます。「作成して適用」で «mia N» としてストーンのギャラリーに保存し、レースで使います。"]
+ "色、形、記号、スタイルを選んでください。プレビューはすぐに更新されます。「作成して適用」で «mia N» としてストーンのギャラリーに保存し、レースで使います。"],
+"De fábrica (arriba, al lado del booster)": [
+ "De fábrica (em cima, ao lado do booster)",
+ "기본값 (위쪽, 부스터 옆)",
+ "默认（上方，加速器旁边）",
+ "初期設定（上、ブースターの横）"],
+"Corrida: x %d · y %d": [
+ "Deslocada: x %d · y %d",
+ "이동됨: x %d · y %d",
+ "已移动：x %d · y %d",
+ "移動済み：x %d · y %d"],
+"  ⚠ no enganchada": [
+ "  ⚠ não conectada",
+ "  ⚠ 연결 안 됨",
+ "  ⚠ 未挂接",
+ "  ⚠ 未接続"],
+"La mira del ítem (a quién le tiras)": [
+ "A mira do item (em quem você joga)",
+ "아이템 조준 (누구에게 쓰는지)",
+ "道具瞄准（对谁使用）",
+ "アイテムの照準（誰に使うか）"],
+"Al lado del ítem": [
+ "Ao lado do item",
+ "아이템 옆",
+ "道具旁边",
+ "アイテムの横"],
+"Automática: al lado del ítem": [
+ "Automática: ao lado do item",
+ "자동: 아이템 옆",
+ "自动：道具旁边",
+ "自動：アイテムの横"],
+"Al lado del ítem, retoque x %d · y %d": [
+ "Ao lado do item, ajuste x %d · y %d",
+ "아이템 옆, 미세 조정 x %d · y %d",
+ "道具旁边，微调 x %d · y %d",
+ "アイテムの横、微調整 x %d · y %d"],
+"De fábrica va sola al lado del ítem. Las flechas son para un retoque (con Mayús, de a 20).": [
+ "Por padrão vai sozinha ao lado do item. As setas são para um ajuste fino (com Shift, de 20 em 20).",
+ "기본적으로 아이템 옆에 자동으로 놓입니다. 화살표는 미세 조정용입니다 (Shift를 누르면 20씩).",
+ "默认会自动放在道具旁边。箭头用于微调（按住 Shift 每次 20）。",
+ "初期設定では自動でアイテムの横に置かれます。矢印は微調整用です（Shift で 20 ずつ）。"]
 }
