@@ -22,6 +22,7 @@ advertir, suspender, banear y deshacer. Cada una queda en `antitrampa_acciones` 
 import datetime
 import json
 import queue
+import re
 import threading
 import time
 import uuid
@@ -226,10 +227,30 @@ def _cargar_permitidos(forzar=False):
         return _permitidos
 
 
+# ★ 29-nov · PERMITIR POR ZONA DE MEMORIA (Eñeños: «las alertas salen con sección de memoria, ¿podríamos permitir por
+#   sección?»). Las alertas de memoria (`codigo_modificado`, `codigo_previo`, `n2hock_permitido`…) traen como firma la
+#   DIRECCIÓN del primer byte tocado; la dll manda un renglón por cada página de 4 KB (antitrampa.c, 28-nov). Permitir
+#   la ZONA = esa página entera, para esa regla: «zona:0x00501000». ⚠ Una trampa en esos mismos 4 KB tampoco avisaría:
+#   por eso el panel ofrece primero la dirección exacta. Las «trampas conocidas» son otra regla: no las cubre.
+_DIRECCION = re.compile(r"^0x[0-9a-fA-F]{1,8}$")
+ZONA_BYTES = 0x1000
+
+
+def zona_de(firma):
+    """La zona (página de 4 KB) de una firma que es una dirección («0x005010E5» -> «zona:0x00501000»), o None."""
+    f = str(firma or "")
+    if not _DIRECCION.match(f):
+        return None
+    return f"zona:0x{int(f, 16) & ~(ZONA_BYTES - 1):08X}"
+
+
 def es_permitido(regla, firma=""):
-    """¿Un ADMIN dio por buena esta cosa (o la regla entera)? Barato: la lista vive en memoria."""
+    """¿Un ADMIN dio por buena esta cosa, su zona de memoria o la regla entera? Barato: la lista vive en memoria."""
     s = _cargar_permitidos()
-    return (regla, "") in s or (regla, str(firma or "")[:120]) in s
+    if (regla, "") in s or (regla, str(firma or "")[:120]) in s:
+        return True
+    z = zona_de(firma)
+    return bool(z) and (regla, z) in s
 
 
 def firma_de(ev):
@@ -245,7 +266,7 @@ def firma_de(ev):
     return ""
 
 
-def permitir(admin, evento, nota=None, regla_entera=False):
+def permitir(admin, evento, nota=None, regla_entera=False, zona=False):
     """La cosa de ese evento queda permitida PARA TODOS. -> (ok, mensaje, {regla, firma, eventos, pendientes}).
     ⛔ Si el evento NO dice qué se detectó (sin firma), permitirlo apagaría la REGLA ENTERA para todos los jugadores
     (p. ej. `llegada_imposible`): eso sólo con `regla_entera=True`, pedido a propósito. Sin eso, se niega."""
@@ -257,15 +278,26 @@ def permitir(admin, evento, nota=None, regla_entera=False):
     if not firma and not regla_entera:
         return False, (f"este evento de {regla} no dice QUÉ se detectó: permitirlo apagaría la regla entera para "
                        f"todos (eso se pide a propósito, con regla_entera)"), None
+    if zona:                                           # ★ 29-nov: la página de 4 KB de esa dirección
+        z = zona_de(firma)
+        if not z:
+            return False, f"este evento de {regla} no trae una dirección de memoria: no tiene zona", None
+        firma = z
     almacen.permitido_poner(regla, firma, admin, nota, evento)
     _cargar_permitidos(forzar=True)
-    abiertos = almacen.ev_abiertos_de(regla, firma, FIRMA_EN_EVIDENCIA.get(regla))
+    if zona:
+        abiertos = [(e["evento"], e.get("pendiente")) for e in almacen.ev_listar({"regla": regla}, 2000)
+                    if e["estado"] not in almacen.EV_CERRADOS and zona_de(firma_de(e)) == firma]
+    else:
+        abiertos = almacen.ev_abiertos_de(regla, firma, FIRMA_EN_EVIDENCIA.get(regla))
     evs = {e for e, _p in abiertos}
     pendientes = {p for _e, p in abiertos if p}
     if ev["estado"] not in almacen.EV_CERRADOS:
         evs.add(evento)
         if ev.get("pendiente"):
             pendientes.add(ev["pendiente"])
+    antes = almacen.ev_estados(sorted(evs))            # ★ 29-nov: para poder deshacerlo (`volver_atras`)
+    pend_vivos = {f["id"] for f in almacen.antitrampa_pendientes(0)} & {int(p) for p in pendientes}
     n = almacen.ev_marcar(eventos=sorted(evs), estado="permitido", por=admin, nota=nota) if evs else 0
     p = almacen.antitrampa_resolver(sorted(pendientes), "perdonada", admin) if pendientes else 0
     que = f"{regla} · {firma}" if firma else f"{regla} (la regla entera)"
@@ -273,7 +305,24 @@ def permitir(admin, evento, nota=None, regla_entera=False):
                       f"{que}: {n} evento(s), {p} pendiente(s) perdonado(s). {nota or ''}")
     log("TRAMP", f"  ✓ PERMITIDO por {admin}: {que} — {n} evento(s) pasaron a permitido, {p} pendiente(s) perdonado(s)")
     return True, f"permitido: {que} · {n} evento(s), {p} pendiente(s) perdonado(s)", \
-        {"regla": regla, "firma": firma, "eventos": n, "pendientes": p}
+        {"regla": regla, "firma": firma, "eventos": n, "pendientes": p, "antes": antes,
+         "pendientes_ids": sorted(pend_vivos)}
+
+
+def volver_atras(admin, antes, pendientes=(), que=""):
+    """★ 29-nov · el «Deshacer» del panel: esos eventos vuelven al estado que tenían (`antes` = {evento: estado}) y esas
+    detecciones vuelven a quedar pendientes de la tanda. -> (eventos, pendientes) que cambió."""
+    from . import almacen
+    por_estado = {}
+    for e, est in (antes or {}).items():
+        if est in ESTADOS:
+            por_estado.setdefault(est, []).append(e)
+    n = sum(almacen.ev_marcar(eventos=evs, estado=est, por=admin, solo_abiertos=False)
+            for est, evs in por_estado.items())
+    p = almacen.antitrampa_reabrir(list(pendientes or ()))
+    almacen.at_accion(admin, "deshacer", None, None, None, f"{que}: {n} evento(s), {p} pendiente(s) reabierto(s)")
+    log("TRAMP", f"  ↩ {admin} deshizo «{que}»: {n} evento(s) a su estado anterior, {p} pendiente(s) reabierto(s)")
+    return n, p
 
 
 def quitar_permiso(admin, regla, firma=""):
