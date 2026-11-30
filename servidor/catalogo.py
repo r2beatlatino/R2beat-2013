@@ -248,7 +248,8 @@ COLORES_CIRCULO = 22
 # <<< R2 Banner Studio: crayones
 # ★ 29-nov · R2 Wardrobe Studio: Ola Roja, Zafira Rojo/Blanco y Tecno Azul — estilos 15..17 de la dll. ⛔ El tope va
 #   DESPUÉS del de arriba: la entrega sumaba el 28 pero dejaba COLORES_APODO = 28 (0..27) y el apodo salía blanco.
-LAPICES_APODO.update({1000997: 28, 1000998: 29, 1001000: 30})
+# ★ 30-nov · el Tecno Azul era 1001000: el cliente rearma el código de la tienda y pierde el dígito de los MILES (sale 1000000, que no existe: no aparecía en el inventario). Ahora 1000795.
+LAPICES_APODO.update({1000997: 28, 1000998: 29, 1000795: 30})
 COLORES_APODO = 31
 
 

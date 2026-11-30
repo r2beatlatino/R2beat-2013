@@ -45,6 +45,9 @@ jobs:
       - name: nada prohibido (bases, cuentas, paks, IPs, rutas personales)
         run: python pruebas/probar_nada_prohibido.py
 
+      - name: códigos de ítem que el cliente puede leer (los miles en 0)
+        run: python pruebas/probar_codigos_rearmables.py
+
   docker:
     runs-on: ubuntu-latest
     steps:
