@@ -2,7 +2,7 @@ Las letras de los crayones del Wardrobe que van DENTRO de la dll (fuentes_propia
 =====================================================================================
 
 1) Forum (crayón Zafira Rojo/Blanco, 1000998) — sin cambios.
-2) R2 Tecno Black (crayón Tecno Azul, 1001000) — una instancia FIJA en peso 900 (Black) de la fuente variable
+2) R2 Tecno Black (crayón Tecno Azul, 1000795) — una instancia FIJA en peso 900 (Black) de la fuente variable
    Orbitron, RENOMBRADA porque «Orbitron» es un Nombre de Fuente Reservado de su licencia.
 
 Las dos son SIL Open Font License 1.1. Abajo, sus licencias completas. (El aviso de copyright EXACTO de cada

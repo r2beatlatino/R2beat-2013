@@ -135,7 +135,7 @@
 #define SLR_MS 13500             /* rayo_slot_crear.MS (= RAY_MS)                                    */
 #define SLR_DX (-5)              /* −rayo_slot_crear.E                                               */
 #define SLR_DY (-5)
-/* ★ 29-nov · el asiento «Fondo Hielo» (Wardrobe, 1001001) es un marco con la MISMA forma y vuelta que §11, pero los
+/* ★ 29-nov · el asiento «Fondo Hielo» (Wardrobe, 1000796; era 1001001) es un marco con la MISMA forma y vuelta que §11, pero los
  *   SlotPack 74..77 ya estaban ocupados (Banner Studio: Galaxia, Cyberpunk, Sakura y el slot animado 11000686):
  *   va aparte, como SlotPack 78. */
 #define SLR_EXTRA 78
