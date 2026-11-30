@@ -85,6 +85,8 @@ static int      g_k12_n = 0;
 static K12_FILA g_k12_f[12];
 static DWORD    g_k12_serie = 0;               /* sube con cada cola leída */
 static DWORD    g_k12_de_carrera = 0xFFFFFFFF; /* el g_gr_carreras de esa cola */
+static WORD     g_k12_ctotal = 0;              /* ★ 29-nov: el combo total de la canción (bloque «CT»; 0 = no se sabe) */
+static void     rs_dibujar(void);              /* ★ 29-nov: el resumen del espectador (resumen.c) */
 static BYTE     g_k12_crudo[2048];
 
 /* ── las imágenes ── */
@@ -172,6 +174,10 @@ static void k12_cola(void *flujo)
     if (p + 6 <= largo && b[p] == 'E' && b[p + 1] == '4') {
         for (int e = 0; e < 4; e++) g_k12_m4[e] = b[p + 2 + e];
         g_k12_cuatro = 1;
+    }
+    {   /* ★ 29-nov: detrás (y del E4, si vino), opcional, «CT» + u16 = el combo total de la canción (el AC del resumen) */
+        int q = p + (g_k12_cuatro ? 6 : 0);
+        g_k12_ctotal = q + 4 <= largo && b[q] == 'C' && b[q + 1] == 'T' ? *(const WORD *)(b + q + 2) : 0;
     }
     g_k12_modo = b[1]; g_k12_gana = b[2]; g_k12_m1 = b[3]; g_k12_m2 = b[4];
     g_k12_cancion = *(const WORD *)(b + 5); g_k12_nivel = b[7]; g_k12_pista = *(const WORD *)(b + 8);
@@ -702,6 +708,7 @@ static void k12_tras(BYTE *t, int cual)
     }
     g_k12_real[cual](t);                                      /* (sin hoja, o tapar=0: el de fábrica como siempre) */
     if (nuestro && !g_k12_tapar) k12_dibujar(t, cual);
+    rs_dibujar();                                             /* ★ 29-nov: el resumen, si soy espectador (resumen.c) */
 }
 static void __fastcall k12_tablero0(BYTE *t, void *nada) { (void)nada; k12_tras(t, 0); }
 static void __fastcall k12_tablero1(BYTE *t, void *nada) { (void)nada; k12_tras(t, 1); }

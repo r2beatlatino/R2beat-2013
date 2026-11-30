@@ -623,5 +623,245 @@
  "Cometa",
  "혜성",
  "彗星",
- "彗星"]
+ "彗星"],
+"Piedras del ritmo": [
+ "Pedras do ritmo",
+ "리듬 스톤",
+ "节奏宝石",
+ "リズムストーン"],
+"Crear la mía...": [
+ "Criar a minha...",
+ "직접 만들기...",
+ "自己制作...",
+ "自分で作る..."],
+"Crea tu propia piedra": [
+ "Crie sua própria pedra",
+ "나만의 스톤 만들기",
+ "制作你自己的宝石",
+ "自分だけのストーンを作る"],
+"Colores": [
+ "Cores",
+ "색상",
+ "颜色",
+ "色"],
+"Mis colores: la principal y la barra": [
+ "Minhas cores: a principal e a barra",
+ "내 색상: 메인과 바",
+ "我的颜色：主音符和长条",
+ "自分の色：メインとバー"],
+"Mis 2 colores en todas": [
+ "Minhas 2 cores em todas",
+ "모두 내 2가지 색상",
+ "全部用我的2种颜色",
+ "すべて自分の2色"],
+"Cada nota de su color": [
+ "Cada nota com sua cor",
+ "노트마다 고유 색상",
+ "每个音符用各自的颜色",
+ "ノートごとに本来の色"],
+"La hoja (256 x 256)": [
+ "A folha (256 x 256)",
+ "시트 (256 x 256)",
+ "整张图 (256 x 256)",
+ "シート (256 x 256)"],
+"La principal": [
+ "A principal",
+ "메인",
+ "主音符",
+ "メイン"],
+"La barra (nota larga)": [
+ "A barra (nota longa)",
+ "바 (롱노트)",
+ "长条（长音符）",
+ "バー（ロングノート）"],
+"No se pudo escribir en la carpeta de piedras.": [
+ "Não foi possível gravar na pasta de pedras.",
+ "스톤 폴더에 쓸 수 없습니다.",
+ "无法写入宝石文件夹。",
+ "ストーンのフォルダーに書き込めませんでした。"],
+"Se guardó «%s», pero no aparece en la galería.": [
+ "«%s» foi salva, mas não aparece na galeria.",
+ "«%s»을(를) 저장했지만 갤러리에 나타나지 않습니다.",
+ "已保存「%s」，但没有出现在图库中。",
+ "«%s» を保存しましたが、ギャラリーに表示されません。"],
+"Listo: «%s» puesta. Queda en la galería de piedras. Si estás corriendo se ve al momento; si no, en la próxima carrera.": [
+ "Pronto: «%s» aplicada. Fica na galeria de pedras. Se estiver correndo, aparece na hora; se não, na próxima corrida.",
+ "완료: «%s» 적용됨. 스톤 갤러리에 남습니다. 레이스 중이면 바로, 아니면 다음 레이스에서 보입니다.",
+ "完成：已应用「%s」。它会保留在宝石图库中。正在比赛时立即生效，否则在下一场比赛生效。",
+ "完了：«%s» を適用しました。ストーンのギャラリーに残ります。レース中ならすぐに、そうでなければ次のレースで反映されます。"],
+"Elige los colores, la forma, el símbolo y el estilo: la vista se actualiza al momento. «Crear y poner» la guarda como «mia N» en la galería de piedras y la pone en la carrera.": [
+ "Escolha as cores, a forma, o símbolo e o estilo: a prévia atualiza na hora. «Criar e aplicar» salva como «mia N» na galeria de pedras e a coloca na corrida.",
+ "색상, 모양, 기호, 스타일을 고르세요. 미리보기가 바로 바뀝니다. «만들고 적용»을 누르면 스톤 갤러리에 «mia N»으로 저장되고 레이스에 적용됩니다.",
+ "选择颜色、形状、符号和风格：预览会立即更新。「创建并应用」会将其以「mia N」保存到宝石图库并用于比赛。",
+ "色、形、記号、スタイルを選んでください。プレビューはすぐに更新されます。「作成して適用」で «mia N» としてストーンのギャラリーに保存し、レースで使います。"],
+"De fábrica (arriba, al lado del booster)": [
+ "De fábrica (em cima, ao lado do booster)",
+ "기본값 (위쪽, 부스터 옆)",
+ "默认（上方，加速器旁边）",
+ "初期設定（上、ブースターの横）"],
+"Corrida: x %d · y %d": [
+ "Deslocada: x %d · y %d",
+ "이동됨: x %d · y %d",
+ "已移动：x %d · y %d",
+ "移動済み：x %d · y %d"],
+"  ⚠ no enganchada": [
+ "  ⚠ não conectada",
+ "  ⚠ 연결 안 됨",
+ "  ⚠ 未挂接",
+ "  ⚠ 未接続"],
+"La mira del ítem (a quién le tiras)": [
+ "A mira do item (em quem você joga)",
+ "아이템 조준 (누구에게 쓰는지)",
+ "道具瞄准（对谁使用）",
+ "アイテムの照準（誰に使うか）"],
+"Al lado del ítem": [
+ "Ao lado do item",
+ "아이템 옆",
+ "道具旁边",
+ "アイテムの横"],
+"Automática: al lado del ítem": [
+ "Automática: ao lado do item",
+ "자동: 아이템 옆",
+ "自动：道具旁边",
+ "自動：アイテムの横"],
+"Al lado del ítem, retoque x %d · y %d": [
+ "Ao lado do item, ajuste x %d · y %d",
+ "아이템 옆, 미세 조정 x %d · y %d",
+ "道具旁边，微调 x %d · y %d",
+ "アイテムの横、微調整 x %d · y %d"],
+"De fábrica va sola al lado del ítem. Las flechas son para un retoque (con Mayús, de a 20).": [
+ "Por padrão vai sozinha ao lado do item. As setas são para um ajuste fino (com Shift, de 20 em 20).",
+ "기본적으로 아이템 옆에 자동으로 놓입니다. 화살표는 미세 조정용입니다 (Shift를 누르면 20씩).",
+ "默认会自动放在道具旁边。箭头用于微调（按住 Shift 每次 20）。",
+ "初期設定では自動でアイテムの横に置かれます。矢印は微調整用です（Shift で 20 ずつ）。"],
+"Resumen de la carrera": [
+ "Resumo da corrida",
+ "레이스 요약",
+ "比赛总结",
+ "レースのまとめ"],
+"Jugador": [
+ "Jogador",
+ "플레이어",
+ "玩家",
+ "プレイヤー"],
+"Precisión": [
+ "Precisão",
+ "정확도",
+ "精准度",
+ "精度"],
+"Combo": [
+ "Combo",
+ "콤보",
+ "连击",
+ "コンボ"],
+"Mejor precisión: %s (%d.%03d %%)": [
+ "Melhor precisão: %s (%d.%03d %%)",
+ "최고 정확도: %s (%d.%03d %%)",
+ "最高精准度：%s (%d.%03d %%)",
+ "最高精度：%s (%d.%03d %%)"],
+"Mayor combo: %s (%d)": [
+ "Maior combo: %s (%d)",
+ "최대 콤보: %s (%d)",
+ "最高连击：%s (%d)",
+ "最大コンボ：%s (%d)"],
+"AC: no se sabe en esta canción": [
+ "AC: desconhecido nesta música",
+ "AC: 이 곡은 알 수 없음",
+ "AC：此歌曲无法判断",
+ "AC：この曲では不明"],
+"AC: nadie": [
+ "AC: ninguém",
+ "AC: 없음",
+ "AC：无人",
+ "AC：なし"],
+"El más rápido: %s": [
+ "O mais rápido: %s",
+ "가장 빠름: %s",
+ "最快：%s",
+ "最速：%s"],
+"El más rápido: nadie llegó": [
+ "O mais rápido: ninguém chegou",
+ "가장 빠름: 도착한 사람 없음",
+ "最快：无人到达",
+ "最速：ゴールした人なし"],
+"Equipo": [
+ "Equipe",
+ "팀",
+ "团队",
+ "チーム"],
+"Como el mío": [
+ "Como o meu",
+ "내 것과 같이",
+ "和我的一样",
+ "自分と同じ"],
+"Propio": [
+ "Próprio",
+ "전용",
+ "专属",
+ "専用"],
+"Crear para el equipo": [
+ "Criar para a equipe",
+ "팀용으로 만들기",
+ "为团队创建",
+ "チーム用に作る"],
+"Todavía no hay un booster de equipo propio: arma uno y aprieta «Crear para el equipo».": [
+ "Ainda não há um booster de equipe próprio: monte um e aperte «Criar para a equipe».",
+ "아직 전용 팀 부스터가 없습니다: 하나 만들고 «팀용으로 만들기»를 누르세요.",
+ "还没有专属团队加速器：先做一个，再按「为团队创建」。",
+ "まだ専用のチームブースターがありません：作ってから「チーム用に作る」を押してください。"],
+"Booster de equipo: de fábrica.": [
+ "Booster de equipe: de fábrica.",
+ "팀 부스터: 기본값.",
+ "团队加速器：默认。",
+ "チームブースター：初期設定。"],
+"Booster de equipo: igual que el tuyo.": [
+ "Booster de equipe: igual ao seu.",
+ "팀 부스터: 내 것과 같음.",
+ "团队加速器：和你的一样。",
+ "チームブースター：自分と同じ。"],
+"Booster de equipo: el propio.": [
+ "Booster de equipe: o próprio.",
+ "팀 부스터: 전용.",
+ "团队加速器：专属。",
+ "チームブースター：専用。"],
+"No se pudo escribir en la carpeta del booster.": [
+ "Não foi possível gravar na pasta do booster.",
+ "부스터 폴더에 쓸 수 없습니다.",
+ "无法写入加速器文件夹。",
+ "ブースターのフォルダーに書き込めませんでした。"],
+"Listo: el booster de equipo ahora es éste (sin carga y lleno). Se ve en la próxima carrera por equipos.": [
+ "Pronto: o booster de equipe agora é este (vazio e cheio). Aparece na próxima corrida por equipes.",
+ "완료: 이제 팀 부스터는 이것입니다 (빈 상태와 가득 찬 상태). 다음 팀 레이스에서 보입니다.",
+ "完成：团队加速器现在是这个（空的和满的）。下一场团队比赛中可见。",
+ "完了：チームブースターはこれになりました（空と満タン）。次のチームレースで表示されます。"],
+"Fondo de fábrica (rosa).": [
+ "Fundo de fábrica (rosa).",
+ "기본 배경 (분홍).",
+ "默认背景（粉色）。",
+ "初期設定の背景（ピンク）。"],
+"El panel PD de la carrera": [
+ "O painel PD da corrida",
+ "레이스 PD 패널",
+ "比赛的 PD 面板",
+ "レースの PD パネル"],
+"Ver aquí...": [
+ "Ver aqui...",
+ "여기서 보기...",
+ "在这里查看...",
+ "ここで見る..."],
+"Ñ2Hock · El panel PD": [
+ "Ñ2Hock · O painel PD",
+ "Ñ2Hock · PD 패널",
+ "Ñ2Hock · PD 面板",
+ "Ñ2Hock · PD パネル"],
+"El panel PD, como se ve": [
+ "O painel PD, como aparece",
+ "PD 패널 미리보기",
+ "PD 面板预览",
+ "PD パネルの見え方"],
+"Las teclas se encienden al apretarlas. Fuera de la carrera los números están en 0.": [
+ "As teclas acendem ao apertá-las. Fora da corrida os números ficam em 0.",
+ "키를 누르면 불이 켜집니다. 레이스 밖에서는 숫자가 0입니다.",
+ "按下按键时会亮起。比赛外数字为 0。",
+ "キーを押すと光ります。レース外では数字は 0 です。"]
 }

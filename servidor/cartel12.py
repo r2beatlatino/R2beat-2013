@@ -15,10 +15,14 @@ lector del juego (`0x67D200`), igual que la cola «T5» del TOP 5 detrás del FF
     FILA = u8 asiento · u8 puesto (1..12; 0 = no llegó) · u8 equipo (1/2; 0 en personal) · u8 L · apodo (L B, cp1252)
            · u32 llegada (cuadros; 0xFFFFFFFF = no llegó) · u32 exp · u16 puntos de ranking · u32 precisión ×1000
            · u8 estrella · u16 combo · u32 rcoin (lo que ganó: coin + la base fija)
-Sólo va en la sala de 12 (`asientos_de_la_sala == 12`): un cliente sin la dll nueva no la lee y no pasa nada (el juego
-deja de leer en el grado).
+★ 29-nov: va en TODAS las salas (antes sólo en la de 12): con ella el ESPECTADOR ve el resumen de la carrera
+(resumen.c: precisión, combo, AC y el más rápido). La dll sólo dibuja el cartel de 12 en la sala de 12 (`g_gr_puesto > 6`),
+así que en las demás salas una dll vieja la lee y no pasa nada. Un cliente sin la dll no la lee (el juego deja de leer
+en el grado).
 ★ 14-oct · EL RELEVO DE 12 (4 equipos, RELEVO_12.md F5): detrás de las filas, OPCIONAL, `b"E4" · u8 m1 · m2 · m3 · m4`
   (las victorias de los 4 equipos). El equipo de la fila y el ganador ya van 1..4. Una dll vieja no lo lee (no lo pide).
+★ 29-nov · EL COMBO TOTAL (para el AC del resumen): al final, OPCIONAL, `b"CT" · u16 combo total de la canción` (0 = no
+  se sabe). Una dll vieja no lo pide (sólo mira si en ese lugar hay un «E4»).
 """
 import struct
 
@@ -38,15 +42,17 @@ def fila(slot, puesto, equipo, apodo, frame, exp, rank, pd_mil, star, combo, rco
                           max(0, int(rcoin)) & 0xFFFFFFFF))
 
 
-def cola(modo_equipo, gana, m1, m2, cancion, nivel, pista, titulo, filas, cuatro=None):
+def cola(modo_equipo, gana, m1, m2, cancion, nivel, pista, titulo, filas, cuatro=None, combo_total=None):
     """`filas` = lista de bytes armados con `fila()`, ya en el orden del cartel. `cuatro` = las victorias de los 4
-    equipos (relevo de 12) o None."""
+    equipos (relevo de 12) o None. `combo_total` = el combo máximo de la canción (para el AC) o None."""
     cuerpo = (bytes([VERSION, 1 if modo_equipo else 0, gana & 0xFF, m1 & 0xFF, m2 & 0xFF])
               + struct.pack("<H", cancion & 0xFFFF) + bytes([max(0, min(255, int(nivel or 0)))])
               + struct.pack("<H", pista & 0xFFFF) + _txt(titulo, 60)
               + bytes([len(filas) & 0xFF]) + b"".join(filas))
     if cuatro:
         cuerpo += b"E4" + bytes(max(0, min(255, int(v))) for v in list(cuatro)[:4])
+    if combo_total is not None:
+        cuerpo += b"CT" + struct.pack("<H", max(0, min(0xFFFF, int(combo_total or 0))))
     return MAGIA + struct.pack("<H", len(cuerpo)) + cuerpo
 
 
@@ -76,9 +82,12 @@ def leer(b):
         p += struct.calcsize("<IIHIBHI")
         d["filas"].append({"slot": slot, "puesto": puesto, "equipo": eq, "apodo": apodo, "frame": fr, "exp": exp,
                            "rank": rank, "pd": pd, "star": star, "combo": combo, "rcoin": rc})
-    if p + 6 == largo and c[p:p + 2] == b"E4":                  # ★ 14-oct: el marcador de los 4 equipos
+    if p + 6 <= largo and c[p:p + 2] == b"E4":                  # ★ 14-oct: el marcador de los 4 equipos
         d["cuatro"] = list(c[p + 2:p + 6])
         p += 6
+    if p + 4 == largo and c[p:p + 2] == b"CT":                  # ★ 29-nov: el combo total (el AC del resumen)
+        d["combo_total"] = struct.unpack_from("<H", c, p + 2)[0]
+        p += 4
     if p != largo:
         return None
     return d

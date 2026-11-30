@@ -66,6 +66,13 @@ static int     g_bo_cs_lista = 0, g_bo_activo = 0, g_bo_mover_activo = 0;
  *   100 px es «grande»: va afuera del botón, como el aura (booster_dibujo.c). */
 #define BO_N 6
 static BO_ANIM g_bo_img[BO_N];                  /* 0 = sin carga · 1 = lleno · 2 = marco · 3 = lleno_2 · 4 = aura · 5 = tenir */
+/* ★ 29-nov · EL BOOSTER DE EQUIPO (anonimo03, modo equipo: «el de abajo es el booster de equipo» → «sus propias
+ *   imágenes»): en la hoja del botón, el de equipo es el gris de (273, 334) y su carga azul (113, 248 · lleno 14, 334) o
+ *   rosa (198, 248 · lleno 99, 334), según el equipo (medido con una sonda en la cola). Tres modos: 0 = de fábrica · 1 =
+ *   como el mío (el sin carga y el lleno de uno) · 2 = propio: n2hock_booster/equipo/{sin_carga,lleno}.{png,tga}
+ *   (lo arma «Crear para el equipo» del creador). Sin marco ni teñido. [herramienta] booster_equipo */
+static BO_ANIM g_bo_eq[2];
+static volatile int g_bo_eq_modo = 1;
 static int g_bo_aura_pct = 190;                 /* el aura, en % del lado del botón ([herramienta] booster_aura) */
 /* ★ 28-nov (anonimo03: «el aura y el marco son muy rápidos, ponlo más lento»): la velocidad de TODAS las animaciones
  *   del booster (GIF), en %: 100 = la del archivo. De fábrica, la mitad. [herramienta] booster_anim */
@@ -90,6 +97,16 @@ static float g_bo_uvc[2][4];                    /* ★ 28-nov: y los de la CARGA
 static volatile LONG g_bo_uv_ok;
 static COLORREF g_bo_tenir = CLR_INVALID;       /* CLR_INVALID = sin teñir */
 static volatile int g_bo_dx = 0, g_bo_dy = 0;   /* mover, en px del juego */
+/* ★ 29-nov (captura de anonimo03 en modo espectador: el booster corrido quedaba encima del panel del Far): de
+ *   ESPECTADOR el booster va en su lugar de fábrica; el corrimiento es para cuando uno corre. [cGame+0xC01] */
+static int bo_espectador(void)
+{
+    if (!g_ht_base) return 0;
+    BYTE *g = *(BYTE **)((BYTE *)g_ht_base + (0x9314C8 - 0x400000));
+    return g && g[0xC01] != 0;
+}
+#define BO_DX (bo_espectador() ? 0 : g_bo_dx)
+#define BO_DY (bo_espectador() ? 0 : g_bo_dy)
 static volatile BYTE g_bo_en_columna = 0;
 static volatile LONG g_bo_version = 1;
 static LONG    g_bo_revisada = 0;
@@ -115,6 +132,14 @@ static int bo_ruta(int cual, wchar_t *r)
         if (GetFileAttributesW(r) != INVALID_FILE_ATTRIBUTES) return 1;
     }
     return 0;
+}
+
+static void bo_eq_ruta(int q, int e, wchar_t *r)
+{
+    bo_carpeta(r);
+    lstrcatW(r, L"equipo\\");
+    lstrcatW(r, q ? L"lleno" : L"sin_carga");
+    lstrcatW(r, e ? L".tga" : L".png");
 }
 
 static void bo_anim_soltar(BO_ANIM *a)
@@ -294,6 +319,7 @@ static void bo_tenir_ini(void)
         if (!MultiByteToWideChar(CP_UTF8, 0, u, -1, g_bo_ej_puesto[i], 64)) g_bo_ej_puesto[i][0] = 0;
     }
     g_bo_tenir_lleno = GetPrivateProfileIntA("herramienta", "booster_tenir_lleno", 1, g_ht_ini) != 0;
+    {   int m = (int)GetPrivateProfileIntA("herramienta", "booster_equipo", 1, g_ht_ini); g_bo_eq_modo = m < 0 || m > 2 ? 1 : m; }
     int an = (int)GetPrivateProfileIntA("herramienta", "booster_anim", 50, g_ht_ini);
     g_bo_anim_pct = an < 10 ? 10 : an > 300 ? 300 : an;
     int x = (int)GetPrivateProfileIntA("herramienta", "booster_x", 0, g_ht_ini);
@@ -302,9 +328,36 @@ static void bo_tenir_ini(void)
     g_bo_dy = y < -2000 ? -2000 : y > 2000 ? 2000 : y;
 }
 
+/* ★ 29-nov: las del booster de equipo (vuelve a leerlas; sin archivo = de fábrica) */
+static void bo_eq_cargar(void)
+{
+    if (!g_bo_cs_lista) return;
+    for (int q = 0; q < 2; q++) {
+        BO_ANIM a;
+        ZeroMemory(&a, sizeof(a));
+        int ok = 0;
+        for (int e = 0; e < 2 && !ok; e++) {
+            wchar_t r[MAX_PATH * 2];
+            bo_eq_ruta(q, e, r);
+            if (GetFileAttributesW(r) != INVALID_FILE_ATTRIBUTES) ok = bo_anim_cargar(r, &a);
+        }
+        EnterCriticalSection(&g_bo_cs);
+        bo_anim_soltar(&g_bo_eq[q]);
+        if (ok) { g_bo_eq[q] = a; ZeroMemory(&a, sizeof(a)); }
+        InterlockedIncrement(&g_bo_version);
+        LeaveCriticalSection(&g_bo_cs);
+    }
+}
+static void bo_eq_poner_modo(int m)
+{
+    g_bo_eq_modo = m < 0 ? 0 : m > 2 ? 2 : m;
+    InterlockedIncrement(&g_bo_version);
+}
+
 /* las imágenes: en el 1.er cuadro del botón (no en DllMain: GDI+) */
 static void bo_cargar_ini(void)
 {
+    bo_eq_cargar();
     for (int k = 0; k < BO_N; k++) {
         wchar_t r[MAX_PATH * 2];
         BO_ANIM a;
@@ -364,7 +417,8 @@ static DWORD bo_sobre(DWORD abajo, DWORD arriba)              /* «arriba» sobr
 /* ★ 28-nov: ¿el marco es «grande» (va afuera del botón)? */
 static int bo_marco_afuera(void) { return g_bo_img[2].n && (g_bo_img[2].w > 100 || g_bo_img[2].h > 100); }
 
-static void bo_escribir(BO_SLOT *s, const BO_ANIM *img, int ci, const BO_ANIM *marco, int cm, const BO_ANIM *tinte, int ct)
+static void bo_escribir(BO_SLOT *s, const BO_ANIM *img, int ci, const BO_ANIM *marco, int cm, const BO_ANIM *tinte, int ct,
+                        int sin_tenir)
 {
     int w = s->r.right - s->r.left, h = s->r.bottom - s->r.top;
     void **vt = *(void ***)s->tex;
@@ -384,7 +438,7 @@ static void bo_escribir(BO_SLOT *s, const BO_ANIM *img, int ci, const BO_ANIM *m
                 c = (c & 0xFF000000u) | ((((c >> 16) & 0xFF) * tr / 255) << 16) | ((((c >> 8) & 0xFF) * tg / 255) << 8)
                     | ((c & 0xFF) * tb / 255);
             }
-            if (g_bo_tenir != CLR_INVALID && (!g_bo_tenir_lleno || s->es_lleno)) {   /* teñir: multiplica los colores */
+            if (!sin_tenir && g_bo_tenir != CLR_INVALID && (!g_bo_tenir_lleno || s->es_lleno)) {   /* teñir: multiplica */
                 DWORD r = ((c >> 16) & 0xFF) * GetRValue(g_bo_tenir) / 255, g = ((c >> 8) & 0xFF) * GetGValue(g_bo_tenir) / 255,
                       bb = (c & 0xFF) * GetBValue(g_bo_tenir) / 255;
                 c = (c & 0xFF000000u) | (r << 16) | (g << 8) | bb;
@@ -438,7 +492,7 @@ static void __cdecl bo_hud(BYTE *hud)
             continue;
         }
         RECT r[10];
-        int hay[10], tipo[10] = { 0, 1 }, nr = 2;           /* tipo: 0 = sin carga · 1 = carga / lleno / listo */
+        int hay[10], tipo[10] = { 0, 1 }, eq[10] = { 0 }, nr = 2;   /* tipo: 0 = sin carga · 1 = carga / lleno / listo */
         hay[0] = bo_rect_corte(img, P[k].corte, d.Width, d.Height, &r[0]);
         if (hay[0] && !(g_bo_uv_ok & (2 << k))) {         /* ★ 28-nov: para reconocer el botón en la cola 2D */
             BYTE *c0 = *(BYTE **)(img + 0x18) + P[k].corte * 0x50;
@@ -455,15 +509,21 @@ static void __cdecl bo_hud(BYTE *hud)
         hay[1] = (UINT)r[1].right <= d.Width && (UINT)r[1].bottom <= d.Height;
         /* ★ 28-nov (la hoja volcada del cliente de anonimo03): la hoja del botón normal trae OCHO variantes, en dos filas:
          *     y=248: azul (equipo) · rojo (equipo) · amarillo (la carga, r[1]) · gris (sin carga, r[0])
-         *     y=334: azul · rosa · amarillo (el botón LISTO, con el impulsor lleno: lo medido en la cola) · gris
+         *     y=334: azul · rosa (la carga del booster de EQUIPO) · amarillo (el botón LISTO, con el impulsor lleno: lo
+         *            medido en la cola) · gris (el booster de EQUIPO sin carga)
          *   Las de color llevan la imagen del lleno; las grises, la del sin carga. Sólo si la hoja es ésa (r[0] en 368,248). */
         if (hay[0] && r[0].left == 368 && r[0].top == 248) {
-            static const int EX[6][3] = { { 113, 248, 1 }, { 198, 248, 1 }, { 14, 334, 1 }, { 99, 334, 1 }, { 182, 334, 1 },
-                                          { 273, 334, 0 } };
+            /* ★ 29-nov (anonimo03, modo equipo: «el de abajo es el booster de equipo, su color natural es rosado y no quiero
+             *   que lo toquemos»; medido con una sonda en la cola): el de EQUIPO es el gris de (273, 334) con la carga ROSA
+             *   de (99, 334). Ésos quedan de fábrica; el personal es el gris de r[0] con la carga amarilla de r[1]. */
+            /*   ★ (más tarde, «sus propias imágenes»): los del EQUIPO van aparte (eq = 1), según g_bo_eq_modo. */
+            static const int EX[6][4] = { { 182, 334, 1, 0 }, { 273, 334, 0, 1 }, { 113, 248, 1, 1 }, { 198, 248, 1, 1 },
+                                          { 14, 334, 1, 1 }, { 99, 334, 1, 1 } };
             for (int j = 0; j < 6 && nr < 10; j++, nr++) {
                 SetRect(&r[nr], EX[j][0], EX[j][1], EX[j][0] + 81, EX[j][1] + 81);
                 hay[nr] = (UINT)r[nr].right <= d.Width && (UINT)r[nr].bottom <= d.Height;
                 tipo[nr] = EX[j][2];
+                eq[nr] = EX[j][3];
             }
         }
         /* ★ 28-nov (medido: «escrito» y el botón seguía de fábrica): la hoja tiene MIPMAPS y la tarjeta puede dibujar
@@ -480,10 +540,13 @@ static void __cdecl bo_hud(BYTE *hud)
             BO_SLOT *s = bo_slot(tex, &rn, d.Format, nv);
             if (!s || s->malo) continue;
             s->es_lleno = q == 1;
-            const BO_ANIM *im = q == 1 && parpadeo ? &g_bo_img[3] : &g_bo_img[q];
-            int ci = bo_anim_cuadro(im, t), clave = ci | (q == 1 && parpadeo ? 0x10000 : 0);
+            const BO_ANIM *im = q == 1 && parpadeo ? &g_bo_img[3] : &g_bo_img[q], *mc = marco, *tn = &g_bo_img[5];
+            int modo = g_bo_eq_modo, sin_tenir = 0;
+            static const BO_ANIM vacio;                     /* n = 0: lo original (de fábrica) */
+            if (eq[cual] && modo != 1) { im = modo == 2 ? &g_bo_eq[q] : &vacio; mc = NULL; tn = NULL; sin_tenir = 1; }
+            int ci = bo_anim_cuadro(im, t), clave = ci | (im == &g_bo_img[3] ? 0x10000 : 0) | (eq[cual] ? (modo + 1) << 20 : 0);
             if (s->version == v && s->c_img == clave && s->c_marco == cm && s->c_tinte == ct) continue;
-            bo_escribir(s, im, ci, marco, cm, &g_bo_img[5], ct);
+            bo_escribir(s, im, ci, mc, cm, tn, ct, sin_tenir);
             s->version = v; s->c_img = clave; s->c_marco = cm; s->c_tinte = ct;
         }
     }
@@ -493,16 +556,23 @@ static void __cdecl bo_hud(BYTE *hud)
 
 /* ── mover: 0x554CA0 con la bandera puesta corre la COPIA del corte ── */
 static LONG g_bo_visto_log;
+static void mi_desplazar(BYTE *e);               /* ★ 29-nov: la mira del ítem (mira.c) usa la misma cola, bandera = 2 */
+static void mi_item(BYTE *e);
 static void __cdecl bo_desplazar(BYTE *e, BYTE *cola)
 {
     if (!e) return;
+    if (g_bo_en_columna == 2) { mi_desplazar(e); return; }
+    /* ★ 29-nov (anonimo03: «en modo espectador eso ni debería aparecer»): de espectador, la columna del booster no se
+     *   ve (no es de uno: está mirando). Tamaño 0 a cada pieza de la columna. */
+    if (g_bo_en_columna == 1 && bo_espectador()) { *(float *)(e + 0x14) = 0; *(float *)(e + 0x18) = 0; return; }
+    mi_item(e);                                  /* ★ 29-nov: ¿el cuadro del ítem? (para la mira, mira.c) */
     /* ★ 28-nov (anonimo03: con el botón corrido 180 px, el destello amarillo del impulsor lleno quedaba ~360 más abajo,
      *   en los videos): el juego YA pone el destello (la pieza grande, 205 x 205, con la textura entera: u0 v0 = 0, 0)
      *   donde está el botón, que nosotros corrimos; si además se lo corre a él, queda al doble. Ése no se corre. */
     /*   … y sin correrlo queda donde estaba el botón: el juego lo dibuja con zoom y su lugar no sigue un corrimiento
      *   simple. Con el botón MOVIDO, el destello se esconde (tamaño 0); en su sitio de siempre, sale como siempre. */
     if (*(float *)(e + 0x14) >= 120 && *(float *)(e + 0x1C) < 0.001f && *(float *)(e + 0x20) < 0.001f) {
-        if (g_bo_dx || g_bo_dy) { *(float *)(e + 0x14) = 0; *(float *)(e + 0x18) = 0; }
+        if (BO_DX || BO_DY) { *(float *)(e + 0x14) = 0; *(float *)(e + 0x18) = 0; }
         return;
     }
     {   /* ★ 28-nov: ¿está lleno? el «listo» (la fila de abajo de la hoja, v0 = 334/512) o la carga entera (81 de alto) */
@@ -511,6 +581,7 @@ static void __cdecl bo_desplazar(BYTE *e, BYTE *cola)
          *   «Brillo» se iba): la fila del «listo» (v0 = 334/512) tiene CUATRO botones — azul (14) · rosa (99) ·
          *   amarillo = LISTO (182) · gris (273) — y sólo se miraba la fila: cualquiera de los otros tres contaba como
          *   lleno. Ahora, también la COLUMNA del amarillo (u0 = 182/512 = 0,3555). */
+        /*   (29-nov, Hysteria: lo mismo en modo EQUIPO: el gris y el rosa de esa fila son del booster de equipo.) */
         int listo = w0 > 76 && w0 < 86 && v0 > 0.650f && v0 < 0.655f && u0 > 0.353f && u0 < 0.358f;
         int carga = w0 > 76 && w0 < 86 && h0 > 78 && u0 > 0.548f && u0 < 0.552f;
         if (listo || carga) g_bo_lleno_t = GetTickCount() | 1;
@@ -521,7 +592,7 @@ static void __cdecl bo_desplazar(BYTE *e, BYTE *cola)
                         : "de la fila del listo, NO es el listo", (int)(u0 * 10000), (int)(v0 * 10000), (int)w0, (int)h0);   /* wvsprintf: sin %f */
         }
     }
-    float dx = (float)g_bo_dx, dy = (float)g_bo_dy;
+    float dx = (float)BO_DX, dy = (float)BO_DY;
     *(float *)(e + 0x08) += dx; *(float *)(e + 0x0C) += dy;
     *(float *)(e + 0x38) += dx; *(float *)(e + 0x3C) += dy;
     /* ★ 28-nov: ¿es el botón «sin carga»? (sus u/v) → su lugar en pantalla, para el aura y el marco grande. La cola le
@@ -539,7 +610,7 @@ static void __cdecl bo_desplazar(BYTE *e, BYTE *cola)
         /* ★ 28-nov (medido en las capturas de anonimo03): el HUD tiene OTRA pieza con el mismo recorte, a la izquierda
          *   (debajo de la tarjeta), y el aura se iba ahí. El botón de verdad está en la mitad derecha (sin contar lo
          *   que se lo movió) y mide más de 48 px. */
-        float px0 = *(float *)(e + 0x08) - (float)g_bo_dx, pw = *(float *)(e + 0x14), ph = *(float *)(e + 0x18);
+        float px0 = *(float *)(e + 0x08) - (float)BO_DX, pw = *(float *)(e + 0x14), ph = *(float *)(e + 0x18);
         if (pw < 48 || (!carga && ph < 48) || (g_ancho && px0 + pw / 2 < (float)g_ancho / 2)) continue;
         /* ★ 28-nov: el juego pone otra copia del botón FUERA de la pantalla (x 1644 en 1600): ésa no */
         if (g_ancho && *(float *)(e + 0x08) + pw > (float)g_ancho + 2) continue;

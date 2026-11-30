@@ -13,6 +13,9 @@
 #define PIE_MINI 44
 
 enum { B_PIE_INSTALAR = 70, B_PIE_CARPETA_INST, B_PIE_QUITAR, B_PIE_ABRIR, B_PIE_ANT, B_PIE_SIG };
+enum { B_MI_LADO = 210, B_MI_FABRICA, B_MI_IZQ, B_MI_DER, B_MI_ARR, B_MI_ABA };   /* ★ 29-nov: la mira del ítem */
+static wchar_t g_mra_txt[80];
+enum { B_PC_ABRIR = 200, B_PC_VOLVER, B_PC_C1, B_PC_C2, B_PC_CAMBIAR, B_PC_AZAR, B_PC_CREAR };   /* ★ 28-nov: n2h_piedras_crear.c */
 
 static wchar_t g_pie_nombre[PIE_MAX][MAX_PATH];
 static HBITMAP g_pie_mini[PIE_MAX];             /* 44 × 44, 32 bits premultiplicado (AlphaBlend) */
@@ -368,10 +371,43 @@ static LRESULT CALLBACK pie_gal_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     return DefWindowProcW(h, m, wp, lp);
 }
 
+/* ★ 29-nov: la mira del ítem (mira.c) */
+static void mi_textos(void)
+{
+    if (g_mra_auto) {
+        if (!g_mra_dx && !g_mra_dy) lstrcpyW(g_mra_txt, TR(L"Automática: al lado del ítem"));
+        else wsprintfW(g_mra_txt, TR(L"Al lado del ítem, retoque x %d · y %d"), g_mra_dx, g_mra_dy);
+    } else if (!g_mra_dx && !g_mra_dy) lstrcpyW(g_mra_txt, TR(L"De fábrica (arriba, al lado del booster)"));
+    else wsprintfW(g_mra_txt, TR(L"Corrida: x %d · y %d"), g_mra_dx, g_mra_dy);
+    if (!g_mra_activo) lstrcatW(g_mra_txt, TR(L"  ⚠ no enganchada"));
+    if (g_n2_pag[N2P_PIEDRAS]) InvalidateRect(g_n2_pag[N2P_PIEDRAS], NULL, FALSE);
+}
+static int mi_comando(int ref)
+{
+    int paso = (GetKeyState(VK_SHIFT) & 0x8000) ? 20 : 4;
+    switch (ref) {
+    case B_MI_LADO: g_mra_auto = 1; g_mra_dx = 0; g_mra_dy = 0; break;
+    case B_MI_FABRICA: g_mra_auto = 0; g_mra_dx = 0; g_mra_dy = 0; break;
+    case B_MI_IZQ: g_mra_dx -= paso; break;
+    case B_MI_DER: g_mra_dx += paso; break;
+    case B_MI_ARR: g_mra_dy -= paso; break;
+    case B_MI_ABA: g_mra_dy += paso; break;
+    default: return 0;
+    }
+    if (g_mra_dx < -2000) g_mra_dx = -2000;
+    if (g_mra_dx > 2000) g_mra_dx = 2000;
+    if (g_mra_dy < -2000) g_mra_dy = -2000;
+    if (g_mra_dy > 2000) g_mra_dy = 2000;
+    ht_pedir_guardar();
+    mi_textos();
+    return 1;
+}
+
 /* el comando de un botón de la pestaña. 1 = era nuestro */
 static int pie_comando(int ref)
 {
     int pags = (g_pie_n + 1 + PIE_POR_PAG - 1) / PIE_POR_PAG;
+    if (mi_comando(ref)) return 1;
     switch (ref) {
     case B_PIE_INSTALAR: pie_instalar(); return 1;
     case B_PIE_CARPETA_INST: pie_instalar_carpeta(); return 1;
@@ -396,7 +432,8 @@ static void pie_maquetar(void)
         registrada = 1;
     }
     n2_lienzo(N2P_PIEDRAS);
-    n2_lbl(8, 6, 330, 20, L"Piedras del ritmo (el dibujo de las notas)", N2_C_ACENTO, N2_IZQ);
+    n2_lbl(8, 6, 224, 20, L"Piedras del ritmo", N2_C_ACENTO, N2_IZQ);
+    n2_boton(236, 4, 102, 24, L"Crear la mía...", B_PC_ABRIR);   /* ★ 28-nov */
     g_pie_gal = CreateWindowExW(0, L"N2HPiedras", L"", WS_CHILD | WS_VISIBLE, 3 + 14, 3 + 28, PIE_COLS * PIE_CELDA,
                                 PIE_FILAS * PIE_CELDA, g_n2_pag[N2P_PIEDRAS], NULL, GetModuleHandleA(NULL), NULL);
     int y = 28 + PIE_FILAS * PIE_CELDA + 6;
@@ -412,6 +449,21 @@ static void pie_maquetar(void)
     y += 30;
     n2_lbl(14, y, 324, 34, NULL, N2_SUAVE, N2_PARR); g_n2l[g_n2nl - 1].dyn = g_pie_estado;
     if (!g_pie_estado[0]) lstrcpyW(g_pie_estado, TR(L"TGA o PNG con transparencia, de 256 x 256 px (4 x 4 casillas)."));
+    /* ★ 29-nov (anonimo03): la mira del ítem (el muñequito o «ALL»), al lado del ítem */
+    y += 46;
+    n2_lbl(8, y, 330, 20, L"La mira del ítem (a quién le tiras)", N2_C_ACENTO, N2_IZQ);
+    y += 26;
+    n2_boton(14, y, 158, 26, L"Al lado del ítem", B_MI_LADO);   /* ★ automática (de fábrica) */
+    n2_boton(180, y, 158, 26, L"De fábrica", B_MI_FABRICA);
+    y += 30;
+    n2_boton(14, y, 40, 26, L"◄", B_MI_IZQ);
+    n2_boton(58, y, 40, 26, L"►", B_MI_DER);
+    n2_boton(102, y, 40, 26, L"▲", B_MI_ARR);
+    n2_boton(146, y, 40, 26, L"▼", B_MI_ABA);
+    n2_lbl(194, y + 3, 144, 40, NULL, N2_TEXTO, N2_PARR); g_n2l[g_n2nl - 1].dyn = g_mra_txt;
+    y += 44;
+    n2_lbl(14, y, 324, 34, L"De fábrica va sola al lado del ítem. Las flechas son para un retoque (con Mayús, de a 20).", N2_SUAVE, N2_PARR);
+    mi_textos();
     pie_listar();
     pie_textos();
 }

@@ -52,13 +52,13 @@ static const wchar_t BC_SIMB_G[BC_NSIMB] = { 0, 0x2605, 0x26A1, 0x2665, 0x266B, 
 static float bc_lim(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 
 /* el símbolo `simb` (o el texto) como máscara lado × lado (0..255): GDI lo dibuja a 4× y se promedia; centrado por la tinta */
-static void bc_glifo(int simb, int lado, float alto, BYTE *m)
+static void bc_glifo_t(int simb, int lado, float alto, BYTE *m, const wchar_t *texto)
 {
     ZeroMemory(m, (SIZE_T)lado * lado);
     if (simb < 0 || simb >= BC_NSIMB || !BC_SIMB_G[simb]) return;
     int es_texto = BC_SIMB_G[simb] == 1;
     wchar_t t[8];
-    if (es_texto) { lstrcpynW(t, g_bc_texto, 4); if (!t[0]) return; }
+    if (es_texto) { lstrcpynW(t, texto, 4); if (!t[0]) return; }
     else { t[0] = BC_SIMB_G[simb]; t[1] = 0; }
     int S = lado * 4, n = lstrlenW(t);
     BITMAPINFO bi;
@@ -106,6 +106,8 @@ static void bc_glifo(int simb, int lado, float alto, BYTE *m)
     SelectObject(dc, ob); DeleteObject(b); DeleteDC(dc);
 }
 
+static void bc_glifo(int simb, int lado, float alto, BYTE *m) { bc_glifo_t(simb, lado, alto, m, g_bc_texto); }
+
 /* desenfoque de caja (dos pasadas, horizontal y vertical) sobre un lado × lado de floats */
 static void bc_desenfocar(float *v, int lado, int r)
 {
@@ -127,10 +129,10 @@ static void bc_desenfocar(float *v, int lado, int r)
 }
 
 /* la forma: distancia con signo (< 0 adentro), en unidades de [-1, 1] */
-static float bc_forma_d(float u, float v)
+static float bc_forma_df(int forma, float u, float v)
 {
     const float R = 0.84f;
-    switch (g_bc_forma) {
+    switch (forma) {
     case 1: {                                                    /* cuadrado redondeado */
         float k = 0.28f, qx = BC_ABS(u) - (R - k), qy = BC_ABS(v) - (R - k);
         float ox = qx > 0 ? qx : 0, oy = qy > 0 ? qy : 0, mx = qx > qy ? qx : qy;
@@ -197,6 +199,8 @@ static float bc_forma_d(float u, float v)
     }
 }
 
+static float bc_forma_d(float u, float v) { return bc_forma_df(g_bc_forma, u, v); }
+
 /* «encima de» con alfa premultiplicado: acc = {r, g, b, a} */
 static void bc_sobre(float *acc, float r, float g, float b, float a)
 {
@@ -220,6 +224,49 @@ static DWORD bc_argb(const float *acc)
 }
 static void bc_rgb(COLORREF c, float *o) { o[0] = GetRValue(c) / 255.f; o[1] = GetGValue(c) / 255.f; o[2] = GetBValue(c) / 255.f; }
 
+/* el cuerpo de la figura (sin el símbolo): u, v ∈ [-1, 1], d = la distancia al borde (< 0 adentro), px = un píxel en
+ * esas unidades, cub = cuánto cubre la figura. ★ 28-nov: lo usa también el creador de piedras */
+static void bc_cuerpo(float *acc, int estilo, float u, float v, float d, float px, float cub, const float *c1, const float *c2)
+{
+    float col[3];
+    if (estilo == 1) {                              /* NEÓN: el borde brilla por afuera */
+        float gl = BC_EXP(-BC_ABS(d) / (px * 3.2f)) * 0.85f;
+        if (d > 0) bc_sobre(acc, c1[0], c1[1], c1[2], gl);
+        for (int k = 0; k < 3; k++) col[k] = c1[k] * 0.10f + c2[k] * 0.06f + 0.03f;
+        float borde = BC_EXP(-BC_ABS(d) / (px * 1.4f));
+        for (int k = 0; k < 3; k++) col[k] = col[k] * (1 - borde) + (c1[k] * 0.7f + 0.3f) * borde;
+    } else {                                             /* DEGRADADO / CRISTAL: de arriba (1) abajo (2) */
+        float t = bc_lim((v + 1) / 2 * 0.9f + (u + 1) * 0.05f);
+        for (int k = 0; k < 3; k++) col[k] = c1[k] * (1 - t) + c2[k] * t;
+        float sombra = 0.86f + 0.14f * (1 - bc_lim(u * u + v * v));
+        float borde = bc_lim(1 + d / (px * 3.5f));      /* el canto, un poco más oscuro */
+        for (int k = 0; k < 3; k++) col[k] *= sombra * (1 - 0.38f * borde);
+        if (estilo == 3) {                          /* METAL: bandas claras y oscuras */
+            float banda = 0.5f + 0.5f * BC_COS(v * 6.0f + u * 1.8f);
+            for (int k = 0; k < 3; k++) {
+                float base = c1[k] * 0.7f + c2[k] * 0.3f;
+                col[k] = base * 0.45f * (1 - banda) + (base * 0.45f + 0.55f) * banda;
+            }
+            float filo = BC_EXP(-BC_ABS(d) / (px * 1.2f)) * 0.6f;
+            for (int k = 0; k < 3; k++) col[k] = col[k] * (1 - filo) + filo;
+        } else if (estilo == 4) {                   /* ANILLO DOBLE: borde del color 1, centro del 2 */
+            float lim = -0.20f, sep = BC_EXP(-BC_ABS(d - lim) / (px * 0.8f));
+            float rr = 1 - bc_lim(u * u + v * v);
+            for (int k = 0; k < 3; k++) {
+                col[k] = d > lim ? c1[k] * (0.75f + 0.25f * (1 - (v + 1) / 2)) : c2[k] * (0.55f + 0.45f * rr);
+                col[k] *= 1 - 0.7f * sep;
+            }
+        }
+        if (estilo == 2) {                          /* CRISTAL: el reflejo de arriba */
+            float gu = u / 0.66f, gv = (v + 0.40f) / 0.34f, q = gu * gu + gv * gv;
+            if (q < 1) { float g = (1 - q) * 0.55f; for (int k = 0; k < 3; k++) col[k] = col[k] * (1 - g) + g; }
+            float aro = BC_EXP(-BC_ABS(d + px * 2.2f) / (px * 0.9f)) * 0.5f;   /* un filo claro adentro */
+            for (int k = 0; k < 3; k++) col[k] = col[k] * (1 - aro) + aro;
+        }
+    }
+    bc_sobre(acc, col[0], col[1], col[2], cub);
+}
+
 /* EL BOTÓN: el lleno, y de él el sin carga (apagado) y el lleno_2 (más claro: el parpadeo) */
 static void bc_boton(void)
 {
@@ -239,44 +286,9 @@ static void bc_boton(void)
             if (yy >= BC_L) yy = BC_L - 1;
             float u = (xx + 0.5f) / BC_L * 2 - 1, v = (yy + 0.5f) / BC_L * 2 - 1;
             float d = bc_forma_d(u, v), cub = pix ? (d < 0 ? 1.f : 0.f) : bc_lim(0.5f - d / px);
-            float acc[4] = { 0, 0, 0, 0 }, col[3];
+            float acc[4] = { 0, 0, 0, 0 };
             int i = yy * BC_L + xx;
-            if (g_bc_estilo == 1) {                              /* NEÓN: el borde brilla por afuera */
-                float gl = BC_EXP(-BC_ABS(d) / (px * 3.2f)) * 0.85f;
-                if (d > 0) bc_sobre(acc, c1[0], c1[1], c1[2], gl);
-                for (int k = 0; k < 3; k++) col[k] = c1[k] * 0.10f + c2[k] * 0.06f + 0.03f;
-                float borde = BC_EXP(-BC_ABS(d) / (px * 1.4f));
-                for (int k = 0; k < 3; k++) col[k] = col[k] * (1 - borde) + (c1[k] * 0.7f + 0.3f) * borde;
-            } else {                                             /* DEGRADADO / CRISTAL: de arriba (1) abajo (2) */
-                float t = bc_lim((v + 1) / 2 * 0.9f + (u + 1) * 0.05f);
-                for (int k = 0; k < 3; k++) col[k] = c1[k] * (1 - t) + c2[k] * t;
-                float sombra = 0.86f + 0.14f * (1 - bc_lim(u * u + v * v));
-                float borde = bc_lim(1 + d / (px * 3.5f));      /* el canto, un poco más oscuro */
-                for (int k = 0; k < 3; k++) col[k] *= sombra * (1 - 0.38f * borde);
-                if (g_bc_estilo == 3) {                          /* METAL: bandas claras y oscuras */
-                    float banda = 0.5f + 0.5f * BC_COS(v * 6.0f + u * 1.8f);
-                    for (int k = 0; k < 3; k++) {
-                        float base = c1[k] * 0.7f + c2[k] * 0.3f;
-                        col[k] = base * 0.45f * (1 - banda) + (base * 0.45f + 0.55f) * banda;
-                    }
-                    float filo = BC_EXP(-BC_ABS(d) / (px * 1.2f)) * 0.6f;
-                    for (int k = 0; k < 3; k++) col[k] = col[k] * (1 - filo) + filo;
-                } else if (g_bc_estilo == 4) {                   /* ANILLO DOBLE: borde del color 1, centro del 2 */
-                    float lim = -0.20f, sep = BC_EXP(-BC_ABS(d - lim) / (px * 0.8f));
-                    float rr = 1 - bc_lim(u * u + v * v);
-                    for (int k = 0; k < 3; k++) {
-                        col[k] = d > lim ? c1[k] * (0.75f + 0.25f * (1 - (v + 1) / 2)) : c2[k] * (0.55f + 0.45f * rr);
-                        col[k] *= 1 - 0.7f * sep;
-                    }
-                }
-                if (g_bc_estilo == 2) {                          /* CRISTAL: el reflejo de arriba */
-                    float gu = u / 0.66f, gv = (v + 0.40f) / 0.34f, q = gu * gu + gv * gv;
-                    if (q < 1) { float g = (1 - q) * 0.55f; for (int k = 0; k < 3; k++) col[k] = col[k] * (1 - g) + g; }
-                    float aro = BC_EXP(-BC_ABS(d + px * 2.2f) / (px * 0.9f)) * 0.5f;   /* un filo claro adentro */
-                    for (int k = 0; k < 3; k++) col[k] = col[k] * (1 - aro) + aro;
-                }
-            }
-            bc_sobre(acc, col[0], col[1], col[2], cub);
+            bc_cuerpo(acc, g_bc_estilo, u, v, d, px, cub, c1, c2);
             /* el símbolo */
             float sa = m[i] / 255.f;
             if (pix) sa = sa > 0.45f ? 1.f : 0.f;
@@ -694,6 +706,43 @@ static void bc_lista(int ref, int k)
     bc_generar();
 }
 
+/* ★ 29-nov · EL BOOSTER DE EQUIPO: «Crear para el equipo» guarda el sin carga y el lleno de lo que está armado en
+ *   n2hock_booster/equipo/ (TGA) y lo pone en «Propio»; la lista elige de fábrica / como el mío / propio */
+static const wchar_t *const BC_EQ_MODOS[3] = { L"De fábrica", L"Como el mío", L"Propio" };
+static void bc_equipo_combo(void)
+{
+    for (int i = 0; i < g_n2n; i++)
+        if (g_n2c[i].tipo == C_COMBO && g_n2c[i].h && g_n2c[i].ref == L_BC_EQUIPO)
+            SendMessageW(g_n2c[i].h, CB_SETCURSEL, (WPARAM)g_bo_eq_modo, 0);
+}
+static void bc_equipo_lista(int k)
+{
+    if (k < 0 || k > 2) return;
+    bo_eq_poner_modo(k);
+    ht_pedir_guardar();
+    if (k == 2 && !g_bo_eq[0].n && !g_bo_eq[1].n)
+        bc_aviso(TR(L"Todavía no hay un booster de equipo propio: arma uno y aprieta «Crear para el equipo»."));
+    else bc_aviso(TR(k == 0 ? L"Booster de equipo: de fábrica." : k == 1 ? L"Booster de equipo: igual que el tuyo."
+                            : L"Booster de equipo: el propio."));
+}
+static void bc_crear_equipo(void)
+{
+    bc_generar();
+    wchar_t d[MAX_PATH * 2], a[MAX_PATH * 2];
+    bo_carpeta(d); CreateDirectoryW(d, NULL);
+    lstrcatW(d, L"equipo\\"); CreateDirectoryW(d, NULL);
+    for (int q = 0; q < 2; q++) {
+        bo_eq_ruta(q, 0, a); DeleteFileW(a);                     /* un .png viejo taparía al .tga nuevo */
+        bo_eq_ruta(q, 1, a);
+        if (!bc_tga(a, g_bc_px[q], BC_L, BC_L, 0)) { bc_aviso(TR(L"No se pudo escribir en la carpeta del booster.")); return; }
+    }
+    bo_eq_cargar();
+    bo_eq_poner_modo(2);
+    bc_equipo_combo();
+    ht_pedir_guardar();
+    bc_aviso(TR(L"Listo: el booster de equipo ahora es éste (sin carga y lleno). Se ve en la próxima carrera por equipos."));
+}
+
 static int bc_comando(int ref)
 {
     switch (ref) {
@@ -725,6 +774,7 @@ static int bc_comando(int ref)
         return 1;
     }
     case B_BC_CREAR: bc_crear(); return 1;
+    case B_BC_EQUIPO: bc_crear_equipo(); return 1;
     }
     return 0;
 }
@@ -776,6 +826,15 @@ static void bc_maquetar(void)
     n2_boton(14, y, 100, 30, L"Al azar", B_BC_AZAR);
     n2_boton(118, y, 220, 30, L"Crear y poner", B_BC_CREAR);
     y += 38;
+    /* ★ 29-nov: el booster de equipo */
+    n2_lbl(14, y + 2, 60, 22, L"Equipo", N2_TEXTO, N2_IZQ);
+    {
+        HWND ce = n2_combo_lista(78, y, 120, 22, L_BC_EQUIPO, 0);
+        if (ce) for (int i = 0; i < 3; i++) SendMessageW(ce, CB_ADDSTRING, 0, (LPARAM)TR(BC_EQ_MODOS[i]));
+        bc_equipo_combo();
+    }
+    n2_boton(204, y - 1, 134, 26, L"Crear para el equipo", B_BC_EQUIPO);
+    y += 32;
     n2_lbl(14, y, 324, 60, NULL, N2_SUAVE, N2_PARR); g_n2l[g_n2nl - 1].dyn = g_bc_estado;
     if (!g_bc_estado[0])
         lstrcpyW(g_bc_estado, TR(L"Cambia los colores, la forma, el símbolo, el estilo y el aura: la vista se actualiza al momento. "
