@@ -710,24 +710,49 @@ static int ne_ra_iniciar(NE_RELOJ_AUDIO *r, const NE_CAPTURA *ini, DWORD ahora)
     if (!ne_lee(r->muestra + 0x40, &r->bufer) || r->bufer > 1) return ne_falla(L"Búfer de música no reconocido.");
     if (!ne_lee(r->muestra + 12 + r->bufer * 4, &r->datos) || !ne_lee(r->muestra + 0x14 + r->bufer * 4, &r->largo) ||
         r->datos == 0 || r->largo < 4096) return ne_falla(L"Música insuficiente para validar su reloj.");
-    DWORD n = r->largo < 8192 ? r->largo : 8192;
+    /* ★ 01-dic (anonimo03: «Formato de música no validado para vigilar sincronización» en algunas canciones): antes se
+     *   exigía el 1.er cuadro MP3 en el byte 0. Hay canciones con una etiqueta ID3v2 (título, portada) o relleno antes:
+     *   ahora se salta la etiqueta y se BUSCA el primer cuadro MPEG-1 Layer III del que salgan 8 seguidos con el mismo
+     *   bitrate (Zealot de MAZO: 128 bytes antes; probado, la velocidad anda). El reloj cuenta bytes del búfer: lo de antes del primer cuadro es un desfase fijo, y ése lo absorbe
+     *   la calibración (desfase_ini). Se mira hasta 256 KB (una portada grande puede ocupar eso). */
+    DWORD n = r->largo < 262144 ? r->largo : 262144;
+    while (n > 8192 && !ht_memoria_ok((const void *)(ULONG_PTR)r->datos, (int)n, 0)) n /= 2;
     if (!ht_memoria_ok((const void *)(ULONG_PTR)r->datos, (int)n, 0)) return ne_falla(L"Música insuficiente para validar su reloj.");
     const BYTE *h = (const BYTE *)(ULONG_PTR)r->datos;
-    DWORD et = n < 512 ? n : 512;
-    for (DWORD i = 0; i + 4 <= et; i++)
-        if ((h[i] == 'X' && h[i + 1] == 'i' && h[i + 2] == 'n' && h[i + 3] == 'g') ||
-            (h[i] == 'V' && h[i + 1] == 'B' && h[i + 2] == 'R' && h[i + 3] == 'I'))
-            return ne_falla(L"El reloj de música VBR todavía no está soportado.");
-    int esperado = 0;
-    DWORD off = 0;
-    for (int cuadro = 0; cuadro < 8; cuadro++) {
-        if (off + 4 > n || h[off] != 255 || (h[off + 1] & 0xFE) != 0xFA)
-            return ne_falla(L"Formato de música no validado para vigilar sincronización.");
-        int kb = KBPS[h[off + 2] >> 4], fi = (h[off + 2] >> 2) & 3;
-        if (kb == 0 || fi == 3 || (esperado && esperado != kb)) return ne_falla(L"La música no tiene bitrate constante validado.");
-        esperado = kb;
-        off += (DWORD)(144000 * kb / FREC[fi] + ((h[off + 2] >> 1) & 1));
+    DWORD desde = 0;
+    if (n >= 10 && h[0] == 'I' && h[1] == 'D' && h[2] == '3' && !((h[6] | h[7] | h[8] | h[9]) & 0x80)) {
+        desde = 10 + ((DWORD)h[6] << 21 | (DWORD)h[7] << 14 | (DWORD)h[8] << 7 | h[9]) + ((h[5] & 0x10) ? 10 : 0);
+        if (desde >= n) return ne_falla(L"Formato de música no validado para vigilar sincronización.");
     }
+    int esperado = 0;
+    DWORD primero = 0xFFFFFFFF;
+    for (DWORD c = desde; c + 4 <= n && primero == 0xFFFFFFFF; c++) {
+        if (h[c] != 255 || (h[c + 1] & 0xFE) != 0xFA) continue;
+        int kb0 = KBPS[h[c + 2] >> 4], fi0 = (h[c + 2] >> 2) & 3, ok = kb0 && fi0 != 3;
+        DWORD off = c;
+        for (int cuadro = 0; ok && cuadro < 8; cuadro++) {
+            if (off + 4 > n || h[off] != 255 || (h[off + 1] & 0xFE) != 0xFA) { ok = 0; break; }
+            int kb = KBPS[h[off + 2] >> 4], fi = (h[off + 2] >> 2) & 3;
+            if (kb != kb0 || fi != fi0) { ok = 0; break; }
+            off += (DWORD)(144000 * kb / FREC[fi] + ((h[off + 2] >> 1) & 1));
+        }
+        if (ok) { primero = c; esperado = kb0; }
+    }
+    if (primero == 0xFFFFFFFF) {
+        /* ¿hay cuadros MP3 pero con otro bitrate en cada uno? (VBR sin cabecera) */
+        for (DWORD c = desde; c + 4 <= n; c++)
+            if (h[c] == 255 && (h[c + 1] & 0xFE) == 0xFA && KBPS[h[c + 2] >> 4] && ((h[c + 2] >> 2) & 3) != 3)
+                return ne_falla(L"La música no tiene bitrate constante validado.");
+        return ne_falla(L"Formato de música no validado para vigilar sincronización.");
+    }
+    {   /* el 1.er cuadro puede ser la cabecera de un VBR (Xing / VBRI): ésos todavía no */
+        DWORD et = primero + 512 < n ? primero + 512 : n;
+        for (DWORD i = primero; i + 4 <= et; i++)
+            if ((h[i] == 'X' && h[i + 1] == 'i' && h[i + 2] == 'n' && h[i + 3] == 'g') ||
+                (h[i] == 'V' && h[i + 1] == 'B' && h[i + 2] == 'R' && h[i + 3] == 'I'))
+                return ne_falla(L"El reloj de música VBR todavía no está soportado.");
+    }
+    if (primero) apuntar("  [entreno] la música empieza en el byte %lu (antes, etiqueta o relleno): se mide desde ahí", (unsigned long)primero);
     r->kbps = esperado;
     double pos;
     if (!ne_ra_posicion(r, &pos)) return 0;
