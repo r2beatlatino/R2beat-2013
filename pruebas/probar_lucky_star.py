@@ -42,10 +42,14 @@ if not os.path.exists(shop_catalog.SHOP_LT):
                                    ("0502", 295, "1,500 Rcoin", 0), ("0509", 298, "Lucky Star", 916),
                                    ("0509", 299, "Gold Key", 917), ("0509", 300, "Silver Key", 918),
                                    ("0509", 301, "Bronze Key", 919), ("0600", 776, "Gold Key S", 917),
-                                   ("0600", 777, "Silver Key S", 918), ("0401", 220585, "Cabello", 0)):
+                                   ("0600", 777, "Silver Key S", 918), ("0401", 220585, "Cabello", 0),
+                                   ("0502", 151, "5,000 Rcoin", 0), ("0502", 152, "10,000 Rcoin", 0),
+                                   ("1301", 756, "EXP Chest 1", 0), ("0302", 10310563, "Arriba chico", 0),
+                                   ("0303", 10410302, "Abajo chico", 0), ("0402", 10320607, "Arriba chica", 0)):
             _f.write(f'<Item ShopIndex="{_sh}" Index="{_ix}" Name="{_nm}" ItemEffect="{_ef}" PN="3600"> </Item>' + chr(10))
     shop_catalog.load(_shop)
 from servidor.basedatos import cuenta_crear, db_add_inventory, db_get_rcoin, hash_pass   # noqa: E402
+from servidor.basedatos import db_get_char as _ch                  # noqa: E402
 from servidor.misiones import db_create_char                       # noqa: E402
 
 FALLAS = []
@@ -142,18 +146,20 @@ L.abrir(s4, b"\x01")
 ok(s4.de(0xC7)[0][:1] == b"\x02", "⟲ un paquete corto: igual contesta ([02])")
 db_add_inventory(U4, 298, 0, cant=3)
 s4.mandados.clear()
+_exp0 = int(_ch(U4).get("exp", 0) or 0)
 L.abrir(s4, struct.pack("<I", 301))
 c7 = s4.de(0xC7)
-esperado = L.PREMIOS_POR_DEFECTO["bronce"]
-from servidor.cupon import iconos_rcoin                           # noqa: E402
-icono = iconos_rcoin().get(esperado, 0)
-ok(len(c7) == 1 and len(c7[0]) == 13 and struct.unpack("<BIII", c7[0])[:3] == (0, 301, icono),
-   f"FFC7 [00][301][ícono {icono}][vence] ({c7[0].hex() if c7 else c7})")
-ok(icono != 0, "el monto por defecto tiene su cajita de Rcoin (el popup muestra el ícono)")
-ok(db_get_rcoin(U4) == r0 + esperado, f"+{esperado} Rcoin (bronce)")
+ok(len(c7) == 1 and len(c7[0]) == 13 and struct.unpack("<BIII", c7[0])[:3] == (0, 301, L.ICONO_EXP),
+   f"FFC7 [00][301][ícono {L.ICONO_EXP} = EXP Chest][vence] ({c7[0].hex() if c7 else c7})")
+_exp = int(_ch(U4).get("exp", 0) or 0)
+ok(_exp - _exp0 in [v for _t, v, _c in L.PREMIOS_POR_DEFECTO["bronce"]] and db_get_rcoin(U4) == r0,
+   f"bronce = EXP: +{_exp - _exp0} de exp (de la tabla por defecto) y el Rcoin no se toca")
 ok(L.cuantas(U4, 301) == 1 and L.cuantas(U4, 298) == 2, "−1 llave y −1 estrella en la base")
-ok(s4.de(0xAB) == [struct.pack("<I", r0 + esperado)], "FFAB con el saldo nuevo")
+ok(s4.de(0xB9) == [struct.pack("<I", _exp)] and not s4.de(0xAB), "FFB9 con la exp nueva (sin FFAB: no cambió el Rcoin)")
 ok(sorted(struct.unpack_from("<I", d, 1)[0] for d in s4.de(0x69)) == [298, 301], "FF69 de la llave y de la estrella")
+ok(sorted(v for _t, v, _c in L.PREMIOS_POR_DEFECTO["plata"]) == [4000, 5000, 10000]
+   and all(t == "rcoin" for t, _v, _c in L.PREMIOS_POR_DEFECTO["plata"]), "plata = Rcoin de 4.000 a 10.000")
+ok(L.PREMIOS_POR_DEFECTO["oro"] == [], "oro: la ropa NO viene en el repo (se carga la de la temporada)")
 # una llave vieja SIN cargas (comprada antes) también abre, y se gasta entera
 U5 = jugador("vieja")
 from servidor.basedatos import db_get_char, db_save_uno           # noqa: E402
@@ -163,9 +169,15 @@ db_save_uno(U5, ch)
 r5 = db_get_rcoin(U5)
 s5 = St(U5)
 L.abrir(s5, struct.pack("<I", 299))
+ok(s5.de(0xC7) == [struct.pack("<BII", 3, 299, 0)] and L.cuantas(U5, 299) == 1 and L.cuantas(U5, 298) == 1,
+   "⟲ oro SIN ropa cargada: [03] y no gasta ni la llave ni la estrella")
+L.poner_premios("oro", [{"tipo": "rcoin", "valor": 5000, "chance": 1}])
+s5.mandados.clear()
+L.abrir(s5, struct.pack("<I", 299))
 ok(s5.de(0xC7)[0][:1] == b"\x00" and L.cuantas(U5, 299) == 0 and L.cuantas(U5, 298) == 0,
    "una llave guardada SIN cargas (de antes) abre y se gasta")
-ok(db_get_rcoin(U5) == r5 + L.PREMIOS_POR_DEFECTO["oro"], "y da lo del oro (299 = Gold Key)")
+ok(db_get_rcoin(U5) == r5 + 5000 and s5.de(0xAB) == [struct.pack("<I", r5 + 5000)], "+5.000 Rcoin y FFAB con el saldo")
+ok(struct.unpack("<BIII", s5.de(0xC7)[0])[2] == 151, "el popup con la cajita de 5.000 (151)")
 ok(not s5.de(0x69), "⟲ con 0 no se manda FF69 (un count 0 el cliente lo lee como 1)")
 
 # ═══ §4 tiers y tabla ═══
@@ -177,11 +189,16 @@ ok(all(str((shop_catalog.CATALOG.get(k) or {}).get("effect")) == _efecto[k] for 
 L.poner_premios("plata", [{"tipo": "rcoin", "valor": 200, "chance": 1}, {"tipo": "rcoin", "valor": 20000, "chance": 0}])
 ok([f["valor"] for f in L.premios("plata")] == [200, 20000] and L.sortear("plata", random.Random(1))["valor"] == 200,
    "la tabla se edita; chance 0 nunca sale")
-try:
-    L.poner_premios("oro", [{"tipo": "ropa", "valor": 1}])
-    ok(False, "⟲ un premio que no es Rcoin tendría que rechazarse")
-except ValueError:
-    ok(L.PREMIOS_POR_DEFECTO["oro"] in [f["valor"] for f in L.premios("oro")], "⟲ un premio que no es Rcoin: rechazado, la tabla queda")
+for _malo, _por in (({"tipo": "ropa", "valor": 1}, "un tipo que no existe"),
+                    ({"tipo": "item", "item": 999999999}, "una prenda que no está en la tienda"),
+                    ({"tipo": "set", "items": []}, "un set vacío"),
+                    ({"tipo": "exp", "valor": 0}, "EXP 0"),
+                    ({"tipo": "item", "item": 220585, "sexo": 7}, "un sexo raro")):
+    try:
+        L.poner_premios("oro", [_malo])
+        ok(False, f"⟲ {_por} tendría que rechazarse")
+    except ValueError:
+        ok([f["valor"] for f in L.premios("oro")] == [5000], f"⟲ {_por}: rechazado, la tabla queda")
 L.poner_premios("bronce", [])
 U6 = jugador("sinpremio")
 db_add_inventory(U6, 301, 0, cant=1)
@@ -190,6 +207,66 @@ s6 = St(U6)
 L.abrir(s6, struct.pack("<I", 301))
 ok(s6.de(0xC7) == [struct.pack("<BII", 3, 301, 0)] and L.cuantas(U6, 301) == 1 and L.cuantas(U6, 298) == 1,
    "⟲ un tier sin premios: [03] (error) y no gasta nada")
+
+# ═══ §4b la ropa del oro ═══
+print("§4b · la ropa (prenda y set, por sexo)")
+L.poner_premios("oro", [{"tipo": "item", "item": 10320607, "sexo": 1, "chance": 1}])
+U7 = jugador("chico")                                               # (jugador() crea gender 0)
+db_add_inventory(U7, 299, 0, cant=2)
+db_add_inventory(U7, 298, 0, cant=2)
+s7 = St(U7)
+L.abrir(s7, struct.pack("<I", 299))
+ok(s7.de(0xC7) == [struct.pack("<BII", 3, 299, 0)] and L.cuantas(U7, 298) == 2,
+   "⟲ sólo hay ropa de chica y el personaje es chico: [03], no gasta nada")
+L.poner_premios("oro", [{"tipo": "item", "item": 10320607, "sexo": 1, "chance": 1},
+                        {"tipo": "set", "items": [10310563, 10410302], "sexo": 0, "chance": 1}])
+s7.mandados.clear()
+L.abrir(s7, struct.pack("<I", 299))
+_inv = [int(e["id"]) for e in _ch(U7).get("inventory", [])]
+ok(10310563 in _inv and 10410302 in _inv and 10320607 not in _inv, "el chico recibe el SET de chico (las 2 piezas), no la de chica")
+ok(struct.unpack("<BIII", s7.de(0xC7)[0])[:3] == (0, 299, 10310563), "el popup con el ícono de la primera pieza")
+ok(sorted(struct.unpack_from("<I", d, 0)[0] for d in s7.de(0xCE)) == [10310563, 10410302],
+   "las piezas entran con su FFCE silencioso (el cartel es el del FFC7)")
+ok(all(e.get("exp", 1) == 0 for e in _ch(U7)["inventory"] if int(e["id"]) in (10310563, 10410302)), "permanentes")
+_r = L.premios("oro")
+ok(L.piezas_de(_r[1]) == [10310563, 10410302] and L.piezas_de(_r[0]) == [10320607], "piezas_de: la prenda y las del set")
+# si dar el premio falla, lo gastado vuelve
+_orig = L._entregar
+L._entregar = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("se cayó"))
+s7.mandados.clear()
+_antes = (L.cuantas(U7, 299), L.cuantas(U7, 298))
+L.abrir(s7, struct.pack("<I", 299))
+L._entregar = _orig
+ok(s7.de(0xC7)[0][:1] == b"\x03" and (L.cuantas(U7, 299), L.cuantas(U7, 298)) == _antes,
+   "⟲ si dar el premio falla: [03] y la llave y la estrella vuelven")
+
+# ═══ §4c el launcher (sin llave) ═══
+print("§4c · desde el launcher (sin llave)")
+L.poner_premios("plata", [{"tipo": "rcoin", "valor": 4000, "chance": 1}])
+U8 = jugador("launcher")
+ok(L.abrir_desde_launcher(U8, "plata") == {"res": L.RES_SIN_ESTRELLA}, "⟲ sin estrellas: res 1, nada cambia")
+db_add_inventory(U8, 298, 0, cant=2)
+r8 = db_get_rcoin(U8)
+_l = L.abrir_desde_launcher(U8, "plata")
+ok(_l["res"] == 0 and _l["tipo"] == "rcoin" and _l["valor"] == 4000 and db_get_rcoin(U8) == r8 + 4000,
+   "plata SIN llave: +4.000 Rcoin")
+ok(L.cuantas(U8, 298) == 1 and all(L.cuantas(U8, k) == 0 for k in L.LLAVES), "gasta UNA estrella y ninguna llave")
+ok(L.abrir_desde_launcher(U8, "diamante") == {"res": L.RES_ERROR} and L.cuantas(U8, 298) == 1,
+   "⟲ un tier que no existe: error, no gasta")
+_e = L.estado(U8)
+ok(_e["estrellas"] == 1 and [o["tier"] for o in _e["opciones"]] == ["oro", "plata", "bronce"]
+   and {o["tier"]: o["da"] for o in _e["opciones"]} == {"bronce": "exp", "plata": "rcoin", "oro": "ropa"},
+   "estado: cuántas estrellas y qué da cada opción")
+# el candado: la última estrella, pedida dos veces a la vez (el juego y el launcher), se abre UNA sola vez
+import threading                                                     # noqa: E402
+_res = []
+_hilos = [threading.Thread(target=lambda: _res.append(L.abrir_desde_launcher(U8, "plata")["res"])) for _ in range(4)]
+for _h in _hilos:
+    _h.start()
+for _h in _hilos:
+    _h.join()
+ok(sorted(_res) == [0, 1, 1, 1] and L.cuantas(U8, 298) == 0 and db_get_rcoin(U8) == r8 + 8000,
+   "⟲ 4 pedidos a la vez por la última estrella: UNO abre, los otros 3 dan «sin estrella»")
 
 # ═══ §5 los enganches ═══
 print("§5 · los enganches")
