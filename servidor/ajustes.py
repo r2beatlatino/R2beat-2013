@@ -1490,7 +1490,8 @@ ITEMS_CON_CARGAS = tuple(CAMPANAS) + (1200033,) + (298, 299, 300, 301, 776, 777)
 #   cliente no arma NUNCA las notas especiales: ni la Lucky Star (`0xF2`) ni el huevo «R» del PC-bang (`0xF1`, 2-4 por
 #   carrera, vienen juntos: los pone la misma función). Ver `paquetes.build_ff0c_2013_real` y `lucky_star.py`.
 #   ⏳ APAGADO hasta medir en vivo que la sala se sigue armando bien con el byte de más (el `FF0C` de cada ocupante).
-FF0C_NOTAS_ESPECIALES = False
+#   ★ 02-dic: se prende con `R2_LUCKY_STAR=1` (APAGADO de fábrica), para medirlo SÓLO en el server de prueba.
+FF0C_NOTAS_ESPECIALES = (os.environ.get("R2_LUCKY_STAR") or "").strip() == "1"
 
 # ★★★★★ LOS SEIS SOSPECHOSOS DEL AVISO DE GM — 2026-09-15. Ver `documentacion/AVISO_DE_GM.md`.
 #

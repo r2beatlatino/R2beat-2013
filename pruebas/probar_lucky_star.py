@@ -219,6 +219,18 @@ ok(_i is not None and _con[:_i] == _sin[:_i] and _con[_i + 2:] == _sin[_i + 1:],
    "todo lo de antes y lo de después, idéntico (nada se corre para el cliente)")
 ok(_i is not None and len(_sin) - _i == 48 - 18, "y cae en la cola, en el byte 18 (la cola mide 48 sin joyas ni texto)")
 ok(P.build_ff0c_2013_real(_occ) == _sin, "⟲ apagada otra vez: el FF0C de siempre")
+# ★ 02-dic: el interruptor es la variable R2_LUCKY_STAR (un proceso aparte: ajustes la lee al importarse)
+import subprocess                                                  # noqa: E402
+def _bandera(valor):
+    env = {k: v for k, v in os.environ.items() if k != "R2_LUCKY_STAR"}
+    if valor is not None:
+        env["R2_LUCKY_STAR"] = valor
+    r = subprocess.run([sys.executable, "-c", "from servidor import ajustes; print(ajustes.FF0C_NOTAS_ESPECIALES)"],
+                       cwd=RAIZ, env=env, capture_output=True, text=True)
+    return r.stdout.strip().splitlines()[-1] if r.stdout.strip() else r.stderr[-200:]
+ok(_bandera("1") == "True", "R2_LUCKY_STAR=1 la prende")
+ok(_bandera(None) == "False" and _bandera("0") == "False" and _bandera("si") == "False",
+   "⟲ sin la variable, en 0 o con otra cosa: apagada")
 
 print()
 if FALLAS:
