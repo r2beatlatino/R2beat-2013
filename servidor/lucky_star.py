@@ -68,6 +68,17 @@ ICONO_EXP = 756
 #   ⏳ Leído del exe, por medir en el server de prueba: si se ve mal, `False` y la barra se pone al día al reconectar.
 SYNC_EXP_FFB9 = True
 
+# ★ 02-dic · LA GARANTÍA DEL SET (oro). Tras `GARANTIA_SET` aperturas de ORO seguidas SIN un set, la próxima de oro
+#   sortea SÓLO entre los `set` de su sexo (si no hay ninguno, el sorteo normal). Cuenta lo mismo el juego (con llave)
+#   que el launcher (sin llave): la cuenta sale del `lucky_star_log` (columnas `tier` y `tipo`), desde el último set.
+#   `R2_LUCKY_GARANTIA` la cambia (0 = apagada).
+GARANTIA_SET = 8
+# ★ 02-dic · LOS REPETIDOS. Si la ropa que salió ya la tiene (la prenda, o TODAS las piezas del set) se paga en Rcoin, con
+#   la cajita de ese monto en el popup. «Ya la tiene» = dársela no le cambiaría nada: la tiene permanente, o el premio es
+#   temporal y lo que tiene dura igual o más. Un set al que le FALTA alguna pieza se entrega entero, como siempre.
+REPETIDO_RCOIN_ITEM = 5000
+REPETIDO_RCOIN_SET = 10000
+
 TABLAS = """
 CREATE TABLE IF NOT EXISTS lucky_star_premios (
     id INTEGER PRIMARY KEY AUTOINCREMENT, tier TEXT NOT NULL, tipo TEXT NOT NULL DEFAULT 'rcoin',
@@ -76,7 +87,8 @@ CREATE TABLE IF NOT EXISTS lucky_star_premios (
     items TEXT NOT NULL DEFAULT '', sexo INTEGER NOT NULL DEFAULT -1);
 CREATE TABLE IF NOT EXISTS lucky_star_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER NOT NULL, cuando REAL NOT NULL, que TEXT NOT NULL,
-    llave INTEGER NOT NULL DEFAULT 0, premio TEXT NOT NULL DEFAULT '');
+    llave INTEGER NOT NULL DEFAULT 0, premio TEXT NOT NULL DEFAULT '', tier TEXT NOT NULL DEFAULT '',
+    tipo TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS lucky_star_log_uid ON lucky_star_log (uid, que, cuando);
 """
 _tablas_ok = set()
@@ -136,6 +148,10 @@ def _con():
         for col, decl in (("items", "TEXT NOT NULL DEFAULT ''"), ("sexo", "INTEGER NOT NULL DEFAULT -1")):
             if col not in cols:                          # ★ 02-dic: una tabla de antes (sólo Rcoin)
                 c.execute(f"ALTER TABLE lucky_star_premios ADD COLUMN {col} {decl}")
+        cols = {r[1] for r in c.execute("PRAGMA table_info(lucky_star_log)").fetchall()}
+        for col in ("tier", "tipo"):
+            if col not in cols:                          # ★ 02-dic: la garantía del set (las filas de antes no cuentan)
+                c.execute(f"ALTER TABLE lucky_star_log ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
         if nueva:
             c.executemany("INSERT INTO lucky_star_premios (tier, tipo, valor, chance) VALUES (?, ?, ?, ?)",
                           [(tier, tipo, valor, ch) for tier, filas in PREMIOS_POR_DEFECTO.items()
@@ -146,12 +162,33 @@ def _con():
     return c
 
 
-def _anotar(uid, que, llave=0, premio=""):
+def _anotar(uid, que, llave=0, premio="", tier="", tipo=""):
+    """`tier` = de qué llave/opción se abrió · `tipo` = el tipo del premio que SALIÓ en el sorteo (un set repetido que
+    se pagó en Rcoin queda `set`: salió un set, y eso reinicia la garantía)."""
     with almacen._lock:
         c = _con()
-        c.execute("INSERT INTO lucky_star_log (uid, cuando, que, llave, premio) VALUES (?, ?, ?, ?, ?)",
-                  (int(uid), time.time(), que, int(llave), str(premio)[:200]))
+        c.execute("INSERT INTO lucky_star_log (uid, cuando, que, llave, premio, tier, tipo) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                  (int(uid), time.time(), que, int(llave), str(premio)[:200], str(tier or ""), str(tipo or "")))
         c.commit()
+
+
+def garantia_set():
+    """Cuántas de oro sin set hacen falta para la garantía (`R2_LUCKY_GARANTIA`, o `GARANTIA_SET`). 0 = apagada."""
+    v = (os.environ.get("R2_LUCKY_GARANTIA") or "").strip()
+    try:
+        return max(0, int(v)) if v else GARANTIA_SET
+    except ValueError:
+        return GARANTIA_SET
+
+
+def oros_sin_set(uid):
+    """Cuántas abrió de ORO (juego o launcher) desde el último set que le salió (de cualquier tier)."""
+    with almacen._lock:
+        r = _con().execute(
+            "SELECT COUNT(*) FROM lucky_star_log WHERE uid=? AND que='abrio' AND tier='oro' AND id > "
+            "COALESCE((SELECT MAX(id) FROM lucky_star_log WHERE uid=? AND que='abrio' AND tipo='set'), 0)",
+            (int(uid), int(uid))).fetchone()
+    return int(r[0] or 0)
 
 
 def ganadas_hoy(uid, ahora=None):
@@ -240,10 +277,12 @@ def piezas_de(f):
     return [int(f["item"])] if f["tipo"] == "item" and int(f["item"] or 0) else []
 
 
-def sortear(tier, rnd=random, sexo=None):
-    """Un premio del tier, por peso. Con `sexo` (0/1), sólo los de ese sexo y los de cualquiera (-1)."""
+def sortear(tier, rnd=random, sexo=None, tipo=None):
+    """Un premio del tier, por peso. Con `sexo` (0/1), sólo los de ese sexo y los de cualquiera (-1). Con `tipo`, sólo
+    los de ese tipo (la garantía: `set`)."""
     filas = [f for f in premios(tier) if int(f["chance"]) > 0
-             and (sexo is None or int(f.get("sexo", -1)) in (-1, int(sexo)))]
+             and (sexo is None or int(f.get("sexo", -1)) in (-1, int(sexo)))
+             and (tipo is None or f["tipo"] == tipo)]
     if not filas:
         return None
     x = rnd.uniform(0, sum(int(f["chance"]) for f in filas))
@@ -302,13 +341,45 @@ def leer_ffc7(data):
     return struct.unpack_from("<I", data, 0)[0] if len(data) >= 4 else None
 
 
+def _ya_tiene(uid, iid, vence):
+    """¿Darle `iid` (que vencería en `vence`, 0 = permanente) no le cambiaría nada? Lo que va por cargas y los packs
+    nunca son «repetidos»; un set de la tienda se mira pieza por pieza."""
+    from . import shop_catalog
+    from .basedatos import compute_expiry, db_get_char
+    from .catalogo import desempacar_pack, tiene_cargas
+    if shop_catalog.es_set(iid):
+        cont = shop_catalog.contenido_de_set(iid) or []
+        return bool(cont) and all(_ya_tiene(uid, it, compute_expiry(shop_catalog.period_code(c))) for it, c in cont)
+    if tiene_cargas(iid) or desempacar_pack(iid)[1] > 0:
+        return False
+    for e in (db_get_char(int(uid)) or {}).get("inventory") or []:
+        eid = int(e.get("id", 0)) if isinstance(e, dict) else int(e)
+        if eid == int(iid):
+            cur = int(e.get("exp", 0) or 0) if isinstance(e, dict) else 0
+            return cur == 0 or (bool(vence) and cur >= int(vence))
+    return False
+
+
+def es_repetido(uid, f, vence=0):
+    """¿El premio de ropa `f` ya lo tiene entero? (la prenda, o TODAS las del set). Rcoin / EXP nunca."""
+    piezas = piezas_de(f)
+    return f["tipo"] in ("item", "set") and bool(piezas) and all(_ya_tiene(uid, i, vence) for i in piezas)
+
+
 def _entregar(uid, f, st=None):
-    """Da el premio `f`. -> {icono, texto, saldo (Rcoin), exp, lista (lo que entró al inventario)}.
+    """Da el premio `f`. -> {icono, texto, saldo (Rcoin), exp, lista (lo que entró al inventario), repetido}.
     Con `st` (el juego) el premio se ve en el popup del FFC7 y la ropa entra SIN otro cartel; sin `st` (el launcher)
-    la ropa avisa en vivo con su FF54 «Ha recibido … de Lucky Star» o queda el aviso para cuando entre."""
+    la ropa avisa en vivo con su FF54 «Ha recibido … de Lucky Star» o queda el aviso para cuando entre.
+    ★ Ropa que ya tiene: Rcoin (`REPETIDO_RCOIN_ITEM` / `_SET`) con su cajita, y `repetido` = el tipo que salió."""
     from .basedatos import db_add_exp, db_add_rcoin
     tipo, valor = f["tipo"], int(f["valor"] or 0)
-    out = {"icono": 0, "texto": "", "saldo": None, "exp": None, "lista": []}
+    out = {"icono": 0, "texto": "", "saldo": None, "exp": None, "lista": [], "repetido": None}
+    dias = int(f.get("dias") or 0)
+    vence = int(time.time() + dias * 86400) if dias else 0
+    if tipo in ("item", "set") and es_repetido(uid, f, vence):
+        out["repetido"] = tipo
+        valor = REPETIDO_RCOIN_SET if tipo == "set" else REPETIDO_RCOIN_ITEM
+        tipo = "rcoin"
     if tipo == "rcoin":
         out["saldo"] = int(db_add_rcoin(uid, valor))
         try:
@@ -317,6 +388,8 @@ def _entregar(uid, f, st=None):
         except Exception as e:                           # noqa: BLE001  (sin tienda: el popup sale sin ícono)
             log("LOBBY", f"  ⚠ LUCKY STAR: sin el ícono de {valor} Rcoin: {e!r}")
         out["texto"] = f"rcoin {valor}"
+        if out["repetido"]:
+            out["texto"] = f"repetido {f['tipo']} {','.join(map(str, piezas_de(f)))} -> rcoin {valor}"
     elif tipo == "exp":
         out["exp"] = int(db_add_exp(uid, valor))
         from . import shop_catalog
@@ -325,8 +398,6 @@ def _entregar(uid, f, st=None):
     else:
         from .catalogo import entregar_compra
         from .regalo import piezas
-        dias = int(f.get("dias") or 0)
-        vence = int(time.time() + dias * 86400) if dias else 0
         for iid in piezas_de(f):
             out["lista"] += piezas(iid, vence, entregar_compra(uid, iid, vence))
         out["icono"] = int(f.get("item") or 0) or (piezas_de(f) or [0])[0]
@@ -352,7 +423,12 @@ def abrir_para(uid, llave, st=None, tier=None):
         if cuantas(uid, ESTRELLA) < 1:
             return {"res": RES_SIN_ESTRELLA}
         sexo = int((db_get_char(uid) or {}).get("gender", 0) or 0)
-        premio = sortear(tier, sexo=sexo)
+        premio, garantia = None, False
+        g = garantia_set()
+        if tier == "oro" and g and oros_sin_set(uid) >= g:
+            premio = sortear(tier, sexo=sexo, tipo="set")        # (sin sets de su sexo: el sorteo normal)
+            garantia = premio is not None
+        premio = premio or sortear(tier, sexo=sexo)
         if not premio:
             return {"res": RES_ERROR}
         if con_llave and not db_del_inventory(uid, llave):
@@ -370,8 +446,12 @@ def abrir_para(uid, llave, st=None, tier=None):
             log("LOBBY", f"  ⛔ LUCKY STAR: usn={uid} premio {premio.get('tipo')} no se pudo dar ({e!r}): "
                          f"lo gastado vuelve")
             return {"res": RES_ERROR}
-        _anotar(uid, "abrio", llave if con_llave else 0, out["texto"] + ("" if con_llave else " (launcher)"))
-    out.update(res=RES_OK, premio=premio, llave=llave if con_llave else 0, tier=tier)
+        _anotar(uid, "abrio", llave if con_llave else 0,
+                out["texto"] + (" (garantía)" if garantia else "") + ("" if con_llave else " (launcher)"),
+                tier=tier, tipo=premio["tipo"])
+    if garantia:
+        log("LOBBY", f"  ★ LUCKY STAR: usn={uid} {g} de oro sin set -> GARANTÍA: {out['texto']}")
+    out.update(res=RES_OK, premio=premio, llave=llave if con_llave else 0, tier=tier, garantia=garantia)
     return out
 
 
@@ -422,8 +502,14 @@ def abrir_desde_launcher(uid, tier):
         _ff69(c, ESTRELLA)
     p = r["premio"]
     log("LOBBY", f"  ★ LUCKY STAR (launcher): usn={uid} abrió una ({r['tier']}, sin llave) -> {r['texto']}")
+    if r["repetido"]:                                    # ★ lo que se le DIO (Rcoin), y aparte qué ropa repetida salió
+        return {"res": RES_OK, "tier": r["tier"], "tipo": "rcoin",
+                "valor": REPETIDO_RCOIN_SET if r["repetido"] == "set" else REPETIDO_RCOIN_ITEM, "items": [],
+                "icono": r["icono"], "saldo": r["saldo"], "exp": r["exp"], "garantia": r["garantia"],
+                "repetido": {"tipo": p["tipo"], "items": piezas_de(p)}}
     return {"res": RES_OK, "tier": r["tier"], "tipo": p["tipo"], "valor": int(p["valor"] or 0),
-            "items": piezas_de(p), "icono": r["icono"], "saldo": r["saldo"], "exp": r["exp"]}
+            "items": piezas_de(p), "icono": r["icono"], "saldo": r["saldo"], "exp": r["exp"],
+            "garantia": r["garantia"], "repetido": None}
 
 
 def estado(uid):

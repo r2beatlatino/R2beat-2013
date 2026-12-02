@@ -11,6 +11,13 @@ Contra una base TEMPORAL, con una conexión de mentira que guarda lo que se le m
                                                                  ⟲ nada cambia en la base cuando no se abre
     §4 el tier de cada llave y la tabla (editable)              ⟲ un premio que no es Rcoin se rechaza; tier vacío: [03]
     §5 los enganches (despacho, FF28, FF13, cargas)
+    §8 la garantía del set (oro): 8 de oro sin set -> la 9.ª es un set, del juego o del launcher
+                                                                 ⟲ la 8.ª NO · ⟲ apagada (0) · ⟲ después de un set vuelve a 0
+                                                                 ⟲ plata no cuenta · ⟲ sin sets de su sexo: sorteo normal
+                                                                 ⟲ el log viejo (sin tier/tipo) se migra y no cuenta
+    §9 los repetidos: prenda que ya tiene -> 5.000 Rcoin (cajita 151) · set entero que ya tiene -> 10.000 (152)
+                                                                 ⟲ prenda nueva: la prenda · ⟲ set con una pieza que falta: el set
+                                                                 ⟲ la tiene TEMPORAL y el premio es permanente: la prenda
 
     python pruebas/probar_lucky_star.py
 """
@@ -329,6 +336,168 @@ if _v is not None:
     os.environ["R2_LUCKY_STAR_CHANCE"] = _v
 ok("lucky_star.elegir_magic()" in src["lobby_carrera.py"] and "os.urandom(4))[0]" in src["lobby_carrera.py"],
    "el FF25 LOADGAME toma el magic de elegir_magic (y si falla, al azar como siempre)")
+
+# ═══ §8 la garantía del set (oro) ═══
+print("§8 · la garantía del set (oro)")
+random.seed(20261202)
+_g_env = os.environ.pop("R2_LUCKY_GARANTIA", None)
+ok(L.GARANTIA_SET == 8 and L.garantia_set() == 8, "por defecto: 8 de oro sin set")
+for _val, _esp in (("0", 0), ("3", 3), ("-2", 0), ("abc", 8), ("", 8)):
+    os.environ["R2_LUCKY_GARANTIA"] = _val
+    ok(L.garantia_set() == _esp, f"R2_LUCKY_GARANTIA={_val!r} -> {_esp}")
+os.environ.pop("R2_LUCKY_GARANTIA", None)
+# el set casi nunca sale por sorteo (1 en un millón): si sale, es la garantía
+_SET_CHICO = [10310563, 10410302]
+L.poner_premios("oro", [{"tipo": "rcoin", "valor": 4000, "chance": 1_000_000},
+                        {"tipo": "set", "items": _SET_CHICO, "sexo": 0, "chance": 1}])
+L.poner_premios("plata", [{"tipo": "rcoin", "valor": 4000, "chance": 1}])
+
+
+def _oro_launcher(u):
+    return L.abrir_desde_launcher(u, "oro")
+
+
+G1 = jugador("garantia")
+db_add_inventory(G1, 298, 0, cant=12)
+_tipos = [_oro_launcher(G1)["tipo"] for _ in range(8)]
+ok(_tipos == ["rcoin"] * 8 and L.oros_sin_set(G1) == 8, f"⟲ las primeras 8 de oro: sorteo normal, también la 8.ª ({_tipos})")
+L.abrir_desde_launcher(G1, "plata")
+ok(L.oros_sin_set(G1) == 8, "⟲ una de plata en el medio no cuenta (ni corta la racha)")
+_9 = _oro_launcher(G1)
+_inv = [int(e["id"]) for e in _ch(G1).get("inventory", [])]
+ok(_9["tipo"] == "set" and _9["garantia"] is True and all(i in _inv for i in _SET_CHICO),
+   "la 9.ª de oro: el SET (garantía), con sus piezas en el inventario")
+ok(L.oros_sin_set(G1) == 0, "después del set la cuenta vuelve a 0")
+_10 = _oro_launcher(G1)
+ok(_10["tipo"] == "rcoin" and not _10["garantia"], "⟲ y la siguiente vuelve al sorteo normal")
+# del juego (con llave) y del launcher (sin llave) cuentan juntas
+G2 = jugador("mezcla")
+db_add_inventory(G2, 298, 0, cant=10)
+db_add_inventory(G2, 299, 0, cant=5)
+db_add_inventory(G2, 776, 0, cant=5)
+s_g = St(G2)
+for _k in range(8):
+    if _k % 2:
+        _oro_launcher(G2)
+    else:
+        L.abrir(s_g, struct.pack("<I", 299 if _k % 4 else 776))
+ok(L.oros_sin_set(G2) == 8 and not [i for i in _SET_CHICO if L.cuantas(G2, i)],
+   "4 de oro en el juego (llaves 299 y 776) + 4 en el launcher = 8, sin set")
+s_g.mandados.clear()
+L.abrir(s_g, struct.pack("<I", 299))
+_c7 = s_g.de(0xC7)
+ok(_c7 and struct.unpack("<BIII", _c7[0])[:3] == (0, 299, _SET_CHICO[0]) and all(L.cuantas(G2, i) for i in _SET_CHICO),
+   "la 9.ª, desde el JUEGO: el set (popup con su ícono)")
+with L.almacen._lock:
+    _fila = L._con().execute("SELECT llave, tier, tipo, premio FROM lucky_star_log WHERE uid=? AND que='abrio' "
+                             "ORDER BY id DESC LIMIT 1", (G2,)).fetchone()
+ok(_fila and (_fila["llave"], _fila["tier"], _fila["tipo"]) == (299, "oro", "set") and "garantía" in _fila["premio"],
+   f"el log anota llave, tier, tipo y la garantía ({dict(_fila) if _fila else None})")
+# apagada
+os.environ["R2_LUCKY_GARANTIA"] = "0"
+G3 = jugador("singarantia")
+db_add_inventory(G3, 298, 0, cant=12)
+_tipos = [_oro_launcher(G3)["tipo"] for _ in range(10)]
+ok(_tipos == ["rcoin"] * 10, "⟲ R2_LUCKY_GARANTIA=0: 10 de oro sin set y nada la fuerza")
+os.environ["R2_LUCKY_GARANTIA"] = "3"
+_4 = _oro_launcher(G3)
+ok(_4["tipo"] == "set" and _4["garantia"], "con R2_LUCKY_GARANTIA=3 (y 10 ya sin set) la siguiente es el set")
+os.environ.pop("R2_LUCKY_GARANTIA", None)
+# sin sets de su sexo: sorteo normal, y no se traba
+GC = jugador("chicagarantia")
+_chc = _ch(GC)
+_chc["gender"] = 1
+db_save_uno(GC, _chc)
+db_add_inventory(GC, 298, 0, cant=10)
+_tipos = [_oro_launcher(GC) for _ in range(9)]
+ok([t["res"] for t in _tipos] == [0] * 9 and all(t["tipo"] == "rcoin" and not t["garantia"] for t in _tipos),
+   "⟲ una chica sin sets de chica: la 9.ª sale del sorteo normal (sin error)")
+# el log de antes (sin tier/tipo) se migra, y sus filas no cuentan
+import sqlite3                                                     # noqa: E402
+_vieja = sqlite3.connect(":memory:")
+_vieja.row_factory = sqlite3.Row
+_vieja.executescript("CREATE TABLE lucky_star_log (id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER NOT NULL, "
+                     "cuando REAL NOT NULL, que TEXT NOT NULL, llave INTEGER NOT NULL DEFAULT 0, "
+                     "premio TEXT NOT NULL DEFAULT '');")
+_vieja.executemany("INSERT INTO lucky_star_log (uid, cuando, que, llave, premio) VALUES (7, 1, 'abrio', 299, 'rcoin 5000')",
+                   [()] * 9)
+_conectar = L.almacen.conectar
+L.almacen.conectar = lambda: _vieja
+try:
+    L._con()
+    _cols = {r[1] for r in _vieja.execute("PRAGMA table_info(lucky_star_log)").fetchall()}
+    ok({"tier", "tipo"} <= _cols and L.oros_sin_set(7) == 0,
+       "⟲ un log de antes: gana las columnas tier/tipo, y sus 9 filas viejas no cuentan para la garantía")
+finally:
+    L.almacen.conectar = _conectar
+    L._tablas_ok.discard(id(_vieja))
+if _g_env is not None:
+    os.environ["R2_LUCKY_GARANTIA"] = _g_env
+
+# ═══ §9 los repetidos -> Rcoin ═══
+print("§9 · los repetidos (ropa que ya tiene -> Rcoin)")
+ok((L.REPETIDO_RCOIN_ITEM, L.REPETIDO_RCOIN_SET) == (5000, 10000), "prenda repetida 5.000 · set repetido 10.000")
+from servidor.cupon import iconos_rcoin                            # noqa: E402
+ok(iconos_rcoin().get(5000) == 151 and iconos_rcoin().get(10000) == 152, "las cajitas: 5.000 -> 151 · 10.000 -> 152")
+_PRENDA = 220585
+L.poner_premios("oro", [{"tipo": "item", "item": _PRENDA, "chance": 1}])
+R1 = jugador("repetida")
+db_add_inventory(R1, 298, 0, cant=5)
+db_add_inventory(R1, 299, 0, cant=5)
+s_r = St(R1)
+_r0 = db_get_rcoin(R1)
+L.abrir(s_r, struct.pack("<I", 299))
+ok(struct.unpack("<BIII", s_r.de(0xC7)[0])[:3] == (0, 299, _PRENDA) and L.cuantas(R1, _PRENDA) == 1
+   and db_get_rcoin(R1) == _r0 and [struct.unpack_from("<I", d, 0)[0] for d in s_r.de(0xCE)] == [_PRENDA],
+   "⟲ una prenda que NO tiene: la prenda (FFCE), sin Rcoin")
+s_r.mandados.clear()
+L.abrir(s_r, struct.pack("<I", 299))
+_c7 = s_r.de(0xC7)
+ok(_c7 and struct.unpack("<BIII", _c7[0])[:3] == (0, 299, 151), "la MISMA prenda otra vez: el popup con la cajita de 5.000 (151)")
+ok(db_get_rcoin(R1) == _r0 + 5000 and s_r.de(0xAB) == [struct.pack("<I", _r0 + 5000)], "+5.000 Rcoin y su FFAB")
+ok(not s_r.de(0xCE) and sum(1 for e in _ch(R1)["inventory"] if int(e["id"]) == _PRENDA) == 1,
+   "y la prenda NO se duplica (ni FFCE ni otra entrada)")
+with L.almacen._lock:
+    _fila = L._con().execute("SELECT tipo, premio FROM lucky_star_log WHERE uid=? AND que='abrio' ORDER BY id DESC LIMIT 1",
+                             (R1,)).fetchone()
+ok(_fila and _fila["tipo"] == "item" and _fila["premio"].startswith(f"repetido item {_PRENDA} -> rcoin 5000"),
+   f"el log lo anota como repetido ({dict(_fila) if _fila else None})")
+# la tiene TEMPORAL y el premio es permanente: no es repetido (se la vuelve permanente)
+R1b = jugador("temporal")
+db_add_inventory(R1b, _PRENDA, int(L.time.time()) + 3 * 86400)
+db_add_inventory(R1b, 298, 0, cant=1)
+_rb = db_get_rcoin(R1b)
+_l = L.abrir_desde_launcher(R1b, "oro")
+_e = [e for e in _ch(R1b)["inventory"] if int(e["id"]) == _PRENDA]
+ok(_l["tipo"] == "item" and _l["repetido"] is None and db_get_rcoin(R1b) == _rb and len(_e) == 1 and _e[0]["exp"] == 0,
+   "⟲ la tenía por 3 días y el premio es permanente: la prenda (queda permanente), sin Rcoin")
+# un premio temporal de algo que ya tiene permanente: repetido
+L.poner_premios("oro", [{"tipo": "item", "item": _PRENDA, "dias": 30, "chance": 1}])
+db_add_inventory(R1b, 298, 0, cant=1)
+_l = L.abrir_desde_launcher(R1b, "oro")
+ok(_l["tipo"] == "rcoin" and _l["valor"] == 5000 and _l["repetido"] == {"tipo": "item", "items": [_PRENDA]}
+   and db_get_rcoin(R1b) == _rb + 5000, "la tiene permanente y sale por 30 días: repetida, 5.000 (launcher)")
+# el set
+L.poner_premios("oro", [{"tipo": "set", "items": _SET_CHICO, "sexo": 0, "chance": 1}])
+R2 = jugador("setrepetido")
+db_add_inventory(R2, _SET_CHICO[0], 0)
+db_add_inventory(R2, 298, 0, cant=3)
+_r2 = db_get_rcoin(R2)
+_l = L.abrir_desde_launcher(R2, "oro")
+ok(_l["tipo"] == "set" and _l["repetido"] is None and all(L.cuantas(R2, i) == 1 for i in _SET_CHICO)
+   and db_get_rcoin(R2) == _r2, "⟲ un set al que le falta una pieza: el set entero (la que falta entra), sin Rcoin")
+_l = L.abrir_desde_launcher(R2, "oro")
+ok(_l["tipo"] == "rcoin" and _l["valor"] == 10000 and _l["icono"] == 152 and db_get_rcoin(R2) == _r2 + 10000
+   and _l["repetido"] == {"tipo": "set", "items": _SET_CHICO}, "el set completo otra vez: 10.000 Rcoin, cajita 152")
+ok(all(L.cuantas(R2, i) == 1 for i in _SET_CHICO), "y las piezas no se duplican")
+ok(L.oros_sin_set(R2) == 0, "un set repetido también reinicia la garantía (salió un set)")
+s_r2 = St(R2)
+db_add_inventory(R2, 299, 0, cant=1)
+L.abrir(s_r2, struct.pack("<I", 299))
+ok(s_r2.de(0xC7) and struct.unpack("<BIII", s_r2.de(0xC7)[0])[:3] == (0, 299, 152) and not s_r2.de(0xCE),
+   "desde el juego: el popup con la cajita de 10.000 (152), sin FFCE")
+ok(not L.es_repetido(R2, {"tipo": "rcoin", "valor": 5000, "item": 0, "items": ""}),
+   "⟲ Rcoin / EXP nunca son «repetidos»")
 
 print()
 if FALLAS:
