@@ -232,6 +232,27 @@ ok(_bandera("1") == "True", "R2_LUCKY_STAR=1 la prende")
 ok(_bandera(None) == "False" and _bandera("0") == "False" and _bandera("si") == "False",
    "⟲ sin la variable, en 0 o con otra cosa: apagada")
 
+# ═══ §7 la chance de la estrella (la semilla del FF25) ═══
+print("§7 · la chance (el magic del FF25)")
+from servidor import lucky_star as L                               # noqa: E402
+ok(L.sorteo_del_cliente(100000) == 84 and L.sorteo_del_cliente(100005) == 0,
+   "el sorteo del cliente (rand de MSVC): 100000 -> 84 (no sale), 100005 -> 0 (sale), leído del exe")
+ok(not any(L.sale_con(m) for m in (0x79CC699F, 0x71F35DBE, 0xD2F92810)),
+   "⟲ las 3 carreras del server de prueba del 02-dic (sin estrella en el juego) dan «no sale»")
+ok(all(L.sale_con(L.elegir_magic(100)) for _ in range(300)), "chance 100: la estrella sale SIEMPRE")
+ok(not any(L.sale_con(L.elegir_magic(0)) for _ in range(300)), "⟲ chance 0: no sale NUNCA")
+_v = os.environ.pop("R2_LUCKY_STAR_CHANCE", None)
+_n = sum(L.sale_con(L.elegir_magic()) for _ in range(4000))
+ok(L.chance() is None and 1000 <= _n <= 1400, f"sin la variable: el sorteo natural del juego (~30 %: {_n / 40:.1f} %)")
+for _val, _esp in (("100", 100), ("40", 40), ("150", 100), ("-5", 0), ("abc", None), ("", None)):
+    os.environ["R2_LUCKY_STAR_CHANCE"] = _val
+    ok(L.chance() == _esp, f"R2_LUCKY_STAR_CHANCE={_val!r} -> {_esp}")
+os.environ.pop("R2_LUCKY_STAR_CHANCE", None)
+if _v is not None:
+    os.environ["R2_LUCKY_STAR_CHANCE"] = _v
+ok("lucky_star.elegir_magic()" in src["lobby_carrera.py"] and "os.urandom(4))[0]" in src["lobby_carrera.py"],
+   "el FF25 LOADGAME toma el magic de elegir_magic (y si falla, al azar como siempre)")
+
 print()
 if FALLAS:
     print(f"❌ {len(FALLAS)} falla(s)")

@@ -25,6 +25,7 @@
   ⏳ Lo que sigue (su idea): una llave da EXP, otra Rcoin y la otra ROPA al azar con su chance («de las más
      detalladas: las del set collab o las Show 0»). La tabla ya tiene `tipo`; hoy `poner_premios` sólo acepta «rcoin».
 """
+import os
 import random
 import struct
 import threading
@@ -63,6 +64,49 @@ CREATE INDEX IF NOT EXISTS lucky_star_log_uid ON lucky_star_log (uid, que, cuand
 """
 _tablas_ok = set()
 _abrir_lock = threading.Lock()
+
+
+# ★ 02-dic · LA CHANCE DE LA ESTRELLA EN LA PISTA. La decide el CLIENTE, pero con la semilla que manda el server:
+#   2013 `0x565C20`: `srand([cGame+0x85C] ^ [0x904210])` (= el `magic` del `FF25`) y el PRIMER `rand() % 100 < 30` pone
+#   UNA estrella (0xF2), si además tiene menos de 10 del 298 y hay lugares candidatos. Steam `0xD1DB20`: lo mismo (más un
+#   atajo por evento de tipo 2 que el 2013 no tiene). El `rand` es el de MSVC. ⇒ con el `magic` al azar sale ~30 %, y el
+#   server puede elegir el porcentaje: sortea él y después busca un `magic` que dé ese resultado en el cliente (el
+#   mismo para toda la sala, como siempre). `R2_LUCKY_STAR_CHANCE` (0..100) lo prende; sin él, el 30 % del juego.
+UMBRAL_DEL_CLIENTE = 30
+
+
+def sorteo_del_cliente(magic):
+    """El `rand() % 100` que saca el cliente con esta semilla (el primero después del `srand`)."""
+    st = (int(magic) * 214013 + 2531011) & 0xFFFFFFFF
+    return ((st >> 16) & 0x7FFF) % 100
+
+
+def sale_con(magic):
+    return sorteo_del_cliente(magic) < UMBRAL_DEL_CLIENTE
+
+
+def chance():
+    """El % que pidió el server (`R2_LUCKY_STAR_CHANCE`), o None = dejar el sorteo natural del juego."""
+    v = (os.environ.get("R2_LUCKY_STAR_CHANCE") or "").strip()
+    try:
+        return max(0, min(100, int(v))) if v else None
+    except ValueError:
+        return None
+
+
+def elegir_magic(pct=None, azar=random.random):
+    """El `magic` del `FF25` LOADGAME. Sin chance pedida: al azar (como siempre). Con chance: decide el server."""
+    pct = chance() if pct is None else pct
+    nuevo = lambda: struct.unpack("<I", os.urandom(4))[0]             # noqa: E731
+    if pct is None:
+        return nuevo()
+    quiero = azar() * 100 < pct
+    for _ in range(4000):                                              # ~30 % / ~70 %: en pocos intentos
+        m = nuevo()
+        if sale_con(m) == quiero:
+            log("LUCKY", f"  ★ chance {pct} % -> la estrella {'SALE' if quiero else 'no sale'} (magic=0x{m:08X})")
+            return m
+    return nuevo()
 
 
 def _con():
