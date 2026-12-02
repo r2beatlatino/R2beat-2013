@@ -2411,7 +2411,13 @@ def h_30_ff24(st, cmd, data):
     # [magic:u32][map:u16][flag:u8][song:u16...]. magic = clave XOR de scores/FF4E. El cliente carga y luego
     # manda C->S FF25 (cargue) -> respondemos FF24 GO. songcount lo saca el cliente de un contenedor propio;
     # si sale mal -> "[cGame] music size n error". Frida (trace_loadgame.py) mide songcount para calibrar.
-    st.game_magic = struct.unpack("<I", os.urandom(4))[0]
+    # ★ 02-dic: la Lucky Star sale según este magic (la semilla del sorteo del cliente): `lucky_star.elegir_magic`.
+    try:
+        from . import lucky_star
+        st.game_magic = lucky_star.elegir_magic()
+    except Exception as _e_ls:                                      # noqa: BLE001  (la carrera arranca igual)
+        log("LOBBY", f"  ⚠ lucky_star.elegir_magic: {_e_ls!r} -> magic al azar")
+        st.game_magic = struct.unpack("<I", os.urandom(4))[0]
     # ★ La pista y la canción salen de LA SALA, no de la conexión del que apretó START. Es lo
     #   mismo mientras sólo el host elija, pero deja de depender de que la copia del host esté
     #   al día — que es justo lo que fallaba cuando cambiaba la pista (ver `h_28_ff1b`).
