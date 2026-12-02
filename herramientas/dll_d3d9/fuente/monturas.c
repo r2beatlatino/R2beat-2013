@@ -820,6 +820,15 @@ static void mo_soltar_com(void **p)
     if (*p) { ((F_MO_REL)(*(void ***)*p)[2])(*p); *p = NULL; }
 }
 
+/* ★ 01-dic · antes de un Reset: los dos render targets de 1×1 son D3DPOOL_DEFAULT (si quedan vivos, el Reset de d3d9
+ *   nativo da INVALIDCALL y el juego se cuelga reintentando). Se vuelven a crear en el próximo clic (mo_tapa_copiar). */
+static void mo_soltar_reset(void)
+{
+    mo_soltar_com(&g_mo_rt[0]);
+    mo_soltar_com(&g_mo_rt[1]);
+    g_mo_tapa_fmt = 0;
+}
+
 /* copia el pixel del mouse del render target actual a g_mo_rt[cual] (1x1) */
 static int mo_tapa_copiar(int cual)
 {
