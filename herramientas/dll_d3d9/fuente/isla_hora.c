@@ -45,6 +45,9 @@
  * (el launcher no borra lo que sobra: el que probó el test server y volvió a prod se quedaba con la Navidad de día).
  * De día ESTA dll lo agrega al final de la lista de la raíz; el std::set lo ordena después de «..._hw.pak». */
 #define IH_R2B_DIA       "rnr_ui_bg_isla_hx_dia.r2b"
+/* ★ 30-nov: la vista por la ventana de la sala de Navidad, DE DÍA (sala_navidad.py lo arma con las mismas rutas que el
+ *   pak de la sala: «…_navidad_dia.r2b» va después de «…_navidad.pak» en el std::set ⇒ de día gana). */
+#define IH_R2B_SALA_DIA  "rnr_ui_bg_sala_zz_navidad_dia.r2b"
 #define IH_DESDE_FABRICA 7
 #define IH_HASTA_FABRICA 19
 
@@ -55,6 +58,8 @@ static int          g_ih_esconder = 0;       /* 1 = es de noche: el pak del día
 static long         g_ih_escondidos = 0;
 static int          g_ih_agregar = 0;        /* 1 = es de día y está el .r2b: se agrega a la lista de la raíz */
 static HANDLE       g_ih_raiz = NULL;        /* la búsqueda «.\*.pak» que está corriendo */
+static int          g_ih_cual = 0;           /* ★ cuál de la lista de .r2b del día toca agregar */
+static int          ih_existe(const char *nombre);
 static int          g_ih_pendiente = 0;
 static int          g_ih_patrones = 0;
 static IH_PRIMERO   g_ih_primero_real = NULL;
@@ -113,7 +118,7 @@ static HANDLE WINAPI ih_primero(LPCSTR patron, LPWIN32_FIND_DATAA fd)
 {
     HANDLE h = g_ih_primero_real(patron, fd);
     if (g_ih_patrones < 4) { g_ih_patrones++; apuntar("  [isla_hora] el juego busca «%s»", patron ? patron : "(nulo)"); }
-    if (g_ih_agregar && h != INVALID_HANDLE_VALUE && ih_es_la_raiz(patron)) { g_ih_raiz = h; g_ih_pendiente = 1; }
+    if (g_ih_agregar && h != INVALID_HANDLE_VALUE && ih_es_la_raiz(patron)) { g_ih_raiz = h; g_ih_pendiente = 1; g_ih_cual = 0; }
     if (h == INVALID_HANDLE_VALUE || !g_ih_esconder) return h;
     while (ih_es_el_del_dia(fd->cFileName)) {
         ih_contar();
@@ -131,17 +136,22 @@ static BOOL WINAPI ih_siguiente(HANDLE h, LPWIN32_FIND_DATAA fd)
 {
     for (;;) {
         BOOL r = g_ih_siguiente_real(h, fd);              /* al final deja ERROR_NO_MORE_FILES, como siempre */
-        if (!r && g_ih_pendiente && h == g_ih_raiz) {      /* ★ de día: una entrada más, el .r2b del día */
-            WIN32_FIND_DATAA d;
-            HANDLE x = g_ih_primero_real(".\\" IH_R2B_DIA, &d);
-            g_ih_pendiente = 0;
-            if (x != INVALID_HANDLE_VALUE) {
-                FindClose(x);
-                *fd = d;
-                apuntar("  [isla_hora] es de día: agrego %s a los paks de la raíz (gana sobre %s)", IH_R2B_DIA, IH_PAK_NOCHE);
-                SetLastError(ERROR_SUCCESS);
-                return TRUE;
+        if (!r && g_ih_pendiente && h == g_ih_raiz) {      /* ★ de día: una entrada más por cada .r2b del día */
+            static const char *const LISTA[2] = { ".\\" IH_R2B_DIA, ".\\" IH_R2B_SALA_DIA };
+            while (g_ih_cual < 2) {
+                int c = g_ih_cual++;
+                if (c == 0 && ih_existe(IH_PAK_DIA)) continue;       /* (el del día de la isla ya está como .pak) */
+                WIN32_FIND_DATAA d;
+                HANDLE x = g_ih_primero_real(LISTA[c], &d);
+                if (x != INVALID_HANDLE_VALUE) {
+                    FindClose(x);
+                    *fd = d;
+                    apuntar("  [isla_hora] es de día: agrego %s a los paks de la raíz", LISTA[c] + 2);
+                    SetLastError(ERROR_SUCCESS);
+                    return TRUE;
+                }
             }
+            g_ih_pendiente = 0;
             SetLastError(ERROR_NO_MORE_FILES);
             return FALSE;
         }
@@ -199,7 +209,7 @@ static void isla_hora_iniciar(void)
             g_ih_esconder ? "NOCHE" : "DÍA",
             ih_existe(IH_PAK_DIA) ? "está" : ih_existe(IH_R2B_DIA) ? "está (.r2b)" : "no está",
             ih_existe(IH_PAK_NOCHE) ? "está" : "no está");
-    g_ih_agregar = !g_ih_esconder && ih_existe(IH_R2B_DIA) && !ih_existe(IH_PAK_DIA);
+    g_ih_agregar = !g_ih_esconder && ((ih_existe(IH_R2B_DIA) && !ih_existe(IH_PAK_DIA)) || ih_existe(IH_R2B_SALA_DIA));
     if (!g_ih_esconder && !g_ih_agregar) return;           /* de día sin .r2b no se engancha nada: cero costo */
 
     /* los originales: lo que había en la tabla; si no se pudo, el de kernel32 (el banco no tiene tabla) */

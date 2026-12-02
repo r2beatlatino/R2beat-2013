@@ -11,6 +11,7 @@ import struct
 import threading
 import time
 from . import antitrampa
+from . import npc_regalo
 from . import notas
 
 from .ajustes import (
@@ -1807,6 +1808,9 @@ def h_24_ff59(st, cmd, data):
     #   «R2DLL abandono12=1 chart64k=1» (cada cosa, si la trae). A la que no lo dice, el chart le va recortado.
     #   (Se busca en cualquier parte del texto, como antes: el exe le antepone «USN:… TIME:…» a lo que reporta.)
     # ★ 18-nov: los renglones «R2AT …» del antitrampa de la dll (antitrampa.c) van a `antitrampa.py`.
+    # ★ 02-dic: «R2NPC regalo <npc>» = el regalo de un NPC de la sala de Navidad (npc_regalo.py; R2_NAVIDAD=1)
+    if npc_regalo.al_ff59(st, txt):
+        return
     if antitrampa.al_ff59(st, txt):
         return
     _r2dll = re.search(r"R2DLL((?: \w+=\w+)+)", txt)

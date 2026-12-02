@@ -494,9 +494,12 @@ static void modo_actual(HWND h, UINT *an, UINT *al)
     }
 }
 
+static void dll_soltar_default(void);   /* ★ 01-dic: isla_fx.c — lo de D3DPOOL_DEFAULT de todos los módulos */
+
 /* ── ★ nuestro Reset: rehace la pantalla SIN perder lo nuestro ──────────── */
 static HRESULT WINAPI mi_reset(void *dev, PRESENT_PARAMS *pp)
 {
+    dll_soltar_default();              /* ★ 01-dic: si queda algo DEFAULT vivo, el Reset se rechaza para siempre */
     if (!g_activo || !pp) return g_reset_real(dev, pp);
 
     PRESENT_PARAMS copia = *pp;        /* ★ para poder volver atrás */
@@ -614,6 +617,21 @@ static HRESULT WINAPI mi_present_cadena(void *cadena, const void *origen,
                                         const void *region, DWORD banderas);
 
 static void sala_alfa_enganchar(void *dev);   /* sala_alfa.c (se incluye más abajo) */
+
+/* ★ 01-dic · d3d9 NATIVO devuelve a veces la tabla ENTERA del dispositivo a sus funciones (al terminar un
+ *   EndStateBlock del juego: ver isla_fx.c, «el vigía rápido»): el Reset vuelve a ser el de Direct3D y mi_reset (que
+ *   suelta lo DEFAULT y arregla el pedido) queda afuera. Lo llama el vigía de sala_alfa.c cada 500 ms: si la entrada
+ *   16 es otra vez la de Direct3D, se vuelve a poner mi_reset. (Si isla_fx está encima con fx_reset, no se toca.) */
+static void proxy_reset_rearmar(void **vt)
+{
+    if (!g_reset_real || !vt || vt[16] != (void *)g_reset_real) return;
+    DWORD viejo = 0;
+    if (!VirtualProtect(&vt[16], sizeof(void *), PAGE_EXECUTE_READWRITE, &viejo)) return;
+    if (vt[16] == (void *)g_reset_real) vt[16] = (void *)mi_reset;
+    VirtualProtect(&vt[16], sizeof(void *), viejo, &viejo);
+    static int anotados = 0;
+    if (anotados++ < 3) apuntar("  [video] ★ Direct3D había devuelto su Reset: vuelvo a poner el nuestro (suelta lo DEFAULT antes)");
+}
 
 static void enganchar_dispositivo(void *dev)
 {
@@ -756,6 +774,8 @@ static int pb_quiere_ventana(void);
 static int fj_mensaje(HWND h, UINT msg, WPARAM wp, LPARAM lp);
 static int fj_quiere_ventana(void);
 static int calc_raton(HWND h, UINT msg, WPARAM wp, LPARAM lp);   /* ★ 26-nov: mover el PD con el mouse */
+static int ng_mensaje(HWND h, UINT msg, WPARAM wp, LPARAM lp);    /* ★ 29-nov: el clic en los NPC de la sala de Navidad (npc_globos.c) */
+static int ng_quiere_ventana(void);
 
 static LRESULT CALLBACK mi_wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -785,13 +805,14 @@ static LRESULT CALLBACK mi_wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     if (pb_mensaje(h, msg, wp, lp)) return 0;
     if (fj_mensaje(h, msg, wp, lp)) return 0;
     if (calc_raton(h, msg, wp, lp)) return 0;
+    if (ng_mensaje(h, msg, wp, lp)) return 0;
 
     return CallWindowProcA(g_wndproc_viejo, h, msg, wp, lp);
 }
 
 static void enganchar_ventana(HWND h)
 {
-    if ((!g_altenter && !top5_quiere_ventana() && !selector_quiere_ventana() && !tienda_quiere_ventana() && !pb_quiere_ventana() && !fj_quiere_ventana())
+    if ((!g_altenter && !top5_quiere_ventana() && !selector_quiere_ventana() && !tienda_quiere_ventana() && !pb_quiere_ventana() && !fj_quiere_ventana() && !ng_quiere_ventana())
         || !h || g_wndproc_viejo || !IsWindow(h)) return;
     g_ventana = h;
     g_wndproc_viejo = (WNDPROC)SetWindowLongPtrA(h, GWLP_WNDPROC,
@@ -2547,6 +2568,7 @@ static int escribir_bytes(DWORD va, const BYTE *espera, const BYTE *nuevo, int n
 /* ★★ LAS CARAS POR SEXO (28-sep-2026): el mismo número de cara, una de chico y otra
  *   de chica. UN lugar del exe. Ver caras.c. */
 #include "caras.c"
+#include "caras_anim.c"            /* ★ 02-dic: de la Biblioteca de ropa (las caras animadas de XYX/VFUN) */
 /* ★★★ LA FLUIDEZ A CUALQUIER Hz (03-oct-2026): la carrera a la frecuencia del monitor
  *   con la logica en 60. La llama `aplicar_decouple`. Ver fluidez.c. */
 #include "fluidez.c"
@@ -2630,6 +2652,7 @@ static int escribir_bytes(DWORD va, const BYTE *espera, const BYTE *nuevo, int n
 #include "campanas.c"             /* ★ 06-nov: (160) 778/783 entran a la lista de campanas del exe + su cartel (CAMPANAS_PLUS_NUEVAS.md) */
 #include "isla_hora.c"            /* ★ 17-nov: la isla de DÍA o de NOCHE según la hora de la PC (ISLA_DIA_Y_NOCHE.md) */
 #include "isla_fx.c"               /* ★ 17-nov: la capa 4 de la isla: nuestros sombreadores (APAGADA de fábrica; después de sala_alfa.c e isla_hora.c) */
+#include "npc_globos.c"          /* ★ 29-nov: los globos de los NPC de la sala de Navidad (después de isla_fx.c: usa sus typedefs; los llama fx_present) */
 
 /* ── ★★ el refresco del monitor donde esta la ventana ─────────────────────── */
 static int hz_del_monitor(HWND h)
@@ -2819,6 +2842,9 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD razon, LPVOID reservado)
     /* ★ las caras por sexo: también ANTES del bucle (la ruta de las caras se arma
      *   al entrar a la sala). [caras] activo=0 lo apaga. */
     caras_iniciar();
+    caras_espia_iniciar();          /* ★ 02-dic: de la Biblioteca (apagado: [caras] espia=0) */
+    caras_espia_ruta_iniciar();
+    caras_anim_iniciar();
     /* ★ la R2beat tool: sus ganchos van ACA (antes del bucle) si `[herramienta] activo=1`;
      *   si no, sólo queda escuchando el aviso del launcher para prenderse en vivo. */
     herramienta_iniciar();
