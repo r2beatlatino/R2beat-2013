@@ -863,5 +863,60 @@
  "As teclas acendem ao apertá-las. Fora da corrida os números ficam em 0.",
  "키를 누르면 불이 켜집니다. 레이스 밖에서는 숫자가 0입니다.",
  "按下按键时会亮起。比赛外数字为 0。",
- "キーを押すと光ります。レース外では数字は 0 です。"]
+ "キーを押すと光ります。レース外では数字は 0 です。"],
+ "Tiempo de respuesta": [
+ "Tempo de resposta",
+ "응답 시간",
+ "响应时间",
+ "応答時間"],
+ "Ajustar el tiempo de respuesta": [
+ "Ajustar o tempo de resposta",
+ "응답 시간 조정",
+ "调整响应时间",
+ "応答時間を調整"],
+ "Calibrar solo": [
+ "Calibrar sozinho",
+ "자동 보정",
+ "自动校准",
+ "自動キャリブレーション"],
+ "Cancelar": [
+ "Cancelar",
+ "취소",
+ "取消",
+ "キャンセル"],
+ "En 0": [
+ "Em 0",
+ "0으로",
+ "归零",
+ "0に戻す"],
+ "«Calibrar solo»: tocá una canción y la barra se ajusta sola.": [
+ "«Calibrar sozinho»: jogue uma música e a barra se ajusta sozinha.",
+ "«자동 보정»: 한 곡을 플레이하면 바가 자동으로 맞춰집니다.",
+ "「自动校准」：玩一首歌，滑条会自动调整。",
+ "「自動キャリブレーション」：1曲プレイするとバーが自動で調整されます。"],
+ "Calibrando… jugá una canción tocando lo mejor que puedas.": [
+ "Calibrando… jogue uma música acertando o melhor que puder.",
+ "보정 중… 최대한 정확하게 한 곡을 플레이하세요.",
+ "校准中… 请尽量准确地玩一首歌。",
+ "キャリブレーション中… できるだけ正確に1曲プレイしてください。"],
+ "Calibración cancelada.": [
+ "Calibração cancelada.",
+ "보정이 취소되었습니다.",
+ "已取消校准。",
+ "キャリブレーションを中止しました。"],
+ "Calibrando… %d de %d toques.": [
+ "Calibrando… %d de %d toques.",
+ "보정 중… %d / %d 입력.",
+ "校准中… %d / %d 次按键。",
+ "キャリブレーション中… %d / %d 回。"],
+ "Listo: +%d ms. Lo podés retocar con la barra.": [
+ "Pronto: +%d ms. Você pode ajustar com a barra.",
+ "완료: +%d ms. 바로 조정할 수 있습니다.",
+ "完成：+%d ms。可以用滑条微调。",
+ "完了：+%d ms。バーで微調整できます。"],
+ "Listo: %d ms. Lo podés retocar con la barra.": [
+ "Pronto: %d ms. Você pode ajustar com a barra.",
+ "완료: %d ms. 바로 조정할 수 있습니다.",
+ "完成：%d ms。可以用滑条微调。",
+ "完了：%d ms。バーで微調整できます。"]
 }
