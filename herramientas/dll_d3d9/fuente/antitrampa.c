@@ -742,6 +742,7 @@ static HBITMAP g_at_imagen;
 static DWORD g_at_pantalla_t0;
 static HWND g_at_pantalla;
 static int g_at_pct, g_at_listo, g_at_pantalla_centro;
+static int g_at_navidad = 1;              /* ★ 03-dic: nieve y bastón de caramelo; [antitrampa] pantalla_navidad=0 la quita */
 
 static BOOL CALLBACK at_buscar_juego(HWND h, LPARAM hay)
 {
@@ -761,7 +762,7 @@ static void at_texto(HDC dc, const WCHAR *t, RECT r, UINT forma)
     for (int i = 2; i >= 1; i--) {                                         /* sombra violeta: se lee sobre la imagen */
         RECT s = r;
         OffsetRect(&s, i, i);
-        SetTextColor(dc, RGB(30, 20, 60));
+        SetTextColor(dc, g_at_navidad ? RGB(70, 6, 16) : RGB(30, 20, 60));   /* en Navidad, rojo oscuro */
         DrawTextW(dc, t, -1, &s, forma);
     }
     SetTextColor(dc, RGB(255, 255, 255));
@@ -792,6 +793,40 @@ static int at_capsula(int x, int y, int x0, int y0, int x1, int y1)        /* cu
             n += (px - cx) * (px - cx) + (py - cy) * (py - cy) <= r * r;
         }
     return n;
+}
+
+/* ★ 03-dic · LA PANTALLA NAVIDEÑA: copos que caen sobre la imagen y la barra como un bastón de caramelo. */
+static void at_copo(int cx, int cy, int r, int a, int an, int al)          /* un punto blanco difuso */
+{
+    int rr = r * r + r;
+    for (int y = cy - r; y <= cy + r; y++)
+        for (int x = cx - r; x <= cx + r; x++) {
+            if (x < 0 || y < 0 || x >= an || y >= al) continue;
+            int d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+            if (d <= rr) at_mezclar(x, y, RGB(255, 255, 255), a * (rr + 1 - d) / (rr + 1));
+        }
+}
+
+static void at_nevar(int an, int al, DWORD t)                              /* t: ms desde que se abrió */
+{
+    for (DWORD i = 0; i < 70; i++) {
+        DWORD h = (i + 1) * 2654435761u, h2 = (h ^ (h >> 13)) * 2246822519u;
+        int r = 1 + (int)(h2 % 3);                                          /* los grandes, más cerca: más rápido */
+        DWORD vel = 18 + (DWORD)r * 14 + h % 11;                            /* px por segundo */
+        int y = (int)(((h2 >> 8) + t * vel / 1000) % (DWORD)(al + 10)) - 5;
+        int ola = (int)((t / 16 + h % 200) % 200);                          /* vaivén de lado: 0..100..0 */
+        ola = ola < 100 ? ola : 200 - ola;
+        int x = (int)((h >> 4) % (DWORD)an) + (ola - 50) * r / 12;
+        at_copo(x, y, r, 110 + r * 40, an, al);
+    }
+}
+
+static COLORREF at_baston(int x, int y, int y0, int y1, DWORD t)           /* rayas rojas y blancas que avanzan */
+{
+    int raya = ((x - y - (int)(t / 40) + 100000) / 5) & 1;
+    int r = raya ? 215 : 250, g = raya ? 25 : 246, b = raya ? 40 : 240;
+    if ((y - y0) * 3 < (y1 - y0)) { r += (255 - r) / 3; g += (255 - g) / 3; b += (255 - b) / 3; }   /* brillo arriba */
+    return RGB(r, g, b);
 }
 
 static COLORREF at_degradado(int x, int x0, int x1)                        /* rosa → celeste → amarillo (el logo) */
@@ -834,8 +869,11 @@ static void at_pintar(HWND w, HDC dc)
     }
     if (g_at_pix) {
         GdiFlush();
+        DWORD t = GetTickCount() - g_at_pantalla_t0;
+        COLORREF fondo = g_at_navidad ? RGB(6, 14, 38) : RGB(25, 15, 60);   /* en Navidad, azul de noche */
         for (int y = al - 64; y < al; y++)                                  /* abajo se oscurece de a poco */
-            for (int x = 0; x < an; x++) at_mezclar(x, y, RGB(25, 15, 60), 230 * (y - (al - 64)) / 64);
+            for (int x = 0; x < an; x++) at_mezclar(x, y, fondo, 230 * (y - (al - 64)) / 64);
+        if (g_at_navidad) at_nevar(an, al, t);
         int x0 = 14, x1 = an - 14, y0 = al - 20, y1 = al - 10;              /* la barra redondeada */
         int lleno = x0 + (x1 - x0) * g_at_pct / 100;
         if (lleno < x0 + (y1 - y0)) lleno = x0 + (y1 - y0);
@@ -843,10 +881,12 @@ static void at_pintar(HWND w, HDC dc)
             for (int x = x0; x < x1; x++) {
                 int pista = at_capsula(x, y, x0, y0, x1, y1);
                 if (!pista) continue;
-                at_mezclar(x, y, RGB(10, 6, 30), 170 * pista / 16);           /* la pista: oscura, no blanca */
+                at_mezclar(x, y, g_at_navidad ? RGB(4, 30, 16) : RGB(10, 6, 30), 170 * pista / 16);   /* la pista: oscura */
                 int barra = g_at_pct > 0 && x < lleno ? at_capsula(x, y, x0, y0, lleno, y1) : 0;
-                if (barra) at_mezclar(x, y, at_degradado(x, x0, x1), 255 * barra / 16);
+                if (barra) at_mezclar(x, y, g_at_navidad ? at_baston(x, y, y0, y1, t) : at_degradado(x, x0, x1),
+                                      255 * barra / 16);
             }
+        if (g_at_navidad && g_at_pct > 0) at_copo(lleno - (y1 - y0) / 2, (y0 + y1) / 2, 3, 200, an, al);  /* la punta brilla */
     }
     WCHAR cuanto[16];
     wsprintfW(cuanto, L"%d %%", g_at_pct);
@@ -1138,6 +1178,7 @@ static void antitrampa_iniciar(void)
         g_at_pantalla_min = GetPrivateProfileIntA("antitrampa", "pantalla_min", 3000, ini);
         g_at_pantalla_max = GetPrivateProfileIntA("antitrampa", "pantalla_max", 8000, ini);
         g_at_pantalla_centro = GetPrivateProfileIntA("antitrampa", "pantalla_centro", 0, ini);
+        g_at_navidad = GetPrivateProfileIntA("antitrampa", "pantalla_navidad", 1, ini);
         if (g_at_pantalla_max < g_at_pantalla_min) g_at_pantalla_max = g_at_pantalla_min;
         HANDLE hp = CreateThread(NULL, 0, at_hilo_pantalla, NULL, 0, NULL);
         if (hp) CloseHandle(hp);
