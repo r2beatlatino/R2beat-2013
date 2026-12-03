@@ -2710,46 +2710,59 @@ static int ht_con_foco(void)
 /* ★ 02-dic (anonimo03: «el tiempo de respuesta de los atajos es muy lento»): antes los atajos (y F12) se miraban
  *   SÓLO con GetAsyncKeyState cada 50 ms (en la práctica ~62 ms, el reloj de Windows). Un toque corto, de los que
  *   duran menos que eso, se perdía entero y había que apretar de nuevo o dejarla apretada; y el que entraba, entraba
- *   con hasta 60 ms de atraso. Ahora un gancho de teclado de bajo nivel ANOTA cada tecla que BAJA (sin repetición
- *   automática) y avisa a la ventana, que revisa los atajos en el acto. El gancho sólo mira: nunca se come la tecla
- *   (el juego la recibe igual). Vive en SU PROPIO HILO, que no hace nada más: así nada lento de la ventana (dibujar,
- *   parchear) puede atrasar el teclado del juego. Si el gancho no se puede poner, queda lo de antes. */
+ *   con hasta 60 ms de atraso. Ahora un gancho de teclado ANOTA cada tecla que BAJA (sin repetición automática) y
+ *   avisa a la ventana, que revisa los atajos en el acto. El gancho sólo mira: nunca se come la tecla.
+ * ★ 03-dic (revisión del PR: «que sólo tome las del juego»): el gancho ya NO es global (WH_KEYBOARD_LL veía todas las
+ *   teclas de Windows y un antivirus puede desconfiar). Ahora es WH_KEYBOARD del HILO DE LA VENTANA DEL JUEGO: sólo ve
+ *   las teclas que le llegan al juego, cuando el juego las saca de su cola (una vez por cuadro). Un toque corto no se
+ *   pierde: Windows lo guarda en la cola hasta que el juego la lee. Se pone en cuanto aparece la ventana del juego
+ *   (ht_tick); si no se puede, queda lo de antes. Con la ventana de Ñ2Hock al frente, los atajos se miran como antes. */
 static BYTE g_ht_antes[256];
 static volatile LONG g_ht_toque[256];
-static BYTE g_ht_ll_abajo[256];
-static HHOOK g_ht_ll = NULL;
-static LRESULT CALLBACK ht_ll_teclado(int cod, WPARAM wp, LPARAM lp)
+/* ★ 03-dic (anonimo03: «que lea sólo las teclas que cambié en el Hock»): el gancho mira SÓLO las teclas asignadas en
+ *   Ñ2Hock (F12, los atajos de las opciones, Far, opacidad…). La lista se rearma en cada revisión (ht_atajos) con las
+ *   teclas asignadas AHORA: si cambiás una, la vieja deja de mirarse. Cualquier otra tecla pasa al juego sin que el
+ *   gancho la anote ni avise. */
+static volatile BYTE g_ht_vigilar[256];
+static HHOOK g_ht_kbj = NULL;
+static int g_ht_kbj_intento = 0;                  /* 0 sin probar · 1 puesto · -1 falló (no se reintenta) */
+static int ht_kbj_anotar(int vk)
 {
-    if (cod == HC_ACTION && lp) {
-        const KBDLLHOOKSTRUCT *k = (const KBDLLHOOKSTRUCT *)lp;
-        int vk = (int)(k->vkCode & 0xFF), baja = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN;
-        int gen = vk == VK_LSHIFT || vk == VK_RSHIFT ? VK_SHIFT : vk == VK_LCONTROL || vk == VK_RCONTROL ? VK_CONTROL
-                : vk == VK_LMENU || vk == VK_RMENU ? VK_MENU : 0;
-        if (baja && !g_ht_ll_abajo[vk]) {
-            g_ht_ll_abajo[vk] = 1;
-            InterlockedIncrement(&g_ht_toque[vk]);
-            if (gen) InterlockedIncrement(&g_ht_toque[gen]);
-            if (g_ht_ven) PostMessageW(g_ht_ven, WM_HT_TECLA, 0, 0);
-        } else if (!baja) g_ht_ll_abajo[vk] = 0;
-    }
-    return CallNextHookEx(g_ht_ll, cod, wp, lp);
+    if (vk <= 0 || vk > 255 || !g_ht_vigilar[vk]) return 0;
+    InterlockedIncrement(&g_ht_toque[vk]);
+    return 1;
 }
-static DWORD WINAPI ht_hilo_teclas(void *p)
+static LRESULT CALLBACK ht_kbj_proc(int cod, WPARAM wp, LPARAM lp)
 {
-    (void)p;
-    g_ht_ll = SetWindowsHookExW(WH_KEYBOARD_LL, ht_ll_teclado, GetModuleHandleA(NULL), 0);
-    if (!g_ht_ll) {
-        apuntar("  [tool] ⚠ atajos: no pude poner el gancho de teclado (%u): se revisan cada 50 ms como antes",
-                (unsigned)GetLastError());
-        return 0;
+    /* HC_ACTION = el juego SACA el mensaje de su cola (HC_NOREMOVE sólo lo mira: contarlo ahí lo contaría dos veces).
+     * lp: bit 31 = se soltó · bit 30 = ya estaba apretada (repetición automática) · bit 24 = tecla extendida. */
+    if (cod == HC_ACTION && !(lp & 0x80000000) && !(lp & 0x40000000)) {
+        int vk = (int)(wp & 0xFF), ext = (lp >> 24) & 1, sc = (lp >> 16) & 0xFF;
+        int mia = ht_kbj_anotar(vk);
+        if (vk == VK_CONTROL) mia |= ht_kbj_anotar(ext ? VK_RCONTROL : VK_LCONTROL);
+        else if (vk == VK_MENU) mia |= ht_kbj_anotar(ext ? VK_RMENU : VK_LMENU);
+        else if (vk == VK_SHIFT) mia |= ht_kbj_anotar(sc == 0x36 ? VK_RSHIFT : VK_LSHIFT);
+        if (mia && g_ht_ven) PostMessageW(g_ht_ven, WM_HT_TECLA, 0, 0);   /* sólo si es una tecla de Ñ2Hock */
     }
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
-    apuntar("  [tool] atajos: al instante (gancho de teclado en su propio hilo)");
-    MSG m;
-    while (GetMessageW(&m, NULL, 0, 0) > 0) DispatchMessageW(&m);
-    UnhookWindowsHookEx(g_ht_ll);
-    g_ht_ll = NULL;
-    return 0;
+    return CallNextHookEx(g_ht_kbj, cod, wp, lp);
+}
+static HWND ht_ventana_juego(void);
+static void ht_kbj_poner(void)                    /* desde ht_tick, hilo de la ventana de Ñ2Hock */
+{
+    if (g_ht_kbj_intento) return;
+    if (!GetPrivateProfileIntA("herramienta", "atajos_gancho", 1, g_ht_ini)) { g_ht_kbj_intento = -1; return; }
+    HWND j = ht_ventana_juego();
+    if (!j) return;                                /* todavía no hay ventana del juego: se prueba en el próximo tic */
+    DWORD hilo = GetWindowThreadProcessId(j, NULL);
+    g_ht_kbj = hilo ? SetWindowsHookExW(WH_KEYBOARD, ht_kbj_proc, NULL, hilo) : NULL;
+    if (!g_ht_kbj) {
+        g_ht_kbj_intento = -1;
+        apuntar("  [tool] ⚠ atajos: no pude poner el gancho del teclado del juego (%u): se revisan cada 50 ms como antes",
+                (unsigned)GetLastError());
+        return;
+    }
+    g_ht_kbj_intento = 1;
+    apuntar("  [tool] atajos: al instante (gancho SÓLO del teclado del juego, hilo %lu)", (unsigned long)hilo);
 }
 
 /* ¿se apretó recién? Un toque anotado por el gancho o un flanco visto ahora: los dos juntos cuentan UNA vez. */
@@ -2843,6 +2856,7 @@ static void ht_atajos(void);
 static void ht_tick(void)
 {
     int foco = ht_con_foco();
+    ht_kbj_poner();                                /* ★ 03-dic: el gancho del teclado del juego, en cuanto hay ventana */
     ht_atajos();
     if (g_ht_mostrar_pedido) { g_ht_mostrar_pedido = 0; ht_mostrar(1); }
 
@@ -2902,6 +2916,14 @@ static void ht_tick(void)
 /* F12 y los atajos: cada 50 ms (ht_tick) y, con el gancho, en cuanto baja una tecla (WM_HT_TECLA) */
 static void ht_atajos(void)
 {
+    {   /* ★ 03-dic: las teclas que mira el gancho = las asignadas en Ñ2Hock, ahora */
+        BYTE v[256];
+        ZeroMemory(v, sizeof(v));
+        int k[5] = { g_ht_tecla_ver, g_ht_tk_far_menos, g_ht_tk_far_mas, g_ht_tk_alfa_menos, g_ht_tk_alfa_mas };
+        for (int i = 0; i < 5; i++) if (k[i] > 0 && k[i] < 256) v[k[i]] = 1;
+        for (int i = 0; i < O_N; i++) if (g_op[i].con_tecla && g_op[i].tecla > 0 && g_op[i].tecla < 256) v[g_op[i].tecla] = 1;
+        for (int i = 0; i < 256; i++) g_ht_vigilar[i] = v[i];
+    }
     int foco = ht_con_foco();
     int f12 = ht_recien(g_ht_tecla_ver);
     /* esperando una tecla: F12 se ASIGNA (y se rechaza con su motivo), no esconde la ventana */
@@ -3319,10 +3341,6 @@ static void ht_arrancar(int mostrar)
     for (int i = 0; i < O_N; i++) ht_aplicar(i);
     HANDLE t = CreateThread(NULL, 0, ht_hilo_ventana, NULL, 0, NULL);
     if (t) CloseHandle(t);
-    if (GetPrivateProfileIntA("herramienta", "atajos_gancho", 1, g_ht_ini)) {   /* ★ 02-dic: atajos al instante */
-        t = CreateThread(NULL, 0, ht_hilo_teclas, NULL, 0, NULL);
-        if (t) CloseHandle(t);
-    }
     int n = 0;
     for (int i = 0; i < O_N; i++) if (g_op[i].quiere) n++;
     apuntar("  [tool] ★ R2beat tool cargada: ganchos notas=%d espejo=%d · %d opción(es) del ini · F%d ver/ocultar",
