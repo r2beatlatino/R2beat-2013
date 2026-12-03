@@ -174,6 +174,7 @@ static DWORD WINAPI sa_vigilar(LPVOID nada)
         void **vt = *(void ***)dev;
         if (!vt || IsBadReadPtr(vt, (SA_GETFVF + 1) * sizeof(void *))) continue;
         sa_enganchar_tabla(vt);
+        proxy_reset_rearmar(vt);                  /* ★ 01-dic: el Reset de d3d9_proxy.c, si Direct3D lo devolvió */
     }
     return 0;
 }

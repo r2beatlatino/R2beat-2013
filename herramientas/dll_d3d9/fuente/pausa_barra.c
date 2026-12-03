@@ -436,6 +436,7 @@ static int pb_subir(void)
 /* ★ 28-nov: para dibujar AGRANDADO o achicado (el panel del Far): el tamaño de lo pintado en la textura (0 = el
  *   mismo que en pantalla) y el filtro suave. Se ponen justo antes de pb_quad_tam y él los vuelve a 0. */
 static int g_pb_quad_sw = 0, g_pb_quad_sh = 0, g_pb_quad_suave = 0;
+static const void *g_pb_quad_q = NULL;     /* ★ 29-nov: 4 vértices YA armados (npc_globos.c: un PEDAZO de su textura) */
 static void pb_quad_tam(void *dev, void *tex, int x, int y, int w, int h, int tw, int th)
 {
     void **vt = *(void ***)dev;
@@ -484,7 +485,7 @@ static void pb_quad_tam(void *dev, void *tex, int x, int y, int w, int h, int tw
         q[i].x = px[i][0]; q[i].y = px[i][1]; q[i].z = 0; q[i].w = 1;
         q[i].c = g_pb_quad_color; q[i].u = px[i][2]; q[i].v = px[i][3];
     }
-    ((D_UP)vt[83])(dev, 5 /* TRIANGLESTRIP */, 2, q, sizeof(q[0]));
+    ((D_UP)vt[83])(dev, 5 /* TRIANGLESTRIP */, 2, g_pb_quad_q ? g_pb_quad_q : (const void *)q, sizeof(q[0]));
 
     for (int i = 0; i < NRS; i++) srs(dev, rs[i][0], vrs[i]);
     for (int i = 0; i < NTS; i++) stss(dev, ts[i][0], ts[i][1], vts[i]);
