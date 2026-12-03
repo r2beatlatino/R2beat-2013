@@ -52,6 +52,14 @@ static int escribir_por_fuera(const volatile BYTE *donde, const BYTE *bytes, SIZ
     return escritos == n;
 }
 
+/* ★ 03-dic · el reto de memoria: una función que nunca corre, para «parchearla» */
+static __attribute__((noinline)) int nunca_se_llama(int x) { return x * 7 + 3; }
+static int (*volatile g_nunca)(int) = nunca_se_llama;
+static void esperar_cola(const char *texto)
+{
+    for (int i = 0; i < 200 && !cola_tiene(texto); i++) Sleep(50);
+}
+
 int main(int argc, char **argv)
 {
     static const BYTE gancho[5] = { 0xE9, 0x11, 0x22, 0x33, 0x44 };
@@ -62,6 +70,22 @@ int main(int argc, char **argv)
         antitrampa_iniciar();
         Sleep(4000);
         return 0;
+    }
+    if (argc > 1 && !lstrcmpA(argv[1], "reto2")) {   /* ★ 03-dic: el reto de memoria (armado CON ASLR: reubicado) */
+        antitrampa_iniciar();
+        g_at_cerrar = 0;
+        BYTE *base = (BYTE *)GetModuleHandleA(NULL), *f = (BYTE *)(void *)g_nunca;
+        printf("    base=%08lX\n", (unsigned long)(ULONG_PTR)base);
+        at_reto2_pedir(0xBEEF);
+        esperar_cola("reto2=0000BEEF");
+        ok(cola_tiene("reto2=0000BEEF") && cola_tiene(" dif=0 "), "el reto de memoria contesta y el código es el del disco");
+        BYTE otro = (BYTE)(f[0] ^ 0xFF);
+        ok(escribir_por_fuera(f, &otro, 1), "cambio un byte del código, como un parche en memoria");
+        at_reto2_pedir(0xBEF0);
+        esperar_cola("reto2=0000BEF0");
+        wsprintfA(esperado, " dif=1 primera=%08lX", (unsigned long)(f - base));
+        ok(cola_tiene(esperado), "el reto dice cuántos bytes cambiaron y dónde (la RVA)");
+        return g_mal ? 1 : 0;
     }
     if (argc > 1 && !lstrcmpA(argv[1], "limpio")) {
         antitrampa_iniciar();

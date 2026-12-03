@@ -1091,6 +1091,106 @@ def probar_mejoras_28nov_b():
         antitrampa.ANTITRAMPA_SILENCIOSO = False
 
 
+def _pe_de_prueba(marca=True):
+    """Un PE32 mínimo: una sección ejecutable con 2 direcciones absolutas (con su reubicación) y, si `marca`, el
+    «R2AT reto2=» que dice que la dll sabe contestar el reto de memoria."""
+    import struct
+    base = 0x10000000
+    codigo = bytearray(b"\x90" * 0x200)
+    struct.pack_into("<I", codigo, 0x10, base + 0x1050)
+    struct.pack_into("<I", codigo, 0x40, base + 0x1100)
+    if marca:
+        codigo[0x100:0x10B] = b"R2AT reto2="
+    reloc = struct.pack("<IIHH", 0x1000, 12, 0x3000 | 0x10, 0x3000 | 0x40)
+    reloc += b"\0" * (0x200 - len(reloc))
+    hdr = bytearray(0x400)
+    hdr[0:2] = b"MZ"
+    struct.pack_into("<I", hdr, 0x3C, 0x40)
+    hdr[0x40:0x44] = b"PE\0\0"
+    struct.pack_into("<HH", hdr, 0x44, 0x14C, 2)
+    struct.pack_into("<H", hdr, 0x40 + 20, 224)
+    opt = 0x40 + 24
+    struct.pack_into("<H", hdr, opt, 0x10B)
+    struct.pack_into("<I", hdr, opt + 28, base)
+    struct.pack_into("<II", hdr, opt + 96 + 5 * 8, 0x2000, 12)
+    for i, (nombre, va, crudo, car) in enumerate(((b".text", 0x1000, 0x400, 0x60000020),
+                                                  (b".reloc", 0x2000, 0x600, 0x42000040))):
+        o = opt + 224 + 40 * i
+        hdr[o:o + 8] = nombre.ljust(8, b"\0")
+        struct.pack_into("<IIII", hdr, o + 8, 0x200, va, 0x200, crudo)
+        struct.pack_into("<I", hdr, o + 36, car)
+    return bytes(hdr) + bytes(codigo) + reloc, bytes(codigo)
+
+
+def probar_reto_memoria():
+    print("★ 03-dic · el reto de memoria (el código de la dll EN MEMORIA, con un número del server):")
+    import hashlib
+    import struct
+    import time as _t
+    from servidor import basedatos, cartel12
+    pe, codigo = _pe_de_prueba()
+    vieja, _ = _pe_de_prueba(marca=False)
+    md, md_vieja = hashlib.md5(pe).hexdigest()[:12], hashlib.md5(vieja).hexdigest()[:12]
+    # la cuenta del server, contra una hecha a mano (reubicada a 0x6A000000)
+    a_mano = bytearray(codigo)
+    for o in (0x10, 0x40):
+        struct.pack_into("<I", a_mano, o, struct.unpack_from("<I", a_mano, o)[0] + 0x5A000000)
+    esperado = hashlib.md5(struct.pack("<I", 0xBEEF) + bytes(a_mano)).hexdigest()
+    ok(antitrampa.reto2_esperado(pe, 0xBEEF, 0x6A000000) == esperado, "la cuenta del server reubica como el cargador")
+    ok(antitrampa.reto2_esperado(pe, 0xBEEF, 0x10000000) == hashlib.md5(struct.pack("<I", 0xBEEF) + codigo).hexdigest(),
+       "y en su base no cambia nada")
+    ok(antitrampa.reto2_esperado(pe, 0xBEF0, 0x6A000000) != esperado, "otro número, otra respuesta")
+    ok(antitrampa.reto2_sabe(pe) and not antitrampa.reto2_sabe(vieja), "se sabe qué dll sabe contestarlo")
+    # la cola del cartel: «RM» lo último, un número para cada uno
+    paq = cartel12.cola(False, 0, 0, 0, 5, 3, 1, "t", [], combo_total=321, reto=0)
+    d = cartel12.leer(cartel12.con_reto(paq, 0x12345678))
+    ok(d is not None and d.get("reto") == 0x12345678 and d.get("combo_total") == 321,
+       "la cola C2 lleva el reto detrás del combo total y se cambia por destinatario")
+    antes_arch = antitrampa._archivos_dll()
+    antitrampa._ARCHIVOS_DLL = {**antes_arch, md: pe, md_vieja: vieja}
+    try:
+        usn, _m = basedatos.cuenta_crear("retomem", "R" * 64)
+        c = Conn()
+        c.usn, c.conn = usn, Socket()
+        antitrampa.al_ff59(c, f"R2AT v=1 exe={EXE_BUENO} previo=0 dll={md}")
+        t = _t.monotonic()
+        n = antitrampa.reto2_pedir(c, ahora=t)
+        ok(n != 0, "a una dll que sabe, se le pide el reto")
+        h = antitrampa.reto2_esperado(pe, n, 0x6A000000)
+        antitrampa.al_ff59(c, f"R2AT reto2={n:08X} base=6A000000 h={h} dif=0 primera=00000000")
+        ok("dll_parcheada" not in reglas_de(usn), "el código limpio pasa el reto de memoria")
+        antitrampa.al_ff59(c, f"R2AT reto2={n:08X} base=6A000000 h={'0' * 32} dif=0 primera=00000000")
+        ok("dll_parcheada" not in reglas_de(usn), "revés: una respuesta a un reto ya contestado no se juzga")
+        n = antitrampa.reto2_pedir(c, ahora=t)
+        antitrampa.al_ff59(c, f"R2AT reto2={n:08X} base=6A000000 h={'0' * 32} dif=5 primera=00001234")
+        ok("dll_parcheada" in reglas_de(usn), "el código parcheado en memoria: dll_parcheada")
+        antitrampa.revisar_latidos({usn: c}, ahora=t + 10_000)
+        ok("reto_sin_respuesta" not in reglas_de(usn), "revés: los retos contestados no cuentan como sin respuesta")
+        # sin respuesta
+        usn2, _m = basedatos.cuenta_crear("retomudo", "M" * 64)
+        c2 = Conn()
+        c2.usn, c2.conn = usn2, Socket()
+        antitrampa.al_ff59(c2, f"R2AT v=1 exe={EXE_BUENO} previo=0 dll={md}")
+        antitrampa.reto2_pedir(c2, ahora=t)
+        antitrampa.revisar_latidos({usn2: c2}, ahora=t + 30)
+        ok("reto_sin_respuesta" not in reglas_de(usn2), "revés: dentro del plazo no se marca")
+        antitrampa.revisar_latidos({usn2: c2}, ahora=t + 200)
+        ok("reto_sin_respuesta" not in reglas_de(usn2), "revés: un reto sin contestar solo no marca")
+        antitrampa.reto2_pedir(c2, ahora=t + 300)
+        antitrampa.revisar_latidos({usn2: c2}, ahora=t + 500)
+        ok("reto_sin_respuesta" in reglas_de(usn2), "dos retos seguidos sin contestar: reto_sin_respuesta")
+        # las que no se juzgan
+        usn3, _m = basedatos.cuenta_crear("retoviejo", "V" * 64)
+        c3 = Conn()
+        c3.usn, c3.conn = usn3, Socket()
+        antitrampa.al_ff59(c3, f"R2AT v=1 exe={EXE_BUENO} previo=0 dll={md_vieja}")
+        ok(antitrampa.reto2_pedir(c3, ahora=t) == 0, "revés: a una dll vieja (no sabe contestar) no se le pide")
+        c4 = jugador(basedatos.cuenta_crear("retosindll", "S" * 64)[0])
+        ok(antitrampa.reto2_pedir(c4, ahora=t) == 0, "revés: a una dll que el server no tiene no se le pide")
+    finally:
+        antitrampa._ARCHIVOS_DLL = antes_arch
+
+
 def main():
     try:
         probar_catalogo()
@@ -1108,6 +1208,7 @@ def main():
         probar_suelo_chart()
         probar_mejoras_28nov()
         probar_mejoras_28nov_b()
+        probar_reto_memoria()
     finally:
         shutil.rmtree(TMP, ignore_errors=True)
     if FALLAS:
