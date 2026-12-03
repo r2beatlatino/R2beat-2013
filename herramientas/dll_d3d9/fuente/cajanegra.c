@@ -78,9 +78,52 @@ static DWORD cn_va_o_crudo(DWORD a)
     return cn_es_codigo(a) ? cn_va(a) : a;
 }
 
+/* ★ 03-dic · el TIPO de una excepción de C++ (0xE06D7363): ExceptionInformation[2] = el ThrowInfo del exe →
+ *   +12 la lista de tipos → el 1.º → +4 su TypeDescriptor → +8 el nombre («.?AVbad_alloc@std@@»). Vacío si no se lee. */
+static void cn_tipo_cpp(EXCEPTION_RECORD *r, char *out, int n)
+{
+    out[0] = 0;
+    if (r->NumberParameters < 3) return;
+    BYTE *ti = (BYTE *)r->ExceptionInformation[2];
+    if (!ti || IsBadReadPtr(ti, 16)) return;
+    BYTE *cta = *(BYTE **)(ti + 12);
+    if (!cta || IsBadReadPtr(cta, 8) || *(int *)cta < 1) return;
+    BYTE *ct = *(BYTE **)(cta + 4);
+    if (!ct || IsBadReadPtr(ct, 8)) return;
+    BYTE *td = *(BYTE **)(ct + 4);
+    if (!td || IsBadReadPtr(td + 8, 4)) return;
+    const char *nom = (const char *)(td + 8);
+    int i = 0;
+    while (i < n - 1 && !IsBadReadPtr(nom + i, 1) && nom[i] && nom[i] >= 0x20 && nom[i] < 0x7F) { out[i] = nom[i]; i++; }
+    out[i] = 0;
+}
+
 static LONG WINAPI cn_excepcion(EXCEPTION_POINTERS *e)
 {
     DWORD cod = e->ExceptionRecord->ExceptionCode;
+    /* ★ 03-dic · SIN MEMORIA (Eñeños: «se supone que nuestra dll reporta crasheos»): en el dúo los clientes se cayeron
+     *   tres veces al volver de la carrera con `std::bad_alloc` y 50 MB libres de los 2048 (el exe no es «large
+     *   address aware») — lo decía el system_*.log del juego, la caja negra no: el C++ (0xE06D7363) no pasaba el
+     *   filtro. Ahora pasa SÓLO el bad_alloc (las demás de C++ el juego las tira y las ataja solo), con la memoria. */
+    if (cod == 0xE06D7363) {
+        char tipo[64];
+        cn_tipo_cpp(e->ExceptionRecord, tipo, sizeof tipo);
+        if (!cn_busca(tipo, "bad_alloc") || ++g_cn_exc > 3) return EXCEPTION_CONTINUE_SEARCH;
+        MEMORYSTATUSEX ms;
+        ms.dwLength = sizeof ms;
+        GlobalMemoryStatusEx(&ms);
+        apuntar("⛔⛔ [cajanegra] EXCEPCION 0xE06D7363 = SIN MEMORIA (C++ %s) · libres %u MB de %u MB de direcciones · "
+                "primera oportunidad", tipo, (unsigned)(ms.ullAvailVirtual >> 20), (unsigned)(ms.ullTotalVirtual >> 20));
+        char linea[400];
+        int n = 0, k = 0;
+        linea[0] = 0;
+        DWORD *p = (DWORD *)e->ContextRecord->Esp;
+        DWORD *tope = (DWORD *)((NT_TIB *)NtCurrentTeb())->StackBase;
+        for (int i = 0; i < 400 && p + i < tope && k < 14; i++)
+            if (cn_es_codigo(p[i])) { n += wsprintfA(linea + n, "%08X ", cn_va(p[i])); k++; }
+        apuntar("   [cajanegra] direcciones de código en la pila (de la más cercana a la más lejana): %s", linea);
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
     if (cod != 0xC0000005 && cod != 0xC000001D && cod != 0xC00000FD && cod != 0xC0000094 && cod != 0xC0000096)
         return EXCEPTION_CONTINUE_SEARCH;
     if (++g_cn_exc > 3) return EXCEPTION_CONTINUE_SEARCH;
