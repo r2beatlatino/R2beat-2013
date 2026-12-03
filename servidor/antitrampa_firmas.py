@@ -157,6 +157,8 @@ _USA_REGLA = {
     "auto_perfecto": ("Auto perfect (todo perfecto en difíciles)", "sospecha"),
     "dll_desconocida": ("DLL del antitrampa cambiada", "sospecha"),
     "dll_falsa": ("DLL del antitrampa falsa (no pasa el reto)", "trampa"),
+    "dll_parcheada": ("DLL del antitrampa parcheada en memoria (no pasa el reto de memoria)", "trampa"),
+    "reto_sin_respuesta": ("No contesta el reto de memoria", "sospecha"),
     "teclas_robot": ("Macro (teclas siempre iguales)", "sospecha"),
     "salto_precision": ("Salto de precisión repentino", "sospecha"),
     "misma_cancion": ("Auto farmeo: siempre la misma canción", "sospecha"),

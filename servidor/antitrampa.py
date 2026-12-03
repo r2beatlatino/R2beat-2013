@@ -15,6 +15,7 @@ import os
 import re
 import socket
 import statistics
+import struct
 import threading
 import time
 import uuid
@@ -71,6 +72,8 @@ from .ajustes import (
     ANTITRAMPA_PERFECTA_PD,
     ANTITRAMPA_PERFECTA_CARRERAS,
     ANTITRAMPA_PERFECTA_VECES,
+    ANTITRAMPA_RETO2_PLAZO_S,
+    ANTITRAMPA_RETO2_SIN_RESPUESTA,
     ANTITRAMPA_RETO_FALLOS,
     ANTITRAMPA_RITMO_PULSOS,
     ANTITRAMPA_RITMO_SD_MS,
@@ -452,6 +455,8 @@ def _un_r2at(st, d, crudo):
         _al_hola(st, d, crudo)
     elif "latido" in d:
         _al_latido(st, d)
+    elif "reto2" in d:                                      # ★ 03-dic: el reto de memoria
+        _al_reto2(st, d, crudo)
     elif "apagado" in d:
         anotar(st, "antitrampa_apagado", "la dll del antitrampa avisa que la apagaron en su ini", {}, evidencia=ev)
     elif "vigia" in d:
@@ -576,6 +581,161 @@ def _reto_y_ritmo(st, d):
             _senal(st, "teclas_robot", f"{pulsos} teclas en un minuto, cada una apretada {d.get('med', '?')} ms con "
                                        f"apenas {sd} ms de diferencia (una persona varía mucho más)",
                    evidencia={"pulsos": pulsos, "media_ms": d.get("med"), "desvio_ms": sd})
+
+
+# ★ 03-dic · EL RETO DE MEMORIA (anonimo03: «Reto de memoria»). El de arriba resume el ARCHIVO de la dll y el número
+#   lo elige ella: una dll parcheada en memoria lo pasaba igual. Éste lo pide el SERVER al terminar cada carrera (el
+#   bloque «RM» de la cola C2, `cartel12.cola(reto=)`), con un número suyo para cada jugador, y la dll contesta
+#   «R2AT reto2=<n> base=<dónde está cargada> h=<md5>» = md5(n en 4 bytes + sus secciones EJECUTABLES en memoria)
+#   (antitrampa.c, at_reto2_hilo). Acá se hace la misma cuenta con nuestra copia de esa dll REUBICADA a esa base.
+#   Sólo se le pide a una dll que el server tiene y que sabe contestar (lleva «R2AT reto2=» adentro).
+_RETO2_PE = {}                       # md5 (12) -> (image_base, [(va, bytes)], [rva de cada reubicación HIGHLOW])
+
+
+def _pe_codigo(archivo):
+    """Lo que hace falta de un PE32 (sin pefile): la base, las secciones ejecutables (VA y sus bytes: los primeros
+    min(VirtualSize, SizeOfRawData), los mismos que resume la dll) y las reubicaciones de 32 bits. None si no es PE32."""
+    try:
+        if archivo[:2] != b"MZ":
+            return None
+        pe = struct.unpack_from("<I", archivo, 0x3C)[0]
+        if archivo[pe:pe + 4] != b"PE\0\0":
+            return None
+        nsec, opt_tam = struct.unpack_from("<H", archivo, pe + 6)[0], struct.unpack_from("<H", archivo, pe + 20)[0]
+        opt = pe + 24
+        if struct.unpack_from("<H", archivo, opt)[0] != 0x10B:
+            return None
+        base = struct.unpack_from("<I", archivo, opt + 28)[0]
+        rel_va, rel_tam = struct.unpack_from("<II", archivo, opt + 96 + 5 * 8)
+        secs = []
+        for i in range(nsec):
+            o = opt + opt_tam + 40 * i
+            vtam, va, crudo, ptr = struct.unpack_from("<IIII", archivo, o + 8)
+            secs.append((va, vtam, crudo, ptr, struct.unpack_from("<I", archivo, o + 36)[0]))
+
+        def a_archivo(rva):
+            for va, vtam, crudo, ptr, _car in secs:
+                if va <= rva < va + crudo:
+                    return ptr + rva - va
+            return None
+        codigo = [(va, bytes(archivo[ptr:ptr + min(vtam, crudo)])) for va, vtam, crudo, ptr, car in secs
+                  if car & 0x20000000]                                   # IMAGE_SCN_MEM_EXECUTE
+        reub = []
+        o = a_archivo(rel_va) if rel_tam else None
+        fin = (o or 0) + rel_tam
+        while o is not None and o + 8 <= fin:
+            pagina, tam = struct.unpack_from("<II", archivo, o)
+            if tam < 8 or o + tam > fin:
+                break
+            for (e,) in struct.iter_unpack("<H", archivo[o + 8:o + tam - (tam - 8) % 2]):
+                if e >> 12 == 3:                                         # IMAGE_REL_BASED_HIGHLOW
+                    reub.append(pagina + (e & 0xFFF))
+            o += tam
+        return base, codigo, reub
+    except struct.error:
+        return None
+
+
+def reto2_sabe(archivo):
+    """¿Esa dll sabe contestar el reto de memoria?"""
+    return bool(archivo) and b"R2AT reto2=" in archivo
+
+
+def reto2_esperado(archivo, nonce, base_mem, md5=None):
+    """El md5 (32, minúsculas) que tiene que contestar ESA dll cargada en `base_mem` al reto `nonce`. None si no se
+    puede calcular. `md5` = la clave del caché (los 12 del md5 del archivo)."""
+    import hashlib
+    pe = _RETO2_PE.get(md5) if md5 else None
+    if pe is None:
+        pe = _pe_codigo(archivo)
+        if pe is None:
+            return None
+        if md5:
+            _RETO2_PE[md5] = pe
+    base, codigo, reub = pe
+    delta = (base_mem - base) & 0xFFFFFFFF
+    h = hashlib.md5(struct.pack("<I", nonce & 0xFFFFFFFF))
+    for va, b in codigo:
+        if delta:
+            b = bytearray(b)
+            for r in reub:
+                if va <= r and r + 4 <= va + len(b):
+                    i = r - va
+                    struct.pack_into("<I", b, i, (struct.unpack_from("<I", b, i)[0] + delta) & 0xFFFFFFFF)
+        h.update(b)
+    return h.hexdigest()
+
+
+def reto2_pedir(st, ahora=None):
+    """Un número de reto nuevo para el cartel de este jugador (0 = no se le pide: su dll no sabe o no la tenemos)."""
+    import secrets
+    t = time.monotonic() if ahora is None else ahora
+    usn = getattr(st, "usn", None)
+    if usn is None:
+        return 0
+    with _cuentas_lock:
+        c = _sesion(usn)
+        dll = str(c.get("dll") or "").lower()[:12]
+        if not c.get("hola") or not dll:
+            return 0
+    if not reto2_sabe(_archivos_dll().get(dll)):
+        return 0
+    n = secrets.randbits(32) or 1
+    with _cuentas_lock:
+        c = _sesion(usn)
+        pend = c.setdefault("reto2_pend", {})
+        if len(pend) >= 8:                                   # nunca contestó: no crece sin fin (ya lo marca el plazo)
+            pend.pop(next(iter(pend)))
+        pend[n] = t
+    return n
+
+
+def _al_reto2(st, d, crudo, ahora=None):
+    """La respuesta de la dll al reto de memoria."""
+    t = time.monotonic() if ahora is None else ahora
+    try:
+        n, base = int(d.get("reto2", ""), 16), int(d.get("base", ""), 16)
+    except ValueError:
+        return
+    h = str(d.get("h") or "").lower()
+    with _cuentas_lock:
+        c = _sesion(st.usn)
+        t0 = (c.get("reto2_pend") or {}).pop(n, None)
+        dll = str(c.get("dll") or "").lower()[:12]
+    if t0 is None:
+        log("TRAMP", f"  usn={st.usn}: respuesta a un reto de memoria que no está pendiente ({n:08X}): no se juzga")
+        return
+    archivo = _archivos_dll().get(dll)
+    esperado = reto2_esperado(archivo, n, base, dll) if archivo else None
+    if esperado is None:
+        return
+    bien = h == esperado
+    with _cuentas_lock:
+        c = _sesion(st.usn)
+        c["reto2_bien" if bien else "reto2_mal"] = c.get("reto2_bien" if bien else "reto2_mal", 0) + 1
+        if bien:
+            c["reto2_sin"] = 0
+        marcar = not bien and c["reto2_mal"] == 1
+    log("TRAMP", f"  usn={st.usn}: reto de memoria {'✔' if bien else '✘ NO COINCIDE'} ({t - t0:.1f} s · dll {dll} · "
+                 f"base {base:08X} · dif={d.get('dif')} primera={d.get('primera')})")
+    if marcar:
+        anotar(st, "dll_parcheada", f"el código de la dll en memoria no es el de nuestra dll ({dll}…): "
+                                    f"{d.get('dif', '?')} byte(s) distintos de su archivo, el primero en la RVA "
+                                    f"{d.get('primera', '?')}", {},
+               evidencia={"r2at": crudo, "dll": dll, "base": f"{base:08X}", "dif": d.get("dif"),
+                          "primera": d.get("primera")}, firma=str(d.get("primera") or ""))
+
+
+def _reto2_vencidos(c, t):
+    """⚠ Con `_cuentas_lock` tomado. Saca los retos sin contestar a tiempo; True si con eso llega al tope (una vez)."""
+    pend = c.get("reto2_pend") or {}
+    vencidos = [n for n, t0 in pend.items() if t - t0 > ANTITRAMPA_RETO2_PLAZO_S]
+    for n in vencidos:
+        pend.pop(n, None)
+        c["reto2_sin"] = c.get("reto2_sin", 0) + 1
+        if c["reto2_sin"] == ANTITRAMPA_RETO2_SIN_RESPUESTA:
+            return True
+    return False
 
 
 def _salto_precision(st, cancion, pd, milesimas):
@@ -754,10 +914,12 @@ def revisar_latidos(conectados, ahora=None):
     juego conectado -> `telemetria_interrumpida` (una vez; se rearma cuando vuelve a latir). `conectados` = {usn: st}.
     También olvida el estado de los que hace 6 h que no se ven (la memoria no crece sin fin)."""
     t = time.monotonic() if ahora is None else ahora
-    marcar = []
+    marcar, sin_reto = [], []
     with _cuentas_lock:
         for usn, c in list(_CUENTAS.items()):
             st = conectados.get(usn)
+            if st is not None and _reto2_vencidos(c, t):                    # ★ 03-dic: el reto de memoria
+                sin_reto.append(st)
             if st is None:
                 if t - c.get("visto", t) > 6 * 3600:
                     _CUENTAS.pop(usn, None)
@@ -768,6 +930,10 @@ def revisar_latidos(conectados, ahora=None):
                     and t - c.get("ult_latido", t) > ANTITRAMPA_LATIDO_TOPE_S:
                 c["interrumpida"] = True
                 marcar.append((st, t - c.get("ult_latido", t)))
+    for st in sin_reto:
+        anotar(st, "reto_sin_respuesta", f"la dll no contestó {ANTITRAMPA_RETO2_SIN_RESPUESTA} retos de memoria "
+                                         f"seguidos (tenía {ANTITRAMPA_RETO2_PLAZO_S} s cada uno) y sabe contestarlos", {},
+               evidencia={"retos": ANTITRAMPA_RETO2_SIN_RESPUESTA, "plazo_s": ANTITRAMPA_RETO2_PLAZO_S})
     for st, hace in marcar:
         anotar(st, "telemetria_interrumpida", f"la dll del antitrampa no late hace {hace:.0f} s con el juego "
                                               "conectado (suspendida, colgada o quitada)", {},

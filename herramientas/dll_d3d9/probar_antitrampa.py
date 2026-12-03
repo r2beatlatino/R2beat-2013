@@ -28,6 +28,31 @@ def compilador():
     return [clang, "-Wl,--disable-dynamicbase"] if clang else None
 
 
+def reto_de_memoria(exe):
+    """Corre el modo «reto2» y compara cada respuesta con `antitrampa.reto2_esperado` (lo que hace el server)."""
+    import re
+    sys.path.insert(0, os.path.dirname(os.path.dirname(AQUI)))
+    from servidor import antitrampa
+    r = subprocess.run([exe, "reto2"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    print(r.stdout, end="")
+    with open(exe, "rb") as f:
+        archivo = f.read()
+    mal = r.returncode != 0
+    base = re.search(r"base=([0-9A-F]{8})\n", r.stdout)
+    if not base or int(base.group(1), 16) == 0x400000:
+        print("  MAL  el exe de prueba no quedó reubicado (sin ASLR no se prueba la reubicación)")
+        mal = True
+    resp = {int(n, 16): (int(b, 16), h) for n, b, h in re.findall(r"reto2=([0-9A-F]{8}) base=([0-9A-F]{8}) h=([0-9a-f]{32})",
+                                                                    r.stdout)}
+    for n, debe, que in ((0xBEEF, True, "el server acepta la respuesta del código limpio (reubicado)"),
+                         (0xBEF0, False, "revés: el server NO acepta la del código parcheado")):
+        b, h = resp.get(n, (0, ""))
+        bien = bool(h) and (antitrampa.reto2_esperado(archivo, n, b) == h) == debe
+        print(f"  {'ok  ' if bien else 'MAL '} {que}")
+        mal = mal or not bien
+    return 1 if mal else 0
+
+
 def main():
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -58,6 +83,16 @@ def main():
         if "--pantalla" in sys.argv:                                        # sólo mostrarla (para mirarla)
             return subprocess.run([exe, "pantalla"]).returncode
         fallas = 0
+        # ★ 03-dic · el reto de memoria: armado CON ASLR (reubicado), contra la cuenta del server (antitrampa.py)
+        reto = os.path.join(tmp, "antitrampa_reto2.exe")
+        cc_aslr = [a for a in cc if "dynamicbase" not in a]
+        r = subprocess.run(cc_aslr + ["-O2", "-o", reto, PRUEBA, "-luser32", "-lgdi32"], capture_output=True, text=True)
+        print("── el reto de memoria (con ASLR)", flush=True)
+        if r.returncode:
+            print("⛔ no compiló:\n" + (r.stderr or r.stdout)[-3000:])
+            fallas += 1
+        else:
+            fallas += reto_de_memoria(reto)
         for args in (["limpio"], [modulo, proceso, d3dref]):
             print(f"── {'limpio' if args == ['limpio'] else 'con trampas de mentira'}", flush=True)
             fallas += subprocess.run([exe] + args).returncode != 0
