@@ -635,12 +635,16 @@ def _equipo(s, sl):
 
 
 def _lider_a3(s, orden):
-    """El equipo que va ganando la carrera a 3 (gana el primero que mete 3): recorre `orden` (del 1.º al último)."""
+    """El equipo que va ganando la carrera a 3 (gana el primero que mete 3): recorre `orden` (del 1.º al último).
+    ★ 03-dic · en el DÚO, a 2 (gana el primero que mete a sus 2), como la d3d9 (items.c, it_lider_a3)."""
+    from .salas import equipos_fijos
+    _f = equipos_fijos(s.get("rid"))
+    meta = _f[1] if _f and _f[1] == 2 else 3
     cuenta = {}
     for _, x in orden:
         e = _equipo(s, x)
         cuenta[e] = cuenta.get(e, 0) + 1
-        if cuenta[e] == 3:
+        if cuenta[e] == meta:
             return e
     return _equipo(s, orden[0][1]) if orden else None
 
@@ -830,7 +834,9 @@ def filas_del_cartel(rid, ya, fila_ref):
         seq = s["seq"] or 0
         relevo = bool(s.get("relevo") and s.get("equipos"))
         ultimos = {pl[-1] for pl in (s.get("equipos") or {}).values() if pl}
-        meta_r = max([len(pl) for pl in (s.get("equipos") or {}).values()] + [1]) * s.get("tramo", 0.0)
+        # ⚠ fuera del relevo `tramo` es None (no 0): `s.get("tramo", 0.0)` lo devolvía igual y el cartel perdía a TODOS
+        #   los NPC («int * NoneType», 03-dic: el dúo ítem de 12 salió con 2 filas)
+        meta_r = max([len(pl) for pl in (s.get("equipos") or {}).values()] + [1]) * (s.get("tramo") or 0.0)
     v_hum = h["A_menos_seq"] if abs(h["A_menos_seq"]) > 5 else h["impulsos"] * NPC_IMPULSO
     out = []
     for sl, p in sorted(perfiles.items()):

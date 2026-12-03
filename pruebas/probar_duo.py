@@ -248,6 +248,39 @@ ok(not r12_coherente(_c, _h.replace("push 2 → push 6", "push 2 → push 4")),
    "⟲ el constructor contando 4 planteles con el .c de 6: se nota")
 ok(not r12_coherente(_c.replace("#define R12_N 6", "#define R12_N 4"), _h), "⟲ el .c con 4 y la mudanza con 6: se nota")
 
+print("§12 los ítems de los NPC en el dúo de 12: el equipo que va ganando es el 1.º que mete a sus 2 (como la dll)")
+r12i = sala(duo=True, doce=True)
+# el orden de la carrera: rojo (0) 1.º, amarillo (10) 2.º, amarillo (11) 3.º, rojo (1) 4.º…
+_orden = [(1000 - 10 * k, sl) for k, sl in enumerate([0, 10, 11, 1, 2, 3, 4, 5])]
+ok(NC._lider_a3({"rid": r12i}, _orden) == 6, "dúo de 12: va ganando el AMARILLO (mete a sus 2 primero), no el rojo que va 1.º")
+_ef = salas.equipos_fijos
+salas.equipos_fijos = lambda rid: None                                  # el revés: contar a 3 como antes
+_a3 = NC._lider_a3({"rid": r12i}, _orden)
+salas.equipos_fijos = _ef
+ok(_a3 == 1, f"⟲ el mismo orden contado a 3 (lo de antes): nadie junta 3 y queda el del 1.º (rojo) — da {_a3}")
+rc12 = sala(doce=True, cuatro=True)                                     # 4 equipos de 3: rojo 0-2 · azul 3-5 · …
+_orden4 = [(1000 - 10 * k, sl) for k, sl in enumerate([9, 0, 10, 1, 2, 11, 3])]
+ok(NC._lider_a3({"rid": rc12}, _orden4) == 1, "⟲ el de 4 equipos de 3: sigue siendo a 3 (el rojo mete 3 antes que el naranja)")
+
+print("§13 el cartel de una carrera que NO es relevo: los NPC tienen fila (su `tramo` es None)")
+NC.CHASE_NPC_REALISTA = True
+s13 = {"npcs": {sl: NC._perfil() for sl in (1, 3)}, "humano": {"impulsos": 0, "A_menos_seq": 0.0, "avisos": 0},
+       "seq": 500, "relevo": False, "equipos": None, "tramo": None}
+NC._SIM[r12i] = s13
+try:
+    _f13 = NC.filas_del_cartel(r12i, {0, 2}, {"frame": 9000, "exp": 1000})
+except Exception as e:                                                   # noqa: BLE001
+    _f13 = e
+ok(isinstance(_f13, list) and sorted(f["slot"] for f in _f13) == [1, 3], f"las 2 filas de los NPC: {_f13!r:.80}")
+try:                                                                     # el revés: la cuenta de antes
+    max([1]) * s13.get("tramo", 0.0)
+    _antes = "anda"
+except TypeError:
+    _antes = "TypeError"
+ok(_antes == "TypeError", "⟲ la cuenta de antes (`get('tramo', 0.0)` con tramo None) revienta: era el bug")
+NC._SIM.pop(r12i, None)
+NC.CHASE_NPC_REALISTA = _ch
+
 salas.poner_duo(r6, False)
 ok(salas.equipos_fijos(r6) is None and salas.equipo_de(r6, 1) == 1 and salas.equipo_de(r6, 3) == 2,
    "⟲ apagar el dúo: la sala vuelve a 3 contra 3")

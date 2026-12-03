@@ -107,8 +107,9 @@ static void __cdecl it_doce(BYTE *pn, BYTE *ppuesto, int n, BYTE *g, int asiento
         apuntar("  [items] caja del asiento %d: %d corren, va %d.º%s%s", asiento, n, p + 1,
                 doce ? (p6 == 0 ? " → como 1.º de 6" : p6 == 1 ? " → como 2.º de 6" : p6 == 2 ? " → como 3.º de 6" :
                         p6 == 3 ? " → como 4.º de 6" : p6 == 4 ? " → como 5.º de 6" : " → como 6.º de 6") : "",
-                cual == 2 ? " · su equipo gana la carrera a 3: SIN hielo" :
-                lider ? " · su equipo pierde la carrera a 3" : "");
+                cual == 2 ? (gr_es_duo() ? " · su equipo va ganando (el 1.º que mete a sus 2): SIN hielo" :
+                             " · su equipo gana la carrera a 3: SIN hielo") :
+                lider ? (gr_es_duo() ? " · su equipo no va ganando (a 2)" : " · su equipo pierde la carrera a 3") : "");
     }
 }
 
