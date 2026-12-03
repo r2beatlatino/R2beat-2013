@@ -37,12 +37,14 @@
 #define S12V(x) (g_s12_base + ((DWORD)(x) - 0x400000))
 #define S12_FLAG 0x80
 #define S12_FLAG_CUATRO 0x40                /* ★ 15-oct: «4 equipos» */
+#define S12_FLAG_DUO 0x20                   /* ★ 03-dic: «DÚO» (equipos de 2, docs/MODO_DUO.md) */
 
 static BYTE *g_s12_base = NULL;
 static int   g_s12_relevo = 1;                /* ★ 14-oct: el relevo con el 12 prendido ([sala12] relevo) */
 static int   g_s12 = 0;                    /* ★ 15-oct: la casilla marcada: 0 ninguna · 2 / 4 equipos · 1 solo */
 static int   g_s12_item = 1;               /* ★ 13-oct: 12 + ÍTEM permitido ([sala12] item=0 lo vuelve a prohibir) */
 static DWORD g_s12_orig = 0;               /* 0x4BCB10 */
+static int   g_s12_forzar_duo = 0;         /* ★ 03-dic: [sala12] forzar_duo=1 (PRUEBAS): toda sala de equipo o relevo sale dúo */
 
 typedef int  (__fastcall *F_S12_MSG)(BYTE *self, void *nada, int a, int b, int c, int d);
 typedef int  (__fastcall *F_S12_HIT)(BYTE *dlg, void *nada, void *msg, void *flags);
@@ -143,6 +145,10 @@ static void __fastcall s12_ff10(void *red, void *nada, int flags, int a1, int a2
         flags |= S12_FLAG;
         if (g_s12 == 4) flags |= S12_FLAG_CUATRO;
     }
+    if (g_s12_forzar_duo && (flags & 0x12)) {                  /* equipo (0x02) o relevo (0x10) */
+        flags |= S12_FLAG_DUO;
+        apuntar("  [sala12] crear sala: + 0x20 (DÚO, forzado por [sala12] forzar_duo)");
+    }
     g_s12 = 0;
     ((F_S12_FF10)S12V(0x5C6AF0))(red, NULL, flags, a1, a2, a3, a4, a5, a6);
 }
@@ -170,6 +176,7 @@ static void sala12_iniciar(void)
     g_s12_item = (int)GetPrivateProfileIntA("sala12", "item", 1, ini);
     /* ★ 14-oct: el RELEVO DE 12 (4 equipos de 3, RELEVO_12.md) — el server arma la sala con DOCE_RELEVO */
     g_s12_relevo = (int)GetPrivateProfileIntA("sala12", "relevo", 1, ini);
+    g_s12_forzar_duo = (int)GetPrivateProfileIntA("sala12", "forzar_duo", 0, ini);
     static const DWORD LLAMA_FF10[2] = { 0x4BC2BD, 0x4BC31F };
     /* la guarda: la entrada [3] de la vtable, los nombres de la ventana y las dos llamadas al FF10 */
     if (*(DWORD *)S12V(0x8796A0) != (DWORD)S12V(0x4BCB10) || lstrcmpA((const char *)S12V(0x879760), "Base_relay") != 0) {

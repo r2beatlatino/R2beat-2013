@@ -142,6 +142,64 @@ static const int K12_INSIG_N[6][4] = { { K12_P_INSIGN6 }, { K12_P_INSIGN7 }, { K
 /* ★ 15-oct · 4 equipos: 1P..6P AZUL (A), índice = asiento (el azul del equipo de 4 / relevo de 12 es 4-6) */
 static const int K12_INSIG_A[6][4] = { { K12_P_INSIGA0 }, { K12_P_INSIGA1 }, { K12_P_INSIGA2 }, { K12_P_INSIGA3 }, { K12_P_INSIGA4 }, { K12_P_INSIGA5 } };
 static const int K12_CIFRA[2][10][4] = { { { K12_P_A0 }, { K12_P_A1 }, { K12_P_A2 }, { K12_P_A3 }, { K12_P_A4 }, { K12_P_A5 }, { K12_P_A6 }, { K12_P_A7 }, { K12_P_A8 }, { K12_P_A9 } }, { { K12_P_B0 }, { K12_P_B1 }, { K12_P_B2 }, { K12_P_B3 }, { K12_P_B4 }, { K12_P_B5 }, { K12_P_B6 }, { K12_P_B7 }, { K12_P_B8 }, { K12_P_B9 } } };
+/* ★ 03-dic · el DÚO de 12 (6 equipos, en el orden de los equipos 1..6: rojo, azul, verde, naranja, violeta,
+ *   amarillo). Las piezas de antes NO se movieron; las nuevas van en el lugar libre de la hoja.
+ *   K12_FILA_EQ[e-1] = la fila del equipo e · K12_INSIG_EQ[e-1][asiento] = la insignia «(asiento+1)P» del color
+ *   del equipo e (reusa las de antes: K12_INSIG, _A, _V, _N). Los colores del texto los pone cartel12.c */
+#define K12_P_FILA_VIOLETA 0, 1904, 1148, 60
+#define K12_P_FILA_AMARILLA 168, 1842, 1148, 60
+#define K12_P_INSIGAM0 1890, 0, 38, 42
+#define K12_P_INSIGAM1 1930, 0, 38, 42
+#define K12_P_INSIGAM2 1930, 44, 38, 42
+#define K12_P_INSIGAM3 1970, 44, 38, 42
+#define K12_P_INSIGAM4 1890, 88, 38, 42
+#define K12_P_INSIGAM5 1930, 88, 38, 42
+#define K12_P_INSIGAM6 1970, 88, 38, 42
+#define K12_P_INSIGAM7 1890, 132, 38, 42
+#define K12_P_INSIGAM8 1930, 132, 38, 42
+#define K12_P_INSIGAM9 1970, 132, 38, 42
+#define K12_P_INSIGAM10 1970, 0, 38, 42
+#define K12_P_INSIGAM11 1890, 44, 38, 42
+#define K12_P_INSIGN0 1890, 176, 38, 42
+#define K12_P_INSIGN1 1930, 176, 38, 42
+#define K12_P_INSIGN2 1970, 176, 38, 42
+#define K12_P_INSIGN3 1890, 220, 38, 42
+#define K12_P_INSIGN4 1930, 220, 38, 42
+#define K12_P_INSIGN5 1970, 220, 38, 42
+#define K12_P_INSIGR6 1970, 264, 38, 42
+#define K12_P_INSIGR7 1890, 308, 38, 42
+#define K12_P_INSIGR8 1930, 308, 38, 42
+#define K12_P_INSIGR9 1970, 308, 38, 42
+#define K12_P_INSIGR10 1890, 264, 38, 42
+#define K12_P_INSIGR11 1930, 264, 38, 42
+#define K12_P_INSIGV0 1890, 352, 38, 42
+#define K12_P_INSIGV1 1930, 352, 38, 42
+#define K12_P_INSIGV2 1970, 352, 38, 42
+#define K12_P_INSIGV3 1890, 396, 38, 42
+#define K12_P_INSIGV4 1930, 396, 38, 42
+#define K12_P_INSIGV5 1970, 396, 38, 42
+#define K12_P_INSIGVI0 1890, 440, 38, 42
+#define K12_P_INSIGVI1 1930, 440, 38, 42
+#define K12_P_INSIGVI2 1930, 484, 38, 42
+#define K12_P_INSIGVI3 1970, 484, 38, 42
+#define K12_P_INSIGVI4 1890, 528, 38, 42
+#define K12_P_INSIGVI5 1930, 528, 38, 42
+#define K12_P_INSIGVI6 1970, 528, 38, 42
+#define K12_P_INSIGVI7 1890, 572, 38, 42
+#define K12_P_INSIGVI8 1930, 572, 38, 42
+#define K12_P_INSIGVI9 1970, 572, 38, 42
+#define K12_P_INSIGVI10 1970, 440, 38, 42
+#define K12_P_INSIGVI11 1890, 484, 38, 42
+#define K12_EQUIPOS 6
+static const int K12_FILA_EQ[K12_EQUIPOS][4] = { { K12_P_FILA_ROJA }, { K12_P_FILA_AZUL }, { K12_P_FILA_VERDE }, { K12_P_FILA_NARANJA }, { K12_P_FILA_VIOLETA }, { K12_P_FILA_AMARILLA } };
+static const int K12_INSIG_EQ[K12_EQUIPOS][12][4] = {
+    { { K12_P_INSIG0 }, { K12_P_INSIG1 }, { K12_P_INSIG2 }, { K12_P_INSIG3 }, { K12_P_INSIG4 }, { K12_P_INSIG5 }, { K12_P_INSIGR6 }, { K12_P_INSIGR7 }, { K12_P_INSIGR8 }, { K12_P_INSIGR9 }, { K12_P_INSIGR10 }, { K12_P_INSIGR11 } },   /* rojo */
+    { { K12_P_INSIGA0 }, { K12_P_INSIGA1 }, { K12_P_INSIGA2 }, { K12_P_INSIGA3 }, { K12_P_INSIGA4 }, { K12_P_INSIGA5 }, { K12_P_INSIG6 }, { K12_P_INSIG7 }, { K12_P_INSIG8 }, { K12_P_INSIG9 }, { K12_P_INSIG10 }, { K12_P_INSIG11 } },   /* azul */
+    { { K12_P_INSIGV0 }, { K12_P_INSIGV1 }, { K12_P_INSIGV2 }, { K12_P_INSIGV3 }, { K12_P_INSIGV4 }, { K12_P_INSIGV5 }, { K12_P_INSIGV6 }, { K12_P_INSIGV7 }, { K12_P_INSIGV8 }, { K12_P_INSIGV9 }, { K12_P_INSIGV10 }, { K12_P_INSIGV11 } },   /* verde */
+    { { K12_P_INSIGN0 }, { K12_P_INSIGN1 }, { K12_P_INSIGN2 }, { K12_P_INSIGN3 }, { K12_P_INSIGN4 }, { K12_P_INSIGN5 }, { K12_P_INSIGN6 }, { K12_P_INSIGN7 }, { K12_P_INSIGN8 }, { K12_P_INSIGN9 }, { K12_P_INSIGN10 }, { K12_P_INSIGN11 } },   /* naranja */
+    { { K12_P_INSIGVI0 }, { K12_P_INSIGVI1 }, { K12_P_INSIGVI2 }, { K12_P_INSIGVI3 }, { K12_P_INSIGVI4 }, { K12_P_INSIGVI5 }, { K12_P_INSIGVI6 }, { K12_P_INSIGVI7 }, { K12_P_INSIGVI8 }, { K12_P_INSIGVI9 }, { K12_P_INSIGVI10 }, { K12_P_INSIGVI11 } },   /* violeta */
+    { { K12_P_INSIGAM0 }, { K12_P_INSIGAM1 }, { K12_P_INSIGAM2 }, { K12_P_INSIGAM3 }, { K12_P_INSIGAM4 }, { K12_P_INSIGAM5 }, { K12_P_INSIGAM6 }, { K12_P_INSIGAM7 }, { K12_P_INSIGAM8 }, { K12_P_INSIGAM9 }, { K12_P_INSIGAM10 }, { K12_P_INSIGAM11 } },   /* amarillo */
+};
 /* los nombres de las pistas (stage_lt.txt, cp1252): el server manda el número */
 #define K12_PISTAS 104
 static const char *const K12_PISTA[K12_PISTAS] = {

@@ -172,6 +172,16 @@ static int c12_corte_nuestro(void *spr, int corte)
     if (!hud) return -1;
     if (spr == *(void **)(hud + 8) && g_c12_puesto >= 6 && g_c12_puesto < 12 && corte == g_c12_puesto + 2)
         return g_c12_puesto - 6;                                         /* 7TH..12TH */
+#ifdef S12_INSIG12_BASE
+    /* ★ 03-dic · el DÚO: con equipos fijos, la insignia «nP» del color de SU equipo en cualquier asiento (en el dúo de 12
+     *   el verde cae en 5P-6P y el violeta / amarillo en 9P..12P: la hoja trae los 6 colores × 12) */
+    if (spr == *(void **)(hud + 0xC) && gr_es_duo() && g_c12_asiento >= 0 && g_c12_asiento < 12) {
+        int d = corte - g_c12_asiento;
+        int col = d == 4 ? 0 : d == 0x43 ? 1 : d == 0x49 ? 2 : -1;
+        int e = c12_equipo(g_c12_asiento);
+        if (col >= 1 && e >= 1 && e <= 6) return S12_INSIG12_BASE + (e - 1) * 12 + g_c12_asiento;
+    }
+#endif
     if (spr == *(void **)(hud + 0xC) && g_c12_asiento >= 6 && g_c12_asiento < 12) {
         int d = corte - g_c12_asiento;
         int col = d == 4 ? 0 : d == 0x43 ? 1 : d == 0x49 ? 2 : -1;
@@ -344,7 +354,12 @@ static int c12_marca(int k)
     BYTE *g = *(BYTE **)C12V(0x9314C8);
     void *padron = *(void **)C12V(0x931660);
     int e = g && (*(WORD *)(g + 0xC) & 0x44) && padron ? ((F_C12_EQUIPO)C12V(0x4EC970))(padron, k) : 0;
-    return (e == 2 ? S12_MARCA_AZUL : e == 3 ? S12_MARCA_VERDE : e == 4 ? S12_MARCA_NARANJA : S12_MARCA_ROJO) + k;
+#ifndef S12_MARCA_VIOLETA
+#define S12_MARCA_VIOLETA S12_MARCA_AZUL                  /* (una hoja vieja sin el 5.º y el 6.º color) */
+#define S12_MARCA_AMARILLO S12_MARCA_NARANJA
+#endif
+    return (e == 2 ? S12_MARCA_AZUL : e == 3 ? S12_MARCA_VERDE : e == 4 ? S12_MARCA_NARANJA
+            : e == 5 ? S12_MARCA_VIOLETA : e == 6 ? S12_MARCA_AMARILLO : S12_MARCA_ROJO) + k;
 }
 
 /* el marcador de los corredores 0..5 (lo pone el bucle de fábrica): el corte de fábrica es 10 + k (0x551CA1: lea edi,
@@ -353,6 +368,16 @@ static int c12_marca(int k)
 static void __fastcall c12_barra_pos(void *spr, void *nada, int corte, int x, int y)
 {
     (void)nada;
+    /* ★ 03-dic · el DÚO DE 6: la barra de fábrica pinta rojo el equipo 1 y azul cualquier otro (medido: el «6» del verde
+     *   salía azul) ⇒ con los equipos 3..6 va el marcador de NUESTRA hoja de su color, en el mismo lugar */
+    if (!c12_es_doce() && g_c12_activo && gr_es_duo() && corte >= 10 && corte <= 15 && c12_equipo(corte - 10) >= 3) {
+        if (g_c12_estado == 0) c12_cargar();
+        if (g_c12_estado == 1) {
+            g_c12_redirigido = c12_marca(corte - 10);
+            ((F_C12_POS)C12V(0x64D990))(g_c12_hoja, g_c12_redirigido, x, y);
+            return;
+        }
+    }
     if (!c12_es_doce() || corte < 10 || corte > 15) {
         g_c12_redirigido = -1;
         ((F_C12_POS)C12V(0x64D990))(spr, corte, x, y);
@@ -432,7 +457,7 @@ typedef void (TCK *F_C12_TINTE)(void *spr, int n, DWORD argb);                  
  *   deben cambiar al dueño de ese número» — ⛔ 1.er intento: en la grande el número cambiaba la cámara directo y la
  *   tarjeta quedaba clavada en el que mira). Se olvida si el elegido deja de estar en la fila (⚠ no al empezar otra
  *   carrera: el juego reusa el cGame). El clic: el mouse del juego (0x93156C), con flanco del botón izquierdo. */
-static int   g_c12_foco4[5] = { -1, -1, -1, -1, -1 };    /* equipo 1..4 → el asiento elegido (o -1 = el mejor) */
+static int   g_c12_foco4[7] = { -1, -1, -1, -1, -1, -1, -1 };  /* equipo 1..6 → el asiento elegido (o -1 = el mejor) */
 static void *g_c12_foco4_de = NULL;                      /* el cGame de esa elección */
 static int   g_c12_foco4_antes = 0;                      /* el botón izquierdo en el cuadro anterior */
 #define C12_MARCA_PASO 23
@@ -477,7 +502,7 @@ static void c12_lista4(BYTE *g, const BYTE *puesto, const BYTE *asiento, int n, 
     (void)puesto;
     if (g != g_c12_foco4_de) {
         g_c12_foco4_de = g;
-        for (int e = 0; e < 5; e++) g_c12_foco4[e] = -1;
+        for (int e = 0; e < 7; e++) g_c12_foco4[e] = -1;
     }
     /* el mouse COMO LO VE EL JUEGO (0x647650, el que reparte los mensajes a la interfaz): +4/+8 la posición del
      * WM_MOUSEMOVE y +0x10 el botón izquierdo (1 con el 0x201, 0 con el 0x202). Es la misma que usa el hit-test de sus
@@ -489,14 +514,16 @@ static void c12_lista4(BYTE *g, const BYTE *puesto, const BYTE *asiento, int n, 
     g_c12_foco4_antes = boton;
     int mirando = g[0xC01] != 0;                                         /* espectador: «yo» = a quién miro */
     int yo_eq = yo >= 0 && yo < 12 ? c12_equipo(yo) : 0;
-    int miembros[5][GR_TOPE], nm[5] = { 0 }, ultimo[5];
+    /* ★ 03-dic · N equipos: 4 de 3, o el dúo de 12 (6 de 2) */
+    int NE = gr_equipos_fijos() == 6 ? 6 : 4;
+    int miembros[7][GR_TOPE], nm[7] = { 0 }, ultimo[7];
     for (int i = 0; i < n; i++) {
         int e = c12_equipo(asiento[i]);
-        if (e < 1 || e > 4) e = 1;
+        if (e < 1 || e > NE) e = 1;
         miembros[e][nm[e]++] = i;                                       /* ya vienen en orden de carrera */
     }
-    int orden[4], ne = 0;
-    for (int e = 1; e <= 4; e++)
+    int orden[6], ne = 0;
+    for (int e = 1; e <= NE; e++)
         if (nm[e]) { ultimo[e] = miembros[e][nm[e] - 1]; orden[ne++] = e; }
     for (int i = 0; i < ne; i++)                                        /* por su último corredor */
         for (int j = i + 1; j < ne; j++)
@@ -504,8 +531,8 @@ static void c12_lista4(BYTE *g, const BYTE *puesto, const BYTE *asiento, int n, 
     BYTE *hud = *(BYTE **)C12V(0x931670);
     if (!hud) return;
     /* ★ el de la tarjeta de cada equipo: el elegido si sigue en su fila; si no, el mejor */
-    int tarjeta[5];
-    for (int e = 1; e <= 4; e++) {
+    int tarjeta[7];
+    for (int e = 1; e <= NE; e++) {
         tarjeta[e] = nm[e] ? asiento[miembros[e][0]] : -1;
         int esta = 0;
         for (int i = 0; i < nm[e] && i < 6; i++) esta |= asiento[miembros[e][i]] == g_c12_foco4[e];
@@ -514,7 +541,7 @@ static void c12_lista4(BYTE *g, const BYTE *puesto, const BYTE *asiento, int n, 
         if (mirando && e == yo_eq && g_c12_foco4[e] < 0) tarjeta[e] = yo; /* ★ espectador: si no eligió, el que mira */
     }
     /* los botones prestados (ver c12_lista) */
-    int usado[6] = { 0 }, libres[6], nl = 0, pide[4];
+    int usado[6] = { 0 }, libres[6], nl = 0, pide[6];
     for (int p = 0; p < ne; p++) { int a = tarjeta[orden[p]]; if (a < 6) usado[a] = 1; }
     for (int f = 0; f < 6; f++) { g_c12_boton_de[f] = -1; if (!usado[f]) libres[nl++] = f; }
     for (int p = 0, u = 0; p < ne; p++) {
@@ -588,7 +615,7 @@ static void __fastcall c12_lista(BYTE *g, void *nada)
         if (asiento[i] == yo) { iyo = i; break; }
     int lista[6], k = 0;
     int equipos = (*(WORD *)(g + 0xC) & 4) != 0;                          /* 0x04 = batalla en equipo */
-    if (equipos && g_gr_equipos == 4 && !g_c12_cola) {                    /* ★ 15-oct: el equipo de 4 */
+    if (equipos && (g_gr_equipos == 4 || g_gr_equipos == 6) && !g_c12_cola) {   /* ★ 15-oct: el equipo de 4 · ★ 03-dic: el dúo de 12 */
         c12_lista4(g, puesto, asiento, n, yo);
         return;
     }
@@ -631,7 +658,7 @@ static void __fastcall c12_lista(BYTE *g, void *nada)
 /* las dos cuevas: el color de la tarjeta (asiento −6) y saltear la lista de ítems de 6..11 */
 static int c12_cuevas(void)
 {
-    g_c12_cuevas = (BYTE *)VirtualAlloc(NULL, 256, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    g_c12_cuevas = (BYTE *)VirtualAlloc(NULL, 512, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!g_c12_cuevas) return 0;
     BYTE *k = g_c12_cuevas;
     DWORD tabla = (DWORD)C12V(0x55B178);
@@ -689,6 +716,12 @@ static int c12_cuevas(void)
         k[i++] = 0x3C; k[i++] = 0x04; k[i++] = 0x75; k[i++] = 0x0A;                         /* cmp al,4 · jne +10 */
         k[i++] = 0xB8; *(DWORD *)(k + i) = 0x80FF8C00; i += 4;                               /* mov eax, naranja */
         k[i++] = 0xE9; *(int *)(k + i) = (int)((DWORD)C12V(0x55ACC0) - (DWORD)(k + i + 4)); i += 4;
+        k[i++] = 0x3C; k[i++] = 0x05; k[i++] = 0x75; k[i++] = 0x0A;                         /* ★ 03-dic: cmp al,5 */
+        k[i++] = 0xB8; *(DWORD *)(k + i) = 0x80A040E0; i += 4;                               /* mov eax, violeta */
+        k[i++] = 0xE9; *(int *)(k + i) = (int)((DWORD)C12V(0x55ACC0) - (DWORD)(k + i + 4)); i += 4;
+        k[i++] = 0x3C; k[i++] = 0x06; k[i++] = 0x75; k[i++] = 0x0A;                         /* cmp al,6 */
+        k[i++] = 0xB8; *(DWORD *)(k + i) = 0x80F0C800; i += 4;                               /* mov eax, amarillo */
+        k[i++] = 0xE9; *(int *)(k + i) = (int)((DWORD)C12V(0x55ACC0) - (DWORD)(k + i + 4)); i += 4;
         CopyMemory(k + i, e_col, 0x13); i += 0x13;                                           /* lo de fábrica (sin el jmp) */
         k[i++] = 0xE9; *(int *)(k + i) = (int)((DWORD)C12V(0x55ACC0) - (DWORD)(k + i + 4)); i += 4;
         BYTE s5[0x15];
@@ -709,7 +742,7 @@ static void c12_nombres_color(void)
     static const BYTE fab[19] = { 0xFE, 0xC8, 0x0F, 0xB6, 0xC0, 0xF7, 0xD8, 0x1B, 0xC0, 0x25, 0xFF, 0x00, 0x01, 0xFF,
                                   0x05, 0x00, 0x00, 0xFF, 0xFF };
     static const DWORD SITIO[2] = { 0x500A1C, 0x500A73 };
-    BYTE *k = (BYTE *)VirtualAlloc(NULL, 128, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    BYTE *k = (BYTE *)VirtualAlloc(NULL, 256, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!k) return;
     for (int s = 0; s < 2; s++)
         if (memcmp(C12V(SITIO[s]), fab, 19) != 0) {
@@ -726,6 +759,12 @@ static void c12_nombres_color(void)
         k[i++] = 0x3C; k[i++] = 0x04; k[i++] = 0x75; k[i++] = 0x0A;                         /* cmp al,4 · jne +10 */
         k[i++] = 0xB8; *(DWORD *)(k + i) = 0xFFFF9020; i += 4;                               /* mov eax, naranja */
         k[i++] = 0xE9; *(int *)(k + i) = (int)((DWORD)C12V(fin) - (DWORD)(k + i + 4)); i += 4;
+        k[i++] = 0x3C; k[i++] = 0x05; k[i++] = 0x75; k[i++] = 0x0A;                         /* ★ 03-dic: cmp al,5 */
+        k[i++] = 0xB8; *(DWORD *)(k + i) = 0xFFC078FF; i += 4;                               /* mov eax, violeta */
+        k[i++] = 0xE9; *(int *)(k + i) = (int)((DWORD)C12V(fin) - (DWORD)(k + i + 4)); i += 4;
+        k[i++] = 0x3C; k[i++] = 0x06; k[i++] = 0x75; k[i++] = 0x0A;                         /* cmp al,6 */
+        k[i++] = 0xB8; *(DWORD *)(k + i) = 0xFFFFE040; i += 4;                               /* mov eax, amarillo */
+        k[i++] = 0xE9; *(int *)(k + i) = (int)((DWORD)C12V(fin) - (DWORD)(k + i + 4)); i += 4;
         CopyMemory(k + i, fab, 19); i += 19;                                                 /* lo de fábrica */
         k[i++] = 0xE9; *(int *)(k + i) = (int)((DWORD)C12V(fin) - (DWORD)(k + i + 4)); i += 4;
         BYTE salto[19];
@@ -734,6 +773,64 @@ static void c12_nombres_color(void)
         c12_escribir(SITIO[s], salto, 19);
     }
     apuntar("  [carrera12] el nombre sobre el corredor: verde / naranja para los equipos 3 y 4");
+}
+
+/* ★ 03-dic · LA INSIGNIA «nP» DE LA TARJETA EN LA CARRERA DE 6 (el DÚO de 6, docs/MODO_DUO.md). La tarjeta 0x55A9C0 elige
+ *   la insignia con `mov edi,[esp+0x4c] (el asiento) · cmp al,1 · jne azul` (0x55AD49): equipo 1 = la columna roja
+ *   (asiento + 0x43), cualquier otro = la azul (+ 0x49) — el verde del dúo salía «5P/6P» azul. La cueva: con equipos
+ *   3..6 en una sala de dúo dibuja la insignia de SU color de nuestra hoja (S12_INSIG12_BASE) en el mismo lugar y sigue
+ *   por el camino azul de después del dibujo (0x55ADBE); si no, lo de fábrica. */
+static int __cdecl c12_insig_duo(int equipo, int asiento, int x, int y)
+{
+#ifdef S12_INSIG12_BASE
+    equipo &= 0xFF;
+    if (equipo < 3 || equipo > 6 || !gr_es_duo() || asiento < 0 || asiento >= 12) return 0;
+    if (g_c12_estado == 0) c12_cargar();
+    if (g_c12_estado != 1) return 0;
+    int c = S12_INSIG12_BASE + (equipo - 1) * 12 + asiento;
+    ((F_C12_POS)C12V(0x64D990))(g_c12_hoja, c, x, y);
+    ((F_C12_DIB)C12V(0x64EE40))(g_c12_hoja, c, 0);
+    return 1;
+#else
+    (void)equipo; (void)asiento; (void)x; (void)y;
+    return 0;
+#endif
+}
+
+static int c12_insig_instalar(void)
+{
+    static const BYTE e[8] = { 0x8B, 0x7C, 0x24, 0x4C, 0x3C, 0x01, 0x75, 0x42 };
+    if (memcmp(C12V(0x55AD49), e, 8)) return 0;
+    BYTE *k = (BYTE *)VirtualAlloc(NULL, 96, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!k) return 0;
+    int i = 0, a1, a2, a3;
+    k[i++] = 0x8B; k[i++] = 0x7C; k[i++] = 0x24; k[i++] = 0x4C;                         /* mov edi,[esp+0x4c] */
+    k[i++] = 0x3C; k[i++] = 0x03; k[i++] = 0x72; a1 = i++;                              /* cmp al,3 · jb fabrica */
+    k[i++] = 0x3C; k[i++] = 0x06; k[i++] = 0x77; a2 = i++;                              /* cmp al,6 · ja fabrica */
+    k[i++] = 0x50;                                                                      /* push eax (se guarda) */
+    /* y = [0x904bf0] + [esp+0x18] - 0x1b (con el push de arriba: [esp+0x1c]) · x = [esp+0x1c] (→ [esp+0x20]) */
+    k[i++] = 0x8B; k[i++] = 0x0D; *(DWORD *)(k + i) = (DWORD)C12V(0x904BF0); i += 4;    /* mov ecx,[0x904bf0] */
+    k[i++] = 0x03; k[i++] = 0x4C; k[i++] = 0x24; k[i++] = 0x1C;                         /* add ecx,[esp+0x1c] */
+    k[i++] = 0x83; k[i++] = 0xE9; k[i++] = 0x1B;                                        /* sub ecx,0x1b */
+    k[i++] = 0x51;                                                                      /* push ecx (y) */
+    k[i++] = 0xFF; k[i++] = 0x74; k[i++] = 0x24; k[i++] = 0x24;                         /* push [esp+0x24] (x) */
+    k[i++] = 0x57;                                                                      /* push edi (asiento) */
+    k[i++] = 0x0F; k[i++] = 0xB6; k[i++] = 0xC0; k[i++] = 0x50;                         /* movzx eax,al · push eax */
+    k[i++] = 0xE8; *(int *)(k + i) = (int)((DWORD)c12_insig_duo - (DWORD)(k + i + 4)); i += 4;
+    k[i++] = 0x83; k[i++] = 0xC4; k[i++] = 0x10;                                        /* add esp,0x10 */
+    k[i++] = 0x85; k[i++] = 0xC0;                                                       /* test eax,eax */
+    k[i++] = 0x58;                                                                      /* pop eax (flags intactos) */
+    k[i++] = 0x74; a3 = i++;                                                            /* jz fabrica */
+    k[i++] = 0xE9; *(int *)(k + i) = (int)((DWORD)C12V(0x55ADBE) - (DWORD)(k + i + 4)); i += 4;   /* dibujada */
+    k[a1] = k[a2] = 0; 
+    int fab = i;
+    k[a1] = (BYTE)(fab - (a1 + 1)); k[a2] = (BYTE)(fab - (a2 + 1)); k[a3] = (BYTE)(fab - (a3 + 1));
+    k[i++] = 0x3C; k[i++] = 0x01;                                                       /* cmp al,1 */
+    k[i++] = 0x0F; k[i++] = 0x85; *(int *)(k + i) = (int)((DWORD)C12V(0x55AD93) - (DWORD)(k + i + 4)); i += 4;
+    k[i++] = 0xE9; *(int *)(k + i) = (int)((DWORD)C12V(0x55AD51) - (DWORD)(k + i + 4)); i += 4;
+    BYTE sal[8] = { 0xE9, 0, 0, 0, 0, 0x90, 0x90, 0x90 };
+    *(int *)(sal + 1) = (int)((DWORD)k - ((DWORD)C12V(0x55AD49) + 5));
+    return c12_escribir(0x55AD49, sal, 8);
 }
 
 static void carrera12_iniciar(void)
@@ -775,6 +872,8 @@ static void carrera12_iniciar(void)
     }
     c12_desviar(C12_LLAMA_LISTA, (void *)c12_lista);
     c12_nombres_color();                                                 /* ★ 15-oct: 4 equipos */
+    apuntar(c12_insig_instalar() ? "  [carrera12] la insignia nP de la carrera de 6 en el color del equipo (el dúo)"
+                                 : "  [carrera12] ⚠ la insignia de la tarjeta (0x55AD49) no es la esperada: queda de fábrica");
     if (!c12_cuevas_yo())                                                /* ★ 15-oct: una sola tarjeta grande */
         apuntar("  [carrera12] ⚠ el «yo» de la tarjeta (0x55AA18/0x55AAC5/0x55B01E) no es el esperado: en el equipo de 4"
                 " la grande queda la de fábrica");

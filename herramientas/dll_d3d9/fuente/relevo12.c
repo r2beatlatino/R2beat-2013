@@ -210,6 +210,19 @@ static void r12_llamar(DWORD va, void *a)                /* el call de `va` → 
     r12_escribir(va + 1, &rel, 4);
 }
 
+/* ★ 03-dic · la regla del INICIO (la llama la cueva de 0x592CCB): 1 = se puede; 0 = la de fábrica (parejos «1 contra los
+ *   demás»). El server pide además que cada equipo esté completo: acá sólo se le saca al cliente su regla de 2 equipos.
+ *     · DÚO (3 o 6 equipos de 2; en equipo o relevo): todos de a pares y 4 o más
+ *     · el relevo de 12 (CoopMode 2) o el equipo de 4: de a 3 y 9 o más (lo de antes) */
+static int __cdecl r12_inicio(int uno, int otros, int coop)
+{
+    int e = gr_equipos_fijos();
+    if (coop != 0 && coop != 2) return 0;
+    if (e == 3 || e == 6) return uno % 2 == 0 && otros % 2 == 0 && uno + otros >= 4;
+    if (coop == 2 || e == 4) return uno + otros >= 9 && uno % 3 == 0 && otros % 3 == 0;
+    return 0;
+}
+
 /* ── ★ F4 · LA LISTA DE LA CARRERA EN EL RELEVO DE 12 (la llama c12_lista) ───────────────────────────────────────
  *   La de fábrica (0x4F2FC0) pone primero los 3 del equipo que va adelante y después los 3 del otro: con 4 equipos
  *   serían 12. anonimo03: «vamos a tener que meter una fila más y quizá hacer esos elementos más chicos». ⇒ UNA tarjeta
@@ -355,51 +368,32 @@ static void relevo12_iniciar(void)
         } else
             apuntar("  [relevo12] ⚠ el carril (0x501690) no es el esperado: queda de fábrica");
     }
-    /* 5 · el INICIO de la sala: 0x592CCB  xor eax,eax · cmp bl,[esp+0x13]  →  jmp cueva · nop */
+    /* 5 · el INICIO de la sala: 0x592CCB  xor eax,eax · cmp bl,[esp+0x13]  →  jmp cueva · nop
+     *   ★ 03-dic: la regla pasa a C (`r12_inicio`): el relevo de 12 / el equipo de 4 (de a 3, 9 o más) y el DÚO (de a 2,
+     *   4 o más; la sala de 6 en 3 equipos y la de 12 en 6). bl = los del equipo 1, [esp+0x13] = los demás. */
     {
         static const BYTE e_fin[10] = { 0x33, 0xC0, 0x3A, 0x5C, 0x24, 0x13, 0x5F, 0x0F, 0x94, 0xC0 };
         BYTE *k = (BYTE *)VirtualAlloc(NULL, 128, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
         if (k && memcmp(R12V(0x592CCB), e_fin, 10) == 0) {
-            int i = 0, a_normal, a_ok, a_cuenta, a_n0, a_n1;
-            /* cmp dword [ebp+0x9568],2 · je cuenta  (el relevo) */
-            k[i++] = 0x83; k[i++] = 0xBD; *(DWORD *)(k + i) = 0x9568; i += 4; k[i++] = 0x02;
-            k[i++] = 0x74; a_cuenta = i++;
-            /* ★ 15-oct · el EQUIPO DE 4 (EQUIPOS_4.md): cmp dword [ebp+0x9568],0 · jne normal · cmp byte [equipos],4 · jne normal */
-            k[i++] = 0x83; k[i++] = 0xBD; *(DWORD *)(k + i) = 0x9568; i += 4; k[i++] = 0x00;
-            k[i++] = 0x75; a_n0 = i++;
-            k[i++] = 0x80; k[i++] = 0x3D; *(DWORD *)(k + i) = (DWORD)&g_gr_equipos; i += 4; k[i++] = 0x04;
-            k[i++] = 0x75; a_n1 = i++;
-            k[a_cuenta] = (BYTE)(i - (a_cuenta + 1));
-            a_normal = -1;
-            /* movzx eax,byte [esp+0x13] · movzx ecx,bl · lea edx,[eax+ecx] · cmp edx,9 · jb normal */
-            k[i++] = 0x0F; k[i++] = 0xB6; k[i++] = 0x44; k[i++] = 0x24; k[i++] = 0x13;
-            k[i++] = 0x0F; k[i++] = 0xB6; k[i++] = 0xCB;
-            k[i++] = 0x8D; k[i++] = 0x14; k[i++] = 0x08;
-            k[i++] = 0x83; k[i++] = 0xFA; k[i++] = 0x09;
-            k[i++] = 0x72; int a_n2 = i++;
-            /* push ecx · xor edx,edx · mov ecx,3 · div ecx · pop ecx · test edx,edx · jnz normal  (equipo 1 % 3) */
-            k[i++] = 0x51; k[i++] = 0x31; k[i++] = 0xD2; k[i++] = 0xB9; *(DWORD *)(k + i) = 3; i += 4;
-            k[i++] = 0xF7; k[i++] = 0xF1; k[i++] = 0x59; k[i++] = 0x85; k[i++] = 0xD2; k[i++] = 0x75; int a_n3 = i++;
-            /* mov eax,ecx · xor edx,edx · mov ecx,3 · div ecx · test edx,edx · jnz normal  (los demás % 3) */
-            k[i++] = 0x89; k[i++] = 0xC8; k[i++] = 0x31; k[i++] = 0xD2; k[i++] = 0xB9; *(DWORD *)(k + i) = 3; i += 4;
-            k[i++] = 0xF7; k[i++] = 0xF1; k[i++] = 0x85; k[i++] = 0xD2; k[i++] = 0x75; int a_n4 = i++;
-            /* ok: xor eax,eax (ZF=1 → sete = 1 → devuelve 0 = se puede) · jmp 0x592CD1 */
-            a_ok = i;
+            int i = 0, a_normal;
+            k[i++] = 0x0F; k[i++] = 0xB6; k[i++] = 0x44; k[i++] = 0x24; k[i++] = 0x13;      /* movzx eax,byte [esp+0x13] */
+            k[i++] = 0x0F; k[i++] = 0xB6; k[i++] = 0xCB;                                    /* movzx ecx,bl */
+            k[i++] = 0xFF; k[i++] = 0xB5; *(DWORD *)(k + i) = 0x9568; i += 4;               /* push dword [ebp+0x9568] */
+            k[i++] = 0x50;                                                                  /* push eax (los demás) */
+            k[i++] = 0x51;                                                                  /* push ecx (el equipo 1) */
+            k[i++] = 0xE8; *(int *)(k + i) = (int)((DWORD)r12_inicio - (DWORD)(k + i + 4)); i += 4;
+            k[i++] = 0x83; k[i++] = 0xC4; k[i++] = 0x0C;                                    /* add esp,12 */
+            k[i++] = 0x85; k[i++] = 0xC0;                                                   /* test eax,eax */
+            k[i++] = 0x74; a_normal = i++;                                                  /* jz normal */
+            /* ok: xor eax,eax (ZF=1 → el sete de 0x592CD1 da «parejos» = se puede) · jmp 0x592CD1 */
             k[i++] = 0x31; k[i++] = 0xC0;
             k[i++] = 0xE9; *(int *)(k + i) = (int)((DWORD)R12V(0x592CD1) - (DWORD)(k + i + 4)); i += 4;
             /* normal: xor eax,eax · cmp bl,[esp+0x13] · jmp 0x592CD1 */
-            int normal = i;
+            k[a_normal] = (BYTE)(i - (a_normal + 1));
             k[i++] = 0x31; k[i++] = 0xC0; k[i++] = 0x3A; k[i++] = 0x5C; k[i++] = 0x24; k[i++] = 0x13;
             k[i++] = 0xE9; *(int *)(k + i) = (int)((DWORD)R12V(0x592CD1) - (DWORD)(k + i + 4)); i += 4;
-            (void)a_normal;
-            k[a_n0] = (BYTE)(normal - (a_n0 + 1));
-            k[a_n1] = (BYTE)(normal - (a_n1 + 1));
-            k[a_n2] = (BYTE)(normal - (a_n2 + 1));
-            k[a_n3] = (BYTE)(normal - (a_n3 + 1));
-            k[a_n4] = (BYTE)(normal - (a_n4 + 1));
-            (void)a_ok;
             r12_saltar(0x592CCB, k, 6);
-            apuntar("  [relevo12] el INICIO de una sala de relevo (★ o de equipo de 4) con 9 o más: equipos de a 3 (no «1 contra los demás»)");
+            apuntar("  [relevo12] el INICIO de una sala de relevo de 12 / equipo de 4 (de a 3) o DÚO (de a 2): no «1 contra los demás»");
         } else
             apuntar("  [relevo12] ⚠ el final del guard del INICIO (0x592CCB) no es el esperado: queda de fábrica");
     }

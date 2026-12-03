@@ -69,12 +69,13 @@ static int it_lider_a3(BYTE *g)
     void *padron = *(void **)ITV(0x931660);
     BYTE *cab = *(BYTE **)(g + 0xAD8);
     if (!padron || !cab) return 0;
-    int cuenta[5] = { 0, 0, 0, 0, 0 }, primero = 0, n = 0;                   /* ★ 15-oct: hasta 4 equipos */
+    /* ★ 15-oct: hasta 4 equipos · ★ 03-dic: y el dúo de 12 (6 equipos; gana el 1.º que mete a sus 2) */
+    int cuenta[7] = { 0 }, primero = 0, n = 0, meta = gr_es_duo() ? 2 : 3;
     for (BYTE *x = *(BYTE **)cab; x && x != cab && !x[0xF] && n < 12; x = c12_siguiente(x), n++) {
         int e = ((F_IT_EQUIPO)ITV(0x4EC970))(padron, x[0xD]);
-        if (e < 1 || e > 4) continue;
+        if (e < 1 || e > 6) continue;
         if (!primero) primero = e;
-        if (++cuenta[e] == 3) return e;
+        if (++cuenta[e] == meta) return e;
     }
     return primero;
 }

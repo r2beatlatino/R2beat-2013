@@ -209,7 +209,7 @@ static void rs_dibujar(void)
         g_rs_activo = GetPrivateProfileIntA("resumen", "activo", 1, ini) != 0;
         leido = 1;
     }
-    if (!g_rs_activo || g_gr_puesto > 6 || g_k12_n <= 0 || g_k12_de_carrera != g_gr_carreras || !g_ancho || !g_alto) return;
+    if (!g_rs_activo || g_gr_puesto > 6 || (g_k12_tam == 2 && g_k12_cuatro == 3) || g_k12_n <= 0 || g_k12_de_carrera != g_gr_carreras || !g_ancho || !g_alto) return;
     if (!rs_espectador()) return;
     DWORD t = GetTickCount();
     if (g_rs_ultimo && t - g_rs_ultimo < 5) return;              /* una vez por cuadro */
