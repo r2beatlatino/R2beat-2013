@@ -2294,7 +2294,11 @@ def jefe_puede_arrancar(st):
     rid = getattr(st, "room_id", None)
     if rid is None or not getattr(st, "room_boss", False):
         return None
-    _mesa = mesa_de(rid)
+    _mesa = set(mesa_de(rid))
+    # ★ 03-dic · LOCAL: los NPC que juegan también cuentan (como en `relevo_puede_arrancar`): probando la Batalla de
+    #   Jefes de 12 con `.npc full` el START salía «hay 1 y 1». En prod no hay NPC: cuentan sólo los de verdad.
+    if CHASE_NPC_REALISTA:
+        _mesa |= set(npcs_de(rid) or ())
     _por_equipo = {1: [], 2: []}
     for _s in sorted(_mesa):
         _por_equipo.setdefault(equipo_de(rid, _s), []).append(_s)

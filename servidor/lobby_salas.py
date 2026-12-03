@@ -78,7 +78,7 @@ from .paquetes import (
     build_ff0c_2013_real,
     build_ff6e_roomlist,
 )
-from .ajustes import DOCE_CON_ITEM, DOCE_CUATRO, DOCE_RELEVO, DUO_ACTIVO
+from .ajustes import DOCE_CON_ITEM, DOCE_CUATRO, DOCE_RELEVO, DUO_ACTIVO, JEFE_DOCE
 from .salas import (
     GRANDE_TOPE,
     grande_de,
@@ -550,13 +550,14 @@ def h_09_ff10(st, cmd, data):
             _cuatro12 = False
             _relevo12 = bool(mode & MODE_RELEVO) and DOCE_RELEVO and pide_doce(data)
         if (pide_doce(data) and (_relevo12 or not (mode & MODE_RELEVO))
-                and ((mode & MODE_VELOCIDAD) or DOCE_CON_ITEM) and not st.room_colab and not st.room_boss):
+                and ((mode & MODE_VELOCIDAD) or DOCE_CON_ITEM) and not st.room_colab
+                and (not st.room_boss or JEFE_DOCE)):           # ★ 03-dic: y la BATALLA DE JEFES de 12 (6 contra 6)
             poner_grande(st.room_id, GRANDE_TOPE)
             from .salas import poner_cuatro12, poner_relevo12
             poner_cuatro12(st.room_id, _cuatro12)
             poner_relevo12(st.room_id, _relevo12)
             log("LOBBY", f"  ⚔️ CREATEROOM: sala {st.room_id} de 12 JUGADORES "
-                         f"({'DÚO: 6 equipos de 2' + (' (relevo)' if _relevo12 else '') if _duo else 'RELEVO de 4 equipos de 3' if _relevo12 else 'EQUIPO de 4 equipos de 3' if _cuatro12 else '6 contra 6' if mode & MODE_EQUIPO else '12 todos contra todos'})")
+                         f"({'BATALLA DE JEFES, 6 contra 6' if st.room_boss else 'DÚO: 6 equipos de 2' + (' (relevo)' if _relevo12 else '') if _duo else 'RELEVO de 4 equipos de 3' if _relevo12 else 'EQUIPO de 4 equipos de 3' if _cuatro12 else '6 contra 6' if mode & MODE_EQUIPO else '12 todos contra todos'})")
         if _duo and not grande_de(st.room_id):
             log("LOBBY", f"  ⚔️ CREATEROOM: sala {st.room_id} DÚO de 6: 3 equipos de 2 "
                          f"({'relevo' if mode & MODE_RELEVO else 'equipo'})")

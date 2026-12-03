@@ -10,40 +10,41 @@ static const int S12W_CORTE[S12W_N][3] = { { 2, 3, 4 }, { 5, 6, 7 }, { 8, 9, 10 
 /* el corte del resumen: [modo 0 velocidad · 1 ítem][tipo 0 equipo · 1 personal · 2 relevo · 3 colab · 4 jefe]
  *                       [0 sala de 6 · 1 de 12][equipos 0 «2» · 1 «4» · 2 DÚO]  (ya normalizado acá) */
 static const unsigned char S12W_RESUMEN[2][5][2][3] = {
-  { { { 19, 19, 20 }, { 21, 22, 23 } },
-    { { 24, 24, 24 }, { 25, 25, 25 } },
-    { { 26, 26, 27 }, { 28, 28, 29 } },
-    { { 30, 30, 30 }, { 30, 30, 30 } },
-    { { 31, 31, 31 }, { 31, 31, 31 } } },
-  { { { 32, 32, 33 }, { 34, 35, 36 } },
-    { { 37, 37, 37 }, { 38, 38, 38 } },
-    { { 39, 39, 40 }, { 41, 41, 42 } },
-    { { 30, 30, 30 }, { 30, 30, 30 } },
-    { { 31, 31, 31 }, { 31, 31, 31 } } }
+  { { { 21, 21, 22 }, { 23, 24, 25 } },
+    { { 26, 26, 26 }, { 27, 27, 27 } },
+    { { 28, 28, 29 }, { 30, 30, 31 } },
+    { { 32, 32, 32 }, { 32, 32, 32 } },
+    { { 33, 33, 33 }, { 34, 34, 34 } } },
+  { { { 35, 35, 36 }, { 37, 38, 39 } },
+    { { 40, 40, 40 }, { 41, 41, 41 } },
+    { { 42, 42, 43 }, { 44, 44, 45 } },
+    { { 32, 32, 32 }, { 32, 32, 32 } },
+    { { 33, 33, 33 }, { 34, 34, 34 } } }
 };
 /* lo que dice cada corte del resumen (lo lee pruebas/probar_ventana_duo.py):
- *   corte 19: Sala de 6 · 2 equipos · Equipo · Velocidad
- *   corte 20: Sala de 6 · DÚO · Equipo · Velocidad
- *   corte 21: Sala de 12 · 2 equipos · Equipo · Velocidad
- *   corte 22: Sala de 12 · 4 equipos · Equipo · Velocidad
- *   corte 23: Sala de 12 · DÚO · Equipo · Velocidad
- *   corte 24: Sala de 6 · Personal · Velocidad
- *   corte 25: Sala de 12 · Personal · Velocidad
- *   corte 26: Sala de 6 · 2 equipos · Relevo · Velocidad
- *   corte 27: Sala de 6 · DÚO · Relevo · Velocidad
- *   corte 28: Sala de 12 · 4 equipos · Relevo · Velocidad
- *   corte 29: Sala de 12 · DÚO · Relevo · Velocidad
- *   corte 30: Sala de 6 · Colaboración
- *   corte 31: Sala de 6 · Jefe
- *   corte 32: Sala de 6 · 2 equipos · Equipo · Ítem
- *   corte 33: Sala de 6 · DÚO · Equipo · Ítem
- *   corte 34: Sala de 12 · 2 equipos · Equipo · Ítem
- *   corte 35: Sala de 12 · 4 equipos · Equipo · Ítem
- *   corte 36: Sala de 12 · DÚO · Equipo · Ítem
- *   corte 37: Sala de 6 · Personal · Ítem
- *   corte 38: Sala de 12 · Personal · Ítem
- *   corte 39: Sala de 6 · 2 equipos · Relevo · Ítem
- *   corte 40: Sala de 6 · DÚO · Relevo · Ítem
- *   corte 41: Sala de 12 · 4 equipos · Relevo · Ítem
- *   corte 42: Sala de 12 · DÚO · Relevo · Ítem
+ *   corte 21: Sala de 6 · 2 equipos · Equipo · Velocidad
+ *   corte 22: Sala de 6 · DÚO · Equipo · Velocidad
+ *   corte 23: Sala de 12 · 2 equipos · Equipo · Velocidad
+ *   corte 24: Sala de 12 · 4 equipos · Equipo · Velocidad
+ *   corte 25: Sala de 12 · DÚO · Equipo · Velocidad
+ *   corte 26: Sala de 6 · Personal · Velocidad
+ *   corte 27: Sala de 12 · Personal · Velocidad
+ *   corte 28: Sala de 6 · 2 equipos · Relevo · Velocidad
+ *   corte 29: Sala de 6 · DÚO · Relevo · Velocidad
+ *   corte 30: Sala de 12 · 4 equipos · Relevo · Velocidad
+ *   corte 31: Sala de 12 · DÚO · Relevo · Velocidad
+ *   corte 32: Sala de 6 · Colaboración
+ *   corte 33: Sala de 6 · Batalla de Jefes
+ *   corte 34: Sala de 12 · Batalla de Jefes
+ *   corte 35: Sala de 6 · 2 equipos · Equipo · Ítem
+ *   corte 36: Sala de 6 · DÚO · Equipo · Ítem
+ *   corte 37: Sala de 12 · 2 equipos · Equipo · Ítem
+ *   corte 38: Sala de 12 · 4 equipos · Equipo · Ítem
+ *   corte 39: Sala de 12 · DÚO · Equipo · Ítem
+ *   corte 40: Sala de 6 · Personal · Ítem
+ *   corte 41: Sala de 12 · Personal · Ítem
+ *   corte 42: Sala de 6 · 2 equipos · Relevo · Ítem
+ *   corte 43: Sala de 6 · DÚO · Relevo · Ítem
+ *   corte 44: Sala de 12 · 4 equipos · Relevo · Ítem
+ *   corte 45: Sala de 12 · DÚO · Relevo · Ítem
  */

@@ -47,8 +47,10 @@ def ok(cond, txt):
 # ═══ la ESPECIFICACIÓN (lo que pidió Eñeños con la maqueta A3): qué sala sale de cada combinación ═══════════════════
 def sala_de(tipo, jug, eq, relevo12=True):
     """(tipo, 6|12, equipos) de la sala que se crea: equipos = 'duo' | 2 | 4 | None (personal / colab / jefe)"""
-    if tipo in ("colab", "jefe"):
+    if tipo == "colab":
         return tipo, 6, None
+    if tipo == "jefe":                              # ★ 03-dic (Eñeños): Batalla de Jefes con 6 o 12, sin «equipos»
+        return tipo, jug, None
     if tipo == "relevo" and not relevo12:
         jug = 6
     if tipo == "personal":
@@ -75,9 +77,10 @@ def leer_textos(texto):
 def texto_esperado(m, t, j, e):
     """lo que tiene que decir el resumen de esa combinación (la sala que de verdad se crea)"""
     tipo, jug, eqs = sala_de(TIPOS[t], (6, 12)[j], (2, 4, "duo")[e])
-    nom_t = {"equipo": "Equipo", "relevo": "Relevo", "personal": "Personal", "colab": "Colaboración", "jefe": "Jefe"}[tipo]
+    nom_t = {"equipo": "Equipo", "relevo": "Relevo", "personal": "Personal", "colab": "Colaboración",
+             "jefe": "Batalla de Jefes"}[tipo]
     if tipo in ("colab", "jefe"):
-        return f"Sala de 6 · {nom_t}"
+        return f"Sala de {jug} · {nom_t}"
     modo = ("Velocidad", "Ítem")[m]
     if eqs is None:
         return f"Sala de {jug} · {nom_t} · {modo}"
@@ -97,7 +100,8 @@ def s1():
     for m in mal[:5]:
         print("     ·", m)
     ok(not mal, f"las 60 combinaciones muestran el resumen de la sala que se crea ({len(set(tabla.values()))} distintos)")
-    ok(len(set(tabla.values())) == 24 == len(textos), "son 24 salas (11 por modo + colaboración + jefe), cada una con su texto")
+    ok(len(set(tabla.values())) == 25 == len(textos),
+       "son 25 salas (11 por modo + colaboración + jefe de 6 y de 12), cada una con su texto")
     malo = dict(tabla)
     a, b = (1, 0, 1, 2), (1, 2, 1, 2)                     # ítem: dúo de 12 en equipo ↔ dúo de 12 en relevo
     malo[a], malo[b] = tabla[b], tabla[a]
@@ -122,7 +126,7 @@ static int g_s12_relevo = 1, g_s12w_jug = 0, g_s12w_eq = 0;
 %s
 %s
 int main(void) {
-    static const int BASE[5] = { 0x02, 0x00, 0x10, 0x00, 0x00 };   /* el FF10 del juego: equipo 0x02 · relevo 0x10 */
+    static const int BASE[5] = { 0x02, 0x00, 0x10, 0x00, 0x02 };   /* el FF10: equipo 0x02 · relevo 0x10 · jefe con 0x02 (el peor caso) */
     for (int rel = 0; rel < 2; rel++) for (int t = 0; t < 5; t++) for (int j = 0; j < 2; j++) for (int e = 0; e < 3; e++) {
         g_s12_relevo = rel; g_s12w_jug = j; g_s12w_eq = e;
         s12w_normalizar(t);
@@ -163,13 +167,15 @@ def errores_c(filas):
         d = bytes([bits])
         doce, cuatro, duo = pide_doce(d), pide_cuatro(d), pide_duo(d)
         lee = (tipo, 12 if doce else 6, "duo" if duo else 4 if cuatro else (2 if tipo in ("equipo", "relevo") else None))
-        if tipo in ("colab", "jefe"):
+        if tipo == "colab":
             lee = (tipo, 6, None) if not (doce or cuatro or duo) else ("MAL", bits)
+        if tipo == "jefe":
+            lee = (tipo, 12 if doce else 6, None) if not (cuatro or duo) else ("MAL", bits)
         if lee != esp:
             mal.append(f"{tipo} {(6, 12)[j]} eq{e} relevo12={rel}: el server lee {lee}, se pidió {esp}")
         # lo marcado nunca queda apagado
         marcadas = ({0, 1} - {1 - jn}) | ({2 + en} if tipo in ("equipo", "relevo") else set())
-        if tipo not in ("colab", "jefe") and any(off >> k & 1 for k in marcadas):
+        if tipo != "colab" and any(off >> k & 1 for k in marcadas):
             mal.append(f"{tipo} {(6, 12)[j]} eq{e}: una casilla marcada se ve apagada (off={off:05b})")
     return mal
 
@@ -196,6 +202,9 @@ def s2(exigir):
     roto = src.replace("if (eq == 2) flags |= S12_FLAG_DUO;", "if (eq == 2) flags |= S12_FLAG_CUATRO;")
     ok(roto != src, "(el revés encontró la línea del DÚO en sala12.c)")
     ok(bool(errores_c(correr_c(roto, z))), "⟲ el revés: con DÚO → «4 equipos» en la dll, el server lee otra sala")
+    roto2 = src.replace("tipo != 1 && tipo != 4 && (flags & 0x12)", "tipo != 1 && (flags & 0x12)")
+    ok(roto2 != src, "(el revés encontró la regla de Jefe en sala12.c)")
+    ok(bool(errores_c(correr_c(roto2, z))), "⟲ el revés: si Jefe dejara pasar los bits de equipos, el server leería un DÚO")
 
 
 def main():

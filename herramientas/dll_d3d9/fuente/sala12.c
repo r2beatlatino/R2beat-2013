@@ -68,7 +68,9 @@ static int s12_tocado(const char *nombre)
  *   uno; las que no valen se ven APAGADAS, no se esconden) + la línea de resumen con los patines (un corte por
  *   combinación, S12W_RESUMEN). Lo de la columna de la izquierda (tipo) y MODO lo sigue manejando el juego.
  *   Las reglas (las mismas que ventana_real.normalizar, que arma la tabla):
- *     · Colaboración / Jefe → JUGADORES y EQUIPOS apagados (va sin 0x80/0x40/0x20)
+ *     · Colaboración → JUGADORES y EQUIPOS apagados (va sin 0x80/0x40/0x20)
+ *     · ★ Batalla de Jefes (Eñeños, 03-dic: «que se pueda seleccionar junto a 6 o 12»): JUGADORES sí (12 = 0x80),
+ *       EQUIPOS apagado (rojo contra azul con capitanes; nunca 0x40 ni 0x20)
  *     · Personal → EQUIPOS apagado (12 = todos contra todos)
  *     · «4 equipos» sólo en 12 (tocarlo con la de 6 pasa a 12)
  *     · Relevo + 12 → «4 equipos» o DÚO («2 equipos» apagado); [sala12] relevo=0 → relevo sólo de 6
@@ -87,9 +89,9 @@ static int s12w_tipo(BYTE *self)           /* [+0x10] 0 equipo · 1 personal · 
 
 static int s12w_apagada(int k, int tipo)
 {
-    if (tipo >= 3) return 1;                                   /* colaboración / jefe */
+    if (tipo == 3) return 1;                                   /* colaboración */
     if (k == 1 && tipo == 2 && !g_s12_relevo) return 1;          /* relevo de 12 apagado por el ini */
-    if (k >= 2 && tipo == 1) return 1;                          /* personal: sin equipos */
+    if (k >= 2 && (tipo == 1 || tipo == 4)) return 1;           /* personal / jefe: sin equipos */
     if (k == 3 && !g_s12w_jug) return 1;                        /* «4 equipos» sólo en 12 */
     if (k == 2 && tipo == 2 && g_s12w_jug) return 1;            /* relevo de 12: 4 equipos o dúo */
     return 0;
@@ -132,7 +134,7 @@ static int __fastcall s12_mensaje(BYTE *self, void *nada, int a, int b, int c, i
         if (s12_tocado(S12W_RUI_BASE[q])) k = q;
     if (k >= 0) {
         int tipo = s12w_tipo(self), vale = 1;
-        if (tipo >= 3) {                                       /* desde colaboración / jefe: pasa a Velocidad */
+        if (tipo == 3 || (tipo == 4 && k >= 2)) {              /* desde colaboración (o jefe tocando EQUIPOS): Velocidad */
             ((F_S12_INT)S12V(0x4BC340))(self, NULL, 2);
             tipo = s12w_tipo(self);
         }
@@ -183,9 +185,9 @@ static void __fastcall s12_abrir(BYTE *self)
 /* los bits del FF10 según la ventana (aparte, para la prueba del banco) */
 static int s12w_bits(int flags, int tipo, int jug, int eq)
 {
-    if (tipo >= 3) return flags;
+    if (tipo == 3) return flags;                              /* colaboración: como siempre */
     if (jug) flags |= S12_FLAG;
-    if (tipo != 1 && (flags & 0x12)) {                        /* equipo (0x02) o relevo (0x10) */
+    if (tipo != 1 && tipo != 4 && (flags & 0x12)) {           /* equipo (0x02) o relevo (0x10); jefe NO */
         if (eq == 2) flags |= S12_FLAG_DUO;
         else if (eq == 1 && jug) flags |= S12_FLAG_CUATRO;
     }

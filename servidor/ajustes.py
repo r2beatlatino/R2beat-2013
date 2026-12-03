@@ -5481,6 +5481,9 @@ DOCE_GANA_CON = 3
 #   ventana de crear sala con el bit 0x20 del FF10 (libre: el juego usa 0x01 velocidad, 0x02 equipo, 0x10 relevo;
 #   nuestros 0x40 «4 equipos» y 0x80 «12 jugadores»). Va con batalla en equipo o con relevo.
 DUO_ACTIVO = True
+# ★ 03-dic · BATALLA DE JEFES DE 12 (Eñeños: «que se pueda seleccionar junto a 6 o 12»): con el 0x80 la sala de jefe nace
+#   de 12 (6 contra 6 con un capitán por equipo). False = el jefe sigue siendo sólo de 6 (como hasta el 03-dic).
+JEFE_DOCE = True
 DUO_POR_EQUIPO = 2                       # el tamaño del equipo: para arrancar, cada equipo con gente tiene que estar completo
 DUO_MIN_EQUIPOS = 2                      # y al menos 2 equipos completos
 DUO_GANA_CON = 2                         # la victoria: el 1.º equipo que mete a sus 2 en la meta (como el 12: «el 1.º que mete a sus 3»)
