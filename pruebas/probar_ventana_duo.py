@@ -47,8 +47,8 @@ def ok(cond, txt):
 # ═══ la ESPECIFICACIÓN (lo que pidió Eñeños con la maqueta A3): qué sala sale de cada combinación ═══════════════════
 def sala_de(tipo, jug, eq, relevo12=True):
     """(tipo, 6|12, equipos) de la sala que se crea: equipos = 'duo' | 2 | 4 | None (personal / colab / jefe)"""
-    if tipo == "colab":
-        return tipo, 6, None
+    if tipo == "colab":                             # ★ 03-dic (Eñeños): «que el cooperativo permita marcar 6 y 12»
+        return tipo, jug, None
     if tipo == "jefe":                              # ★ 03-dic (Eñeños): Batalla de Jefes con 6 o 12, sin «equipos»
         return tipo, jug, None
     if tipo == "relevo" and not relevo12:
@@ -102,8 +102,8 @@ def s1():
     for m in mal[:5]:
         print("     ·", m)
     ok(not mal, f"las 60 combinaciones muestran el resumen de la sala que se crea ({len(set(tabla.values()))} distintos)")
-    ok(len(set(tabla.values())) == 25 == len(textos),
-       "son 25 salas (11 por modo + colaboración + jefe de 6 y de 12), cada una con su texto")
+    ok(len(set(tabla.values())) == 26 == len(textos),
+       "son 26 salas (11 por modo + colaboración y jefe de 6 y de 12), cada una con su texto")
     malo = dict(tabla)
     a, b = (1, 0, 1, 2), (1, 2, 1, 2)                     # ítem: dúo de 12 en equipo ↔ dúo de 12 en relevo
     malo[a], malo[b] = tabla[b], tabla[a]
@@ -170,14 +170,14 @@ def errores_c(filas):
         doce, cuatro, duo = pide_doce(d), pide_cuatro(d), pide_duo(d)
         lee = (tipo, 12 if doce else 6, "duo" if duo else 4 if cuatro else (2 if tipo in ("equipo", "relevo") else None))
         if tipo == "colab":
-            lee = (tipo, 6, None) if not (doce or cuatro or duo) else ("MAL", bits)
+            lee = (tipo, 12 if doce else 6, None) if not (cuatro or duo) else ("MAL", bits)
         if tipo == "jefe":
             lee = (tipo, 12 if doce else 6, None) if not (cuatro or duo) else ("MAL", bits)
         if lee != esp:
             mal.append(f"{tipo} {(6, 12)[j]} eq{e} relevo12={rel}: el server lee {lee}, se pidió {esp}")
         # lo marcado nunca queda apagado
         marcadas = ({0, 1} - {1 - jn}) | ({2 + en} if tipo in ("equipo", "relevo") else set())
-        if tipo != "colab" and any(off >> k & 1 for k in marcadas):
+        if any(off >> k & 1 for k in marcadas):
             mal.append(f"{tipo} {(6, 12)[j]} eq{e}: una casilla marcada se ve apagada (off={off:05b})")
     return mal
 
@@ -207,6 +207,9 @@ def s2(exigir):
     roto2 = src.replace("tipo != 1 && tipo != 4 && (flags & 0x12)", "tipo != 1 && (flags & 0x12)")
     ok(roto2 != src, "(el revés encontró la regla de Jefe en sala12.c)")
     ok(bool(errores_c(correr_c(roto2, z))), "⟲ el revés: si Jefe dejara pasar los bits de equipos, el server leería un DÚO")
+    roto3 = src.replace("if (tipo == 3) return jug ? flags | S12_FLAG : flags;", "if (tipo == 3) return flags;")
+    ok(roto3 != src, "(el revés encontró la regla de Colaboración en sala12.c)")
+    ok(bool(errores_c(correr_c(roto3, z))), "⟲ el revés: la colaboración de antes (siempre de 6) no da la de 12 que se pidió")
 
 
 def main():

@@ -328,6 +328,35 @@ with salas._mesa_lock:
     salas.OCUPACION.pop(rj, None)
     salas.OCUPACION.pop(rj6, None)
 
+print("§15 el cooperativo de 12: el tablero de premios tiene 12 cajas (la d3d9 dibuja 12: cofres12.c)")
+from collections import Counter                                         # noqa: E402
+from servidor.ajustes import CHASE_CAJA_PREMIOS, CHASE_GORILA_CAJAS     # noqa: E402
+rco12 = sala(doce=True)
+rco6 = sala()
+_cdc = LC.COOP_DOCE_CAJAS
+LC.COOP_DOCE_CAJAS = True                                               # (la prueba es del tablero de 12, apagado por defecto)
+_t12 = LC._tablero_de_la_sala({}, rco12)
+_t6 = LC._tablero_de_la_sala({}, rco6)
+ok(len(_t12) == 12 and Counter((a, b) for a, b, _c in _t12) == Counter(list(CHASE_CAJA_PREMIOS) * 2),
+   f"12 cajas: cada premio dos veces ({len(_t12)})")
+ok(2 * CHASE_GORILA_CAJAS[0] <= sum(c for *_x, c in _t12) <= 2 * CHASE_GORILA_CAJAS[1],
+   f"y el doble de monedas gorila ({sum(c for *_x, c in _t12)})")
+ok(len(_t6) == 6 and len(LC._tablero_de_la_sala({})) == 6, "⟲ la sala de 6 (y sin sala) sigue con 6 cajas")
+_cd = LC.COOP_DOCE
+LC.COOP_DOCE = False
+ok(len(LC._tablero_de_la_sala({}, rco12)) == 6, "⟲ con COOP_DOCE apagado, la de 12 vuelve a 6 cajas")
+LC.COOP_DOCE = _cd
+_car = {}
+ok(LC._tablero_de_la_sala(_car, rco12) is LC._tablero_de_la_sala(_car, rco12), "el tablero se sortea UNA vez por sala")
+LC.COOP_DOCE_CAJAS = _cdc
+ok(len(LC._tablero_de_la_sala({}, rco12)) == (12 if _cdc else 6), f"y por defecto (COOP_DOCE_CAJAS={_cdc}): la pantalla de 6")
+
+print("§16 el minijuego del cooperativo de 12: el puntaje del asiento 6 no es el disparador [06]")
+ok([LC.clave_ff10f(k) for k in range(12)] == [0, 1, 2, 3, 4, 5, 0x7F, 7, 8, 9, 10, 11],
+   "el asiento 6 va con la clave 0x7F; los demás con su asiento")
+_claves = [LC.clave_ff10f(k) for k in range(12)]
+ok(6 not in _claves and len(set(_claves)) == 12, "⟲ ninguna clave es 6 (el disparador) y no se pisan entre sí (12 en el mapa)")
+
 salas.poner_duo(r6, False)
 ok(salas.equipos_fijos(r6) is None and salas.equipo_de(r6, 1) == 1 and salas.equipo_de(r6, 3) == 2,
    "⟲ apagar el dúo: la sala vuelve a 3 contra 3")

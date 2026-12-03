@@ -20,6 +20,8 @@ from .ajustes import (
     CAMPANA_MONEDA,
     CHASE_CAJA_PREMIOS,
     CHASE_GORILA_CAJAS,
+    COOP_DOCE,
+    COOP_DOCE_CAJAS,
     CHASE_EXPERIMENTAL,
     CHASE_EXP_ACERCA_AL_MEJOR,
     CHASE_EXP_DERROTA,
@@ -2385,6 +2387,21 @@ def coop_puede_arrancar(st):
             FF36_COMPOSICION)
 
 
+FF10F_CLAVE_ASIENTO_6 = 0x7F
+
+
+def clave_ff10f(slot):
+    """La clave del puntaje de un asiento en el FF10F S→C `[clave][puntaje]`.
+
+    ★ 03-dic · EL COOPERATIVO DE 12: el cliente (0x56B590) lee `[06]` como el DISPARADOR («resolver ya», 0x569A40), no
+    como el asiento 6. Con 12, el puntaje del asiento 6 arrancaba la resolución antes de tiempo y nunca entraba a su
+    mapa (el server contaba N puntajes y los clientes N−1: veredictos distintos, como la «ronda fantasma»). La regla del
+    cliente es `aciertos × 2 >= tamaño del mapa` (0x56FA30 / 0x5708C0): cuenta CLAVES, no asientos ⇒ al 6 se lo manda con
+    otra clave (0x7F, fuera de 0..11) y cuenta igual. Lo único que se pierde: el del asiento 6 no ve la animación de su
+    propio resultado (el cliente la prende si la clave == su asiento). El disparador `[06][00]` no se toca."""
+    return FF10F_CLAVE_ASIENTO_6 if slot == 6 else slot & 0xFF
+
+
 def h_30_ff24(st, cmd, data):
     # rama original:  cmd == 36
     antitrampa.al_listo(st)                   # ★ 18-nov: el «iniciar» del anfitrión (auto inicio = siempre igual)
@@ -3043,7 +3060,7 @@ def h_38_ff10f(st, cmd, data):
     #   seguí corriendo; la otra instancia dejó de correr pero no recibió cartel" — el
     #   cartel esperaba al que nunca terminaba.
     for _c in _dest10f:
-        _c.send_ff55(0x10F, bytes([_mislot & 0xFF, _score & 0xFF]),
+        _c.send_ff55(0x10F, bytes([clave_ff10f(_mislot), _score & 0xFF]),
                      name=f"FF10F slot={_mislot} score={_score}")
     # ★★★ EL TOKEN DE RONDA — arreglo del 2026-09-02.
     #   ⛔ El guard de antes (`any(chase_disparado)`) NO servía para nada: la misma función
@@ -3132,7 +3149,7 @@ def h_38_ff10f(st, cmd, data):
                     _pt = CHASE_RELLENO_PUNTAJE
                 _pt &= 0xFF
                 for _d in vivos:
-                    _d.send_ff55(0x10F, bytes([_sl & 0xFF, _pt]),
+                    _d.send_ff55(0x10F, bytes([clave_ff10f(_sl), _pt]),
                                  name=f"FF10F slot={_sl} score={_pt} (RELLENO)")
                 if _c is not None:
                     _c.chase_score = _pt
@@ -3525,8 +3542,12 @@ def _tope_apertura(rid, slot, conn):
     _t.start()
 
 
-def _tablero_de_la_sala(car):
-    """El tablero de 6 cajas de ESTA corrida. Se sortea UNA vez y lo comparten todos.
+def _tablero_de_la_sala(car, rid=None):
+    """El tablero de 6 cajas de ESTA corrida (★ 12 en el cooperativo de 12). Se sortea UNA vez y lo comparten todos.
+
+    ★ 03-dic · EL COOPERATIVO DE 12 (Eñeños: «solamente no pagaba el cofre»): el cliente paga una caja sólo si es SUYA
+      y su pantalla tenía 6 ⇒ del 7.º en adelante no cobraba. La d3d9 (cofres12.c) arma 12 cajas en la sala de 12; acá
+      el tablero tiene 12: cada premio dos veces, y el doble de monedas gorila (`COOP_DOCE_CAJAS`).
 
     ⚠ Llamar SIEMPRE con `_mesa_lock` tomado: `car` es la entrada viva de `CARRERAS`.
 
@@ -3541,9 +3562,10 @@ def _tablero_de_la_sala(car):
     _prem = car.get("cajas")
     if _prem:
         return _prem
-    _pares = list(CHASE_CAJA_PREMIOS)
+    _doce = COOP_DOCE and COOP_DOCE_CAJAS and rid is not None and grande_de(rid) == 12
+    _pares = list(CHASE_CAJA_PREMIOS) * (2 if _doce else 1)
     random.shuffle(_pares)
-    _cuantas = random.randint(*CHASE_GORILA_CAJAS)
+    _cuantas = random.randint(*CHASE_GORILA_CAJAS) * (2 if _doce else 1)
     _con = set(random.sample(range(len(_pares)), min(_cuantas, len(_pares))))
     _prem = [(_rc, _xp, 1 if _i in _con else 0)
              for _i, (_rc, _xp) in enumerate(_pares)]
@@ -3688,7 +3710,7 @@ def h_39_ff10e(st, cmd, data):
         with _mesa_lock:
             if _rid04 is not None:
                 _car04 = CARRERAS.setdefault(_rid04, {})
-                _premios = _tablero_de_la_sala(_car04)
+                _premios = _tablero_de_la_sala(_car04, _rid04)
                 _abiertas = _car04.setdefault("cajas_abiertas", {})
             else:
                 # Sin sala (un jugador suelto) el estado vive en la conexión, que acá SÍ es la
@@ -3842,7 +3864,7 @@ def h_39_ff10e(st, cmd, data):
         _rid10e = getattr(st, "room_id", None)
         with _mesa_lock:
             _car10e = CARRERAS.setdefault(_rid10e, {}) if _rid10e is not None else {}
-            _premios = _tablero_de_la_sala(_car10e) if _rid10e is not None else None
+            _premios = _tablero_de_la_sala(_car10e, _rid10e) if _rid10e is not None else None
             if _premios is None:                      # sin sala: el tablero vive en la conexión
                 _premios = getattr(st, "chase_premios", None)
                 if not _premios:

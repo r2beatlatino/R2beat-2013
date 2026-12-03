@@ -89,7 +89,7 @@ static int s12w_tipo(BYTE *self)           /* [+0x10] 0 equipo · 1 personal · 
 
 static int s12w_apagada(int k, int tipo)
 {
-    if (tipo == 3) return 1;                                   /* colaboración */
+    if (tipo == 3) return k >= 2;                              /* colaboración: ★ 03-dic 6 o 12 (Eñeños), sin equipos */
     if (k == 1 && tipo == 2 && !g_s12_relevo) return 1;          /* relevo de 12 apagado por el ini */
     if (k >= 2 && (tipo == 1 || tipo == 4)) return 1;           /* personal / jefe: sin equipos */
     if (k == 3 && !g_s12w_jug) return 1;                        /* «4 equipos» sólo en 12 */
@@ -134,7 +134,7 @@ static int __fastcall s12_mensaje(BYTE *self, void *nada, int a, int b, int c, i
         if (s12_tocado(S12W_RUI_BASE[q])) k = q;
     if (k >= 0) {
         int tipo = s12w_tipo(self), vale = 1;
-        if (tipo == 3 || (tipo == 4 && k >= 2)) {              /* desde colaboración (o jefe tocando EQUIPOS): Velocidad */
+        if ((tipo == 3 || tipo == 4) && k >= 2) {              /* colaboración o jefe tocando EQUIPOS: a Velocidad */
             ((F_S12_INT)S12V(0x4BC340))(self, NULL, 2);
             tipo = s12w_tipo(self);
         }
@@ -185,7 +185,7 @@ static void __fastcall s12_abrir(BYTE *self)
 /* los bits del FF10 según la ventana (aparte, para la prueba del banco) */
 static int s12w_bits(int flags, int tipo, int jug, int eq)
 {
-    if (tipo == 3) return flags;                              /* colaboración: como siempre */
+    if (tipo == 3) return jug ? flags | S12_FLAG : flags;     /* colaboración: ★ 03-dic de 6 o de 12, sin equipos */
     if (jug) flags |= S12_FLAG;
     if (tipo != 1 && tipo != 4 && (flags & 0x12)) {           /* equipo (0x02) o relevo (0x10); jefe NO */
         if (eq == 2) flags |= S12_FLAG_DUO;

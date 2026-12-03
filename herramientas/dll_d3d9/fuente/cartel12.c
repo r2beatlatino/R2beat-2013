@@ -94,6 +94,9 @@ static const char *k12_nombre(int e)
 static WORD     g_k12_cancion = 0;
 static char     g_k12_titulo[64];
 static int      g_k12_n = 0;
+/* ★ 03-dic · el cooperativo de 12: la pantalla de COFRES (0x57DFC0) la dibuja el tablero de fábrica; cuando se arma
+ *   (cofres12.c la anota con la carrera), el nuestro se corre (Eñeños: «la selección de cofres no empezó, sólo el cartel»). */
+static volatile DWORD g_k12_cofres_de = (DWORD)-1;
 static K12_FILA g_k12_f[12];
 static DWORD    g_k12_serie = 0;               /* sube con cada cola leída */
 static DWORD    g_k12_de_carrera = 0xFFFFFFFF; /* el g_gr_carreras de esa cola */
@@ -731,7 +734,7 @@ static void k12_tras(BYTE *t, int cual)
     /* ★ 03-dic: y el DÚO DE 6 (la cola «EN» con equipos de 2): el cartel de fábrica es de 2 equipos («RED TEAM VS BLUE
      *   TEAM», filas rojo / azul) — medido en pantalla con 3 equipos: el verde salía rosa y el marcador de 2 */
     int nuestro = g_k12_activo && (g_gr_puesto > 6 || (g_k12_tam == 2 && g_k12_cuatro == 3)) && g_k12_n > 0
-                  && g_k12_de_carrera == g_gr_carreras;
+                  && g_k12_de_carrera == g_gr_carreras && g_k12_cofres_de != g_gr_carreras;
     if (nuestro && g_k12_tapar && g_k12_img != -1) {          /* ★ el nuestro REEMPLAZA al de fábrica */
         k12_dibujar(t, cual);
         if (g_k12_img == 1) return;

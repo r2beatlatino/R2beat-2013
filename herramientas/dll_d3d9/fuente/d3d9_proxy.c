@@ -2620,6 +2620,7 @@ static int escribir_bytes(DWORD va, const BYTE *espera, const BYTE *nuevo, int n
 #include "transmision.c"
 #include "repeticion.c"          /* ★ 17-oct: el que mira repite la posición REAL de los vecinos (la opción B) */
 #include "dados12.c"            /* ★ 13-oct: 12 + ítem, la cola de dados de 6 */
+#include "cofres12.c"          /* ★ 03-dic: los 12 cofres del cooperativo de 12 */
 #include "relevo12.c"           /* ★ 14-oct: el relevo de 12, el motor a 4 equipos (RELEVO_12.md) */
 #include "globo_combo.c"        /* ★ 14-oct: el globo del combo sobre el que corre (relevo / espectador) */
 #include "en_vivo_real.c"       /* ★ 26-nov: las fallas de los rivales, en vivo (sub 0x73) */
@@ -2893,6 +2894,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD razon, LPVOID reservado)
     transmision_iniciar();
     repeticion_iniciar();
     dados12_iniciar();
+    cofres12_iniciar();
     relevo12_iniciar();
     globo_combo_iniciar();
     en_vivo_real_iniciar();          /* ★ 26-nov: después del globo y de la calculadora */

@@ -13,13 +13,13 @@ static const unsigned char S12W_RESUMEN[2][5][2][3] = {
   { { { 21, 21, 22 }, { 23, 24, 25 } },
     { { 26, 26, 26 }, { 27, 27, 27 } },
     { { 28, 28, 29 }, { 30, 30, 31 } },
-    { { 32, 32, 32 }, { 32, 32, 32 } },
-    { { 33, 33, 33 }, { 34, 34, 34 } } },
-  { { { 35, 35, 36 }, { 37, 38, 39 } },
-    { { 40, 40, 40 }, { 41, 41, 41 } },
-    { { 42, 42, 43 }, { 44, 44, 45 } },
-    { { 32, 32, 32 }, { 32, 32, 32 } },
-    { { 33, 33, 33 }, { 34, 34, 34 } } }
+    { { 32, 32, 32 }, { 33, 33, 33 } },
+    { { 34, 34, 34 }, { 35, 35, 35 } } },
+  { { { 36, 36, 37 }, { 38, 39, 40 } },
+    { { 41, 41, 41 }, { 42, 42, 42 } },
+    { { 43, 43, 44 }, { 45, 45, 46 } },
+    { { 32, 32, 32 }, { 33, 33, 33 } },
+    { { 34, 34, 34 }, { 35, 35, 35 } } }
 };
 /* lo que dice cada corte del resumen (lo lee pruebas/probar_ventana_duo.py):
  *   corte 21: Sala de 6 · 2 equipos · Equipo · Velocidad
@@ -34,17 +34,18 @@ static const unsigned char S12W_RESUMEN[2][5][2][3] = {
  *   corte 30: Sala de 12 · 4 equipos · Relevo · Velocidad
  *   corte 31: Sala de 12 · DÚO · Relevo · Velocidad
  *   corte 32: Sala de 6 · Colaboración
- *   corte 33: Sala de 6 · Batalla de Jefes
- *   corte 34: Sala de 12 · 4 equipos · Batalla de Jefes
- *   corte 35: Sala de 6 · 2 equipos · Equipo · Ítem
- *   corte 36: Sala de 6 · DÚO · Equipo · Ítem
- *   corte 37: Sala de 12 · 2 equipos · Equipo · Ítem
- *   corte 38: Sala de 12 · 4 equipos · Equipo · Ítem
- *   corte 39: Sala de 12 · DÚO · Equipo · Ítem
- *   corte 40: Sala de 6 · Personal · Ítem
- *   corte 41: Sala de 12 · Personal · Ítem
- *   corte 42: Sala de 6 · 2 equipos · Relevo · Ítem
- *   corte 43: Sala de 6 · DÚO · Relevo · Ítem
- *   corte 44: Sala de 12 · 4 equipos · Relevo · Ítem
- *   corte 45: Sala de 12 · DÚO · Relevo · Ítem
+ *   corte 33: Sala de 12 · Colaboración
+ *   corte 34: Sala de 6 · Batalla de Jefes
+ *   corte 35: Sala de 12 · 4 equipos · Batalla de Jefes
+ *   corte 36: Sala de 6 · 2 equipos · Equipo · Ítem
+ *   corte 37: Sala de 6 · DÚO · Equipo · Ítem
+ *   corte 38: Sala de 12 · 2 equipos · Equipo · Ítem
+ *   corte 39: Sala de 12 · 4 equipos · Equipo · Ítem
+ *   corte 40: Sala de 12 · DÚO · Equipo · Ítem
+ *   corte 41: Sala de 6 · Personal · Ítem
+ *   corte 42: Sala de 12 · Personal · Ítem
+ *   corte 43: Sala de 6 · 2 equipos · Relevo · Ítem
+ *   corte 44: Sala de 6 · DÚO · Relevo · Ítem
+ *   corte 45: Sala de 12 · 4 equipos · Relevo · Ítem
+ *   corte 46: Sala de 12 · DÚO · Relevo · Ítem
  */
