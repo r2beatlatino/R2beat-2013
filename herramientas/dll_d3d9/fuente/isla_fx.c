@@ -99,6 +99,24 @@
  *     de cada dibujo, devuelta a la escena con el ancla: fx_al_md9). La parte va con OTRO sombreador y sus perillas
  *     ([<sombreador>@<textura>~parte]) y no hereda la exclusión del brillo.
  *
+ * ★ 30-nov · LA SALA DE NAVIDAD (club_chatting, rnr_ui_bg/2012_club/: la «casita de dulces» con la luz horneada).
+ *   Lo que tiene que brillar y moverse ahí trae textura propia (Nocull_xb_focos, _fuego, _llamita, _estrella) y va con
+ *   el MISMO perfil: «nocull_xb_focos = emisivo» en [texturas] y sus perillas en [emisivo@nocull_xb_focos]. La marca
+ *   ya era por nombre (cualquier carpeta); lo nuevo es que un dibujo de la sala NO cuenta como «la isla»:
+ *     · no mueve el tick de la isla (ni el near 100, ni la visita de las campanillas), ni la calidad AUTO (medir en la
+ *       sala con gente bajaría la calidad de la isla y se guardaría en isla_fx_auto.txt), ni el reparto de las luces
+ *       puntuales (son de la isla: su histéresis queda como estaba), ni la VP de los resplandores;
+ *     · el brillo (bloom) sí corre en la sala, pero un cuadro SÓLO de la sala no dibuja los resplandores de la luna, el
+ *       sol y la estrella del cartel (sus centros son de la escena de la isla: caerían en cualquier lado de la sala) y
+ *       usa sus propias perillas si están: [brillo] umbral_sala / rodilla_sala / intensidad_sala (si no, las de la isla);
+ *     · las texturas de la sala que están en el perfil llevan su cadena de MIPS como las de la isla (los foquitos son
+ *       sprites de 30 u ≈ 14 píxeles: sin mips titilan al mover la cámara).
+ *   Qué es «de la sala»: la RUTA con que la cargó el juego empieza con rnr_ui_bg/2012_club/ (fx_es_de_la_sala). No se
+ *   usa la detección de npc_globos.c (la textura Nocull_xm_maqueta): la carpeta + el nombre en el perfil alcanzan y no
+ *   dependen de que la maqueta siga en el pak.
+ *       [isla_fx] sala=1          ; 0 = las texturas de rnr_ui_bg/2012_club/ NO se marcan (la sala como siempre)
+ *       [isla_fx] sala_brillo=1   ; 0 = en la sala, sin brillo (los emisivos sí)
+ *
  * ★ La lógica pura (perfil, nombres, etapa 0, matrices, tabla de marcas) se prueba SIN el juego en
  *   herramientas/dll_d3d9/banco/banco_isla_fx.c (lo arma y corre pruebas/probar_isla_fx.py). */
 
@@ -249,6 +267,9 @@ typedef struct {
     /* ★ turno 12 · [zsesgo]: «textura = depthbias, slopescaledepthbias» (D3DRS_DEPTHBIAS / SLOPESCALEDEPTHBIAS) */
     float zsesgo[FX_MAX_TEX][2];
     int   tiene_zsesgo[FX_MAX_TEX], nzsesgo;
+    /* ★ 30-nov · el brillo de un cuadro SÓLO de la sala de Navidad: umbral, rodilla, intensidad ([brillo] *_sala; de
+     *   fábrica las mismas de la isla) */
+    float brillo_sala[3];
 } FX_PERFIL;
 
 /* ★ los valores de FÁBRICA de c2..c9: los de la NOCHE del perfil.ini que se entrega (una perilla que falta o está mal
@@ -360,6 +381,33 @@ static int fx_perfil_buscar(const FX_PERFIL *pf, const char *base)
     for (int i = 0; i < pf->ntex; i++)
         if (lstrcmpA(pf->tex[i], base) == 0) return i;
     return -1;
+}
+
+/* ★ 30-nov · ¿la textura es de la SALA DE NAVIDAD? = su ruta (la que arma el juego: carpeta del .md9 + material)
+ *   empieza con «rnr_ui_bg/2012_club/», sin mirar mayúsculas y con «\» o «/». Sólo la carpeta: el nombre lo mira el
+ *   perfil. */
+static int fx_es_de_la_sala(const char *ruta)
+{
+    static const char carpeta[] = "rnr_ui_bg/2012_club/";
+    if (!ruta) return 0;
+    for (int i = 0; carpeta[i]; i++) {
+        char c = ruta[i];
+        if (!c) return 0;
+        if (c == '\\') c = '/';
+        if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
+        if (c != carpeta[i]) return 0;
+    }
+    return 1;
+}
+
+/* ★ 30-nov · ¿se marca la textura que acaba de cargar el juego? `idx` = su lugar en el perfil (−1 = no está),
+ *   `de_sala` = fx_es_de_la_sala(ruta), `sala` = [isla_fx] sala. Lo de la isla (y de cualquier otra carpeta) queda
+ *   EXACTAMENTE como antes: está en el perfil ⇒ se marca. */
+static int fx_marca_decide(int idx, int de_sala, int sala)
+{
+    if (idx < 0) return 0;
+    if (de_sala && !sala) return 0;
+    return 1;
 }
 
 static int fx_sombra_por_nombre(const char *s)
@@ -524,6 +572,12 @@ static int fx_leer_perfil(const char *ini, int noche, FX_PERFIL *pf)
     fx_perilla_anotar(pf, "brillo", "saturacion", fx_perilla(ini, "brillo", "saturacion", noche, &pf->brillo_sat, 1));
     fx_perilla_anotar(pf, "brillo", "tinte", fx_perilla(ini, "brillo", "tinte", noche, pf->brillo_tinte, 3));
     if (pf->brillo_rodilla < 0.001f) pf->brillo_rodilla = 0.001f;
+    /* ★ 30-nov · el brillo de la sala de Navidad: sin las *_sala, el mismo de la isla */
+    pf->brillo_sala[0] = pf->brillo_umbral; pf->brillo_sala[1] = pf->brillo_rodilla; pf->brillo_sala[2] = pf->brillo_int;
+    fx_perilla_anotar(pf, "brillo", "umbral_sala", fx_perilla(ini, "brillo", "umbral_sala", noche, &pf->brillo_sala[0], 1));
+    fx_perilla_anotar(pf, "brillo", "rodilla_sala", fx_perilla(ini, "brillo", "rodilla_sala", noche, &pf->brillo_sala[1], 1));
+    fx_perilla_anotar(pf, "brillo", "intensidad_sala", fx_perilla(ini, "brillo", "intensidad_sala", noche, &pf->brillo_sala[2], 1));
+    if (pf->brillo_sala[1] < 0.001f) pf->brillo_sala[1] = 0.001f;
     /* ★ turno 2: las texturas que NO brillan (la estrella, el sol y la luna del cartel se quemaban: «amarillo plano,
      *   tapa WEIMAR»). DIFERIR = su dibujo se guarda y se hace DESPUÉS del brillo (exacto); TOPE = su color se achica
      *   para que no pase el umbral (por si diferir diera problemas). */
@@ -1560,7 +1614,35 @@ static long g_fx_n_ps_ajeno = 0;
 static float g_fx_brillo_suave = 0.5f;                   /* ★ turno 10: [isla_fx] brillo_suave (0 = sin mezcla en el tiempo) */
 static int  g_fx_trazar = 0, g_fx_traza_estado = 0;      /* ★ turno 11: la traza (ver «LA TRAZA DEL PARPADEO») */
 static void fx_nombre_anotar(void *tex, const char *base);
+static void ng_textura(const char *base);              /* ★ 29-nov: los globos de la sala de Navidad (npc_globos.c) */
+static const float *ng_matriz(DWORD estado, const float *m);
+static void ng_present(void *dev);
+static void ng_zona_iniciar(void);
+static int  ng_antes_dip(void *dev, UINT nv, UINT pc);   /* ★ etapa 4: la reacción al clic */
+static void ng_despues_dip(void *dev, int ngr, int t, DWORD tipo, INT base, UINT minimo, UINT nv, UINT ini, UINT n);
 static int  g_fx_nom_isla_ahora = 0;                     /* ★ turno 12: la textura que se anota es de la isla */
+/* ★ 30-nov · LA SALA DE NAVIDAD (ver la cabecera): [isla_fx] sala / sala_brillo, qué entradas del perfil se cargaron de
+ *   rnr_ui_bg/2012_club/ y lo que se cuenta para el log (una línea por segundo en la sala, las primeras) */
+static int  g_fx_sala = 1, g_fx_sala_brillo = 1;
+static BYTE g_fx_de_sala[FX_MAX_TEX];
+static long g_fx_sala_anotadas = 0, g_fx_n_sala_dib = 0, g_fx_n_sala_aplic = 0, g_fx_n_sala_brillo = 0;
+static DWORD g_fx_sala_seg0 = 0;
+static int  g_fx_sala_seg_anotados = 0;
+static void fx_sala_segundo(void)
+{
+    DWORD ahora = GetTickCount();
+    LONG pasado = (LONG)(ahora - g_fx_sala_seg0);
+    if (g_fx_sala_seg0 && pasado < 1000) return;
+    /* más de 3 s sin la sala (se fue y volvió): esa cuenta no es «de un segundo», se tira */
+    if (g_fx_sala_seg0 && pasado <= 3000 && g_fx_sala_seg_anotados < (g_fx_sonda ? 120 : 10)) {
+        g_fx_sala_seg_anotados++;
+        apuntar("  [isla_fx] sala de Navidad: en %d ms, %ld dibujos de sus texturas del perfil · con sombreador %ld · brillos %ld%s",
+                (int)pasado, g_fx_n_sala_dib, g_fx_n_sala_aplic, g_fx_n_sala_brillo,
+                g_fx_n_sala_dib && !g_fx_n_sala_aplic ? "  ⚠ NINGUNO con sombreador (ver la sonda: FVF / etapa 0 / capa apagada)" : "");
+    }
+    g_fx_sala_seg0 = ahora;
+    g_fx_n_sala_dib = g_fx_n_sala_aplic = g_fx_n_sala_brillo = 0;
+}
 static void fx_traza_vista(const float *v);
 static float g_fx_spos[FX_LUCES_SH][4], g_fx_scol[FX_LUCES_SH][4];
 static float g_fx_v_ult[16];
@@ -1568,6 +1650,16 @@ static int  g_fx_luces_nuevas = 1;
 static float g_fx_astro_m[3];                            /* ★ turno 3: el astro pintado, en el mundo */
 #define FX_DIFERIDOS 8
 static struct { int k; DWORD a[6]; void *sb; } g_fx_dif[FX_DIFERIDOS];
+/* ★ 01-dic · EL VOLUMEN DE LUZ (calidad media y baja: ver fx_vol_armar). [isla_fx] volumen=1 (0 = las 8/16 elegidas
+ *   por cuadro, como antes) */
+static int  g_fx_volumen = 1, g_fx_vol_listo = 0, g_fx_vol_roto = 0, g_fx_vol_este = 0, g_fx_vol_puesto = 0;
+static long g_fx_n_vol_dib = 0, g_fx_n_eleccion_dib = 0;  /* la sonda: dibujos de luces/nieve con el volumen / con la elección */
+static int  fx_vol_al_dia(void *dev);
+static void fx_vol_poner(void *dev, void **vt);
+static void fx_vol_sacar(void *dev);
+static void dll_soltar_default(void);                    /* ★ 01-dic: lo de D3DPOOL_DEFAULT de todos, antes del Reset */
+static char g_fx_vp_ini[MAX_PATH];                        /* ★ 01-dic: [isla_fx] vista_prueba (ver fx_vista_prueba) */
+static LONGLONG g_fx_cpu_capa = 0;                       /* ★ 01-dic: lo que tarda la capa en 82, sin el dibujo (la medida) */
 static int  g_fx_ndif = 0, g_fx_reproduciendo = 0;
 static void *g_fx_sb_present = NULL;
 static long g_fx_n_diferidos = 0, g_fx_dif_fallos = 0;
@@ -1626,6 +1718,7 @@ static float fx_segundos(void)
     s -= 3600.0 * (double)(long long)(s / 3600.0);      /* vuelve a 0 cada hora: el float no pierde precisión */
     return (float)s;
 }
+
 
 /* ★ turno 9 · los mips: armar la textura nueva (ver fx_dxt_*) y el filtro en los dibujos de la isla */
 typedef HRESULT (WINAPI *FX_LOCK_F)(void *, UINT, DWORD *, const RECT *, DWORD);   /* IDirect3DTexture9::LockRect (19) */
@@ -1752,9 +1845,11 @@ static void fx_textura_cargada(BYTE *obj)
     char ruta[304], base[FX_LARGO_NOM];
     lstrcpynA(ruta, nom, (int)largo + 1);
     fx_nombre_base(ruta, base, sizeof(base));
+    ng_textura(base);                                      /* ★ 29-nov: ¿es la sala de Navidad? (npc_globos.c) */
     void **primero = *(void ***)(obj + 0x3C), **ultimo = *(void ***)(obj + 0x40);
     long n = g_fx_cargadas++;
     int idx = g_fx_perfil_ok ? fx_perfil_buscar(&g_fx_p, base) : -1;
+    int de_sala = fx_es_de_la_sala(ruta);                  /* ★ 30-nov: rnr_ui_bg/2012_club/ (la sala de Navidad) */
     if (g_fx_sonda && n < 600) {
         /* formato, tamaño y niveles de la primera: lo medido dice CreateTexture(…, niveles = 1, …) — que lo confirme */
         DWORD d[8] = { 0 }, niveles = 0;
@@ -1767,9 +1862,11 @@ static void fx_textura_cargada(BYTE *obj)
                 idx >= 0 ? "  ★ en el perfil" : "");
     }
     /* ★ turno 9 · los MIPS: cada textura de la isla (rnr_ui_bg/front/) con su cadena entera, en el mismo formato.
-     *   La del juego NO se suelta (podría tener el puntero guardado en otro lado): son ~6,5 MB, una vez. */
+     *   La del juego NO se suelta (podría tener el puntero guardado en otro lado): son ~6,5 MB, una vez.
+     *   ★ 30-nov: y las de la SALA DE NAVIDAD que están en el perfil (sólo ésas: el resto de la sala, como siempre). */
     if (g_fx_mips && g_fx_activo && primero && ultimo > primero && !IsBadReadPtr(primero, sizeof(void *))
-        && CompareStringA(LOCALE_INVARIANT, NORM_IGNORECASE, ruta, 16, "rnr_ui_bg/front/", 16) == CSTR_EQUAL) {
+        && (CompareStringA(LOCALE_INVARIANT, NORM_IGNORECASE, ruta, 16, "rnr_ui_bg/front/", 16) == CSTR_EQUAL
+            || (de_sala && fx_marca_decide(idx, de_sala, g_fx_sala)))) {
         for (void **pp = primero; pp < ultimo && pp - primero < 64; pp++) {
             void *tx = *pp;
             if (!tx || IsBadReadPtr(tx, sizeof(void *))) continue;
@@ -1801,7 +1898,13 @@ static void fx_textura_cargada(BYTE *obj)
         if (k && InterlockedIncrement(&g_fx_n_ocultas) <= 12)
             apuntar("  [isla_fx] ★ «%s» no se dibuja mientras está «Elige tu personaje» (el trineo de cerca)", base);
     }
-    if (idx < 0 || !primero || ultimo <= primero || IsBadReadPtr(primero, sizeof(void *))) return;
+    if (de_sala && idx >= 0 && g_fx_sala_anotadas++ < 32)            /* ★ 30-nov: para verlo en el log sin la sonda */
+        apuntar("  [isla_fx] sala de Navidad: «%s» → %s%s", ruta,
+                g_fx_p.sombra[idx] == FX_NINGUNO ? "ninguno" : g_fx_nombre_sombra[g_fx_p.sombra[idx]],
+                !g_fx_sala ? " · NO se marca ([isla_fx] sala=0)" : g_fx_p.propia[idx] ? " (con su sección propia)" : "");
+    if (!fx_marca_decide(idx, de_sala, g_fx_sala) || !primero || ultimo <= primero || IsBadReadPtr(primero, sizeof(void *)))
+        return;
+    if (de_sala) g_fx_de_sala[idx] = 1;                    /* ★ 30-nov: sus dibujos no son «la isla» (fx_antes) */
     int marcadas = 0;
     for (void **p = primero; p < ultimo && marcadas < 64; p++) {
         void *tex = *p;
@@ -1907,6 +2010,13 @@ static int fx_crear(void *dev)
 
 static void *fx_ps_de(int sombra)
 {
+    /* ★ 01-dic · media y baja: lo que RECIBE luz (luces, nieve) lee el VOLUMEN DE LUZ con las 49 luces horneadas en vez
+     *   de las 8/16 que más se ven desde la cámara (fx_vol_armar). El mar sigue con su elección (refleja: depende de la
+     *   mirada). La sala de Navidad no (fx_antes no pide el volumen ahí). */
+    if (g_fx_vol_este && (sombra == FX_LUCES || sombra == FX_NIEVE)) {
+        void *v = g_fx_ps[sombra == FX_LUCES ? FX_SH_PS_LUCES_VOL : FX_SH_PS_NIEVE_VOL];
+        if (v) return v;
+    }
     switch (sombra) {
     case FX_MAR:                                        /* ★ turno 27: media y baja, el mar liviano */
         if (g_fx_calidad <= 0 && g_fx_ps[FX_SH_PS_MAR_BAJA]) return g_fx_ps[FX_SH_PS_MAR_BAJA];
@@ -1992,11 +2102,22 @@ static void fx_sonda_segundo(void)
                 " · brillo suave %d/100 · dibujos con un sombreador de píxel AJENO (el selector) %ld%s", g_fx_n_luz_cambios,
                 g_fx_nluz, g_fx_n_near1, (int)(g_fx_brillo_suave * 100.0f), g_fx_n_ps_ajeno,
                 g_fx_pisar_ps ? " (se pisa)" : " (no se toca: pisar_ps=0)");
+        /* ★ 01-dic: de quién depende lo que recibe luz (luces/nieve): del VOLUMEN (no cambia con la cámara) o de la
+         *   ELECCIÓN de 8/16 por cuadro (la que titila). Las entradas/salidas de arriba sólo titilan donde hay elección. */
+        apuntar("  [isla_fx] sonda:   PARPADEO luces/nieve: %ld dibujos con la ELECCIÓN por cuadro (titilan si entran/salen) · %ld con el VOLUMEN (fijo)",
+                g_fx_n_eleccion_dib, g_fx_n_vol_dib);
     }
     for (int i = 0; i < 4; i++) g_fx_n_dib[i] = g_fx_n_marc[i] = 0;
     g_fx_n_aplic = g_fx_n_brillo = g_fx_n_diferidos = 0;
     g_fx_n_cercano = g_fx_n_cercano_no = g_fx_n_proj = g_fx_n_cercano_tarde = g_fx_n_halos = 0;
+    if (g_fx_vp_ini[0])                                      /* ★ 01-dic: con la vista de prueba, la medida cada segundo */
+        apuntar("  [isla_fx] medir: luces que entraron o salieron de la elección %ld · dibujos luces/nieve con la ELECCIÓN %ld"
+                " · con el VOLUMEN %ld · calidad %s · CPU de la capa en 82 (sin el dibujo) %d µs/s", g_fx_n_luz_cambios,
+                g_fx_n_eleccion_dib, g_fx_n_vol_dib, g_fx_calidad == 2 ? "alta" : g_fx_calidad == 1 ? "media" : "baja",
+                (int)(g_fx_cpu_capa * 1000000 / (g_fx_qpf.QuadPart ? g_fx_qpf.QuadPart : 1)));
+    g_fx_cpu_capa = 0;
     g_fx_n_luz_cambios = g_fx_n_near1 = 0;
+    g_fx_n_eleccion_dib = g_fx_n_vol_dib = 0;
     g_fx_n_ps_ajeno = 0;
     for (int i = 0; i < 9; i++) g_fx_salto[i] = 0;
     g_fx_n_resplandores = 0;
@@ -2023,6 +2144,7 @@ static void fx_brillo_soltar(void)
     g_fx_sb_present = NULL;
     g_fx_ndif = 0;                                        /* un Reset en medio: lo diferido de este cuadro se pierde */
 }
+
 
 /* ★ turno 2 · los DIFERIDOS: guardar un dibujo (todo su estado en un bloque D3DSBT_ALL + sus números) */
 static int fx_guardar(void *dev, int k, const DWORD *a)
@@ -2139,10 +2261,17 @@ static void fx_hacer_brillo(void *dev, int en_escena)
         apuntar("  [isla_fx] ⚠ no pude crear las texturas del brillo (%ux%u, formato %u): brillo apagado", desc[6], desc[7], desc[0]);
         return;
     }
+    /* ★ 30-nov · un cuadro SÓLO de la sala de Navidad (bit 2 de g_fx_isla_cuadro, sin el 1 de la isla): sus perillas y
+     *   sin los resplandores de los astros de la isla */
+    const int solo_sala = g_fx_isla_cuadro == 2;
+    const float b_umbral = solo_sala ? g_fx_p.brillo_sala[0] : g_fx_p.brillo_umbral;
+    const float b_rodilla = solo_sala ? g_fx_p.brillo_sala[1] : g_fx_p.brillo_rodilla;
+    const float b_int = solo_sala ? g_fx_p.brillo_sala[2] : g_fx_p.brillo_int;
+    if (solo_sala) g_fx_n_sala_brillo++;
     InterlockedExchange(&g_fx_dentro, 1);
     ((FX_SB_F)FXV(g_fx_b_sb)[4])(g_fx_b_sb);                            /* Capture */
     ((FX_GETDS_F)vt[FX_GETDS])(dev, &ds0);
-    if (en_escena && g_fx_hay_vp && g_fx_ps[FX_SH_PS_BRILLO_RESPLANDOR] && g_fx_vs_pantalla) {
+    if (en_escena && !solo_sala && g_fx_hay_vp && g_fx_ps[FX_SH_PS_BRILLO_RESPLANDOR] && g_fx_vs_pantalla) {
         /* ★ turno 14 · los RESPLANDORES (luna, sol, estrella del cartel): un cuadrado de pantalla centrado en cada uno,
          *   con caída radial que llega a cero antes del borde, sumado al cuadro ANTES del brillo. Sin z (es luz en el
          *   aire); la cara nítida va después, encima (diferida). */
@@ -2212,7 +2341,7 @@ static void fx_hacer_brillo(void *dev, int en_escena)
         ((FX_SETDS_F)vt[FX_SETDS])(dev, NULL);
         float W = (float)g_fx_b_w, H = (float)g_fx_b_h, w4 = (float)(g_fx_b_w / 4), h4 = (float)(g_fx_b_h / 4);
         /* 1 · extraer: el cuadro entero → 1/4 */
-        float c0[4] = { 1.0f / W, 1.0f / H, g_fx_p.brillo_umbral, g_fx_p.brillo_rodilla };
+        float c0[4] = { 1.0f / W, 1.0f / H, b_umbral, b_rodilla };
         srt(dev, 0, s_a); tx(dev, 0, g_fx_b_full); sps(dev, g_fx_ps[FX_SH_PS_BRILLO_EXTRAER]); pc(dev, 0, c0, 1);
         fx_cuadro(dev, vt, w4, h4);
         /* 2 · desenfocar: horizontal y vertical, `pases` veces */
@@ -2241,7 +2370,7 @@ static void fx_hacer_brillo(void *dev, int en_escena)
             }
         }
         /* 3 · sumar encima del cuadro */
-        float k0[4] = { g_fx_p.brillo_int, g_fx_p.brillo_sat, 0, 0 };
+        float k0[4] = { b_int, g_fx_p.brillo_sat, 0, 0 };
         float k1[4] = { g_fx_p.brillo_tinte[0], g_fx_p.brillo_tinte[1], g_fx_p.brillo_tinte[2], 1 };
         srt(dev, 0, rt0); tx(dev, 0, fuente); sps(dev, g_fx_ps[FX_SH_PS_BRILLO_SUMAR]); pc(dev, 0, k0, 1); pc(dev, 1, k1, 1);
         rs(dev, FX_RS_ALPHABLEND, 1); rs(dev, FX_RS_SRCBLEND, 2); rs(dev, FX_RS_DESTBLEND, 2); rs(dev, FX_RS_BLENDOP, 1);
@@ -2402,6 +2531,297 @@ static void fx_mar_texturas_sacar(void *dev)
     g_fx_mar_tex_puesto = 0;
 }
 
+/* ★ 01-dic · EL VOLUMEN DE LUZ («dibujar la luz», como el port de PS4 del Resident Evil 4, pero en el ESPACIO y no en
+ *   las texturas). Eñeños: que la isla en calidad BAJA se vea como la ALTA, sin titilar al mover la cámara y sin costar
+ *   más que la baja de antes.
+ *
+ *   EL PROBLEMA (medido el 01-dic): la baja recorre 8 luces por píxel, las 8 que más se VEN desde la cámara. Al
+ *   acercar o alejar la cámara las 49 luces se turnan ⇒ los charcos titilan y zonas enteras se apagan (el claro del
+ *   perrito, el muelle).
+ *   POR QUÉ NO SE HORNEA EN LAS TEXTURAS: las casas, pinos y regalos comparten la misma imagen (pintar el charco de una
+ *   lo pintaría en todas las copias) y el .md9 no trae color de vértice.
+ *   LA IDEA: las luces de la isla NO SE MUEVEN. La luz que deja la suma de las 49 en cada punto del espacio se calcula
+ *   UNA vez (al ver la isla) y se guarda en una TEXTURA 3D que envuelve la isla (128 × 64 × 128 celdas de ~120 u, en
+ *   las coordenadas de la escena del .md9: no depende de la cámara ni de dónde ponga el juego la isla). El sombreador
+ *   lee DOS muestras (la tarjeta interpola entre celdas) en vez de recorrer 8 luces: más barato que la baja de antes,
+ *   con las 49 luces en todos lados (cada copia de una casa recibe la luz de SU lugar) y fijo al mover la cámara.
+ *     s1 (luz):       rgb = √(C / Cmax), C = Σ color·caída (la misma curva del sombreador)   a = parpadeo medio
+ *     s2 (dirección): rgb = D·½ + ½, D = Σ peso·dirección / Σ peso                          a = reflejo / difusa
+ *   Con D la cara que mira a la luz recibe más que la de atrás EXACTO para la parte lineal: Σ pᵢ(0,7·n·lᵢ + 0,3) =
+ *   0,3 + 0,7·n·D (el sombreador de 64 además recorta en 0 cada luz: difiere sólo de espaldas a dos luces a la vez).
+ *   El reflejo usa la dirección media (con una luz es exacto). La raíz da más precisión a lo oscuro con 8 bits.
+ *   Registros (comun.hlsli, FX_VOLUMEN): c160 = esquina mínima (xyz) y Cmax · c161 = 1/tamaño (xyz), fuerza ·
+ *   c162..c164 = las columnas de Mundo → escena (la inversa del ancla). */
+#define FX_VOL_X 128
+#define FX_VOL_Y 64
+#define FX_VOL_Z 128
+typedef HRESULT (WINAPI *FX_CREATEVOL_F)(void *, UINT, UINT, UINT, UINT, DWORD, DWORD, DWORD, void **, HANDLE *);
+typedef HRESULT (WINAPI *FX_LOCKBOX_F)(void *, UINT, INT *, const void *, DWORD);     /* IDirect3DVolumeTexture9 19 */
+typedef HRESULT (WINAPI *FX_UNLOCKBOX_F)(void *, UINT);                                /* 20 */
+static void *g_fx_vol_tex[2] = { NULL, NULL };
+static float g_fx_vol_k[5][4];
+static DWORD g_fx_vol_firma = 0, g_fx_vol_mirado = 0;
+static float g_fx_vol_ancla[16];
+static int  g_fx_vol_hay_ancla = -2, g_fx_vol_armados = 0;
+static void *g_fx_vol_ant[2];
+static DWORD g_fx_vol_samp_ant[2][6];
+static const DWORD g_fx_vol_samp_tipos[6] = { 1, 2, 3, 5, 6, 7 };   /* ADDRESSU, V, W, MAG, MIN, MIP */
+
+static float fx_raiz(float x) { return x > 0.0f ? __builtin_sqrtf(x) : 0.0f; }
+
+/* las luces del perfil en la escena «menos ancla_pos» (donde vive el volumen): x, y, z, radio, r·i, g·i, b·i, parpadeo */
+static int fx_vol_luces(float L[][8])
+{
+    const FX_PERFIL *pf = &g_fx_p;
+    int n = 0;
+    for (int i = 0; i < pf->nluces && pf->luces_activo && i < FX_MAX_LUCES; i++) {
+        const float *l = pf->luz[i];
+        float k = l[7] * pf->luces_int;
+        if (l[3] <= 0.0f || (l[4] + l[5] + l[6]) * k <= 0.0f) continue;
+        L[n][0] = l[0] - (pf->tiene_ancla_pos ? pf->ancla_pos[0] : 0.0f);
+        L[n][1] = l[1] - (pf->tiene_ancla_pos ? pf->ancla_pos[1] : 0.0f);
+        L[n][2] = l[2] - (pf->tiene_ancla_pos ? pf->ancla_pos[2] : 0.0f);
+        L[n][3] = l[3];
+        L[n][4] = l[4] * k; L[n][5] = l[5] * k; L[n][6] = l[6] * k; L[n][7] = l[8];
+        n++;
+    }
+    return n;
+}
+
+/* la luz de una luz en un punto (la MISMA curva que Luces() de comun.hlsli: caída suave sobre d²/r²) */
+static float fx_vol_caida(const float *l, float dx, float dy, float dz, float *c_out)
+{
+    float d2 = dx * dx + dy * dy + dz * dz, c = 1.0f - d2 / (l[3] * l[3]);
+    if (c <= 0.0f) { *c_out = 0.0f; return 0.0f; }
+    *c_out = c;
+    return c * c * (3.0f - 2.0f * c);
+}
+
+static int fx_vol_armar(void *dev, void **vt, float L[][8], int n)
+{
+    if (n <= 0) return 0;
+    /* la caja: todas las esferas, más una celda de borde vacía de cada lado (así el CLAMP da 0 afuera) */
+    float mn[3] = { 1e30f, 1e30f, 1e30f }, mx[3] = { -1e30f, -1e30f, -1e30f };
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < 3; j++) {
+            if (L[i][j] - L[i][3] < mn[j]) mn[j] = L[i][j] - L[i][3];
+            if (L[i][j] + L[i][3] > mx[j]) mx[j] = L[i][j] + L[i][3];
+        }
+    const int dim[3] = { FX_VOL_X, FX_VOL_Y, FX_VOL_Z };
+    float celda[3], tam[3];
+    for (int j = 0; j < 3; j++) {
+        celda[j] = (mx[j] - mn[j]) / (float)(dim[j] - 2);
+        if (celda[j] < 1.0f) celda[j] = 1.0f;
+        mn[j] -= celda[j];
+        tam[j] = celda[j] * (float)dim[j];
+    }
+    /* Cmax: la luz más fuerte de los centros de las luces (con todas las demás encima), con un 15 % de aire */
+    float cmax = 0.05f;
+    for (int a = 0; a < n; a++) {
+        float s[3] = { 0, 0, 0 }, c;
+        for (int i = 0; i < n; i++) {
+            float f = fx_vol_caida(L[i], L[a][0] - L[i][0], L[a][1] - L[i][1], L[a][2] - L[i][2], &c);
+            s[0] += L[i][4] * f; s[1] += L[i][5] * f; s[2] += L[i][6] * f;
+        }
+        for (int j = 0; j < 3; j++) if (s[j] * 1.15f > cmax) cmax = s[j] * 1.15f;
+    }
+    /* las dos texturas 3D (MANAGED: sobreviven al Reset) */
+    void *tx[2] = { NULL, NULL };
+    for (int t = 0; t < 2; t++)
+        if (((FX_CREATEVOL_F)vt[24])(dev, FX_VOL_X, FX_VOL_Y, FX_VOL_Z, 1, 0, 21 /* A8R8G8B8 */, 1 /* MANAGED */, &tx[t], NULL) != 0
+            || !tx[t]) {
+            apuntar("  [isla_fx] ⚠ volumen de luz: CreateVolumeTexture falló: media/baja con las luces elegidas por cuadro (como antes)");
+            fx_soltar(tx[0]); fx_soltar(tx[1]);
+            return -1;
+        }
+    INT caja[2][3];                                       /* D3DLOCKED_BOX: RowPitch, SlicePitch, pBits */
+    if (((FX_LOCKBOX_F)FXV(tx[0])[19])(tx[0], 0, caja[0], NULL, 0) != 0) { fx_soltar(tx[0]); fx_soltar(tx[1]); return -1; }
+    if (((FX_LOCKBOX_F)FXV(tx[1])[19])(tx[1], 0, caja[1], NULL, 0) != 0) {
+        ((FX_UNLOCKBOX_F)FXV(tx[0])[20])(tx[0], 0);
+        fx_soltar(tx[0]); fx_soltar(tx[1]);
+        return -1;
+    }
+    LARGE_INTEGER q0, q1, qf;
+    QueryPerformanceCounter(&q0);
+    QueryPerformanceFrequency(&qf);
+    float inv_cmax = 1.0f / cmax;
+    int lz[FX_MAX_LUCES], ly[FX_MAX_LUCES];
+    long celdas_con_luz = 0;
+    for (int z = 0; z < FX_VOL_Z; z++) {
+        float pz = mn[2] + (z + 0.5f) * celda[2];
+        int nz = 0;
+        for (int i = 0; i < n; i++) if (pz > L[i][2] - L[i][3] && pz < L[i][2] + L[i][3]) lz[nz++] = i;
+        for (int y = 0; y < FX_VOL_Y; y++) {
+            float py = mn[1] + (y + 0.5f) * celda[1];
+            int ny = 0;
+            for (int k = 0; k < nz; k++) { int i = lz[k]; if (py > L[i][1] - L[i][3] && py < L[i][1] + L[i][3]) ly[ny++] = i; }
+            DWORD *fa = (DWORD *)((BYTE *)(ULONG_PTR)caja[0][2] + z * caja[0][1] + y * caja[0][0]);
+            DWORD *fb = (DWORD *)((BYTE *)(ULONG_PTR)caja[1][2] + z * caja[1][1] + y * caja[1][0]);
+            for (int x = 0; x < FX_VOL_X; x++) {
+                float px = mn[0] + (x + 0.5f) * celda[0];
+                float C[3] = { 0, 0, 0 }, D[3] = { 0, 0, 0 }, peso = 0.0f, temb = 0.0f, refl = 0.0f;
+                for (int k = 0; k < ny; k++) {
+                    const float *l = L[ly[k]];
+                    float dx = l[0] - px, dy = l[1] - py, dz = l[2] - pz, c;
+                    float f = fx_vol_caida(l, dx, dy, dz, &c);
+                    if (f <= 0.0f) continue;
+                    C[0] += l[4] * f; C[1] += l[5] * f; C[2] += l[6] * f;
+                    float w = (0.299f * l[4] + 0.587f * l[5] + 0.114f * l[6]) * f;
+                    float inv = 1.0f / fx_raiz(dx * dx + dy * dy + dz * dz + 1.0f);   /* como el sombreador: d·rsqrt(d²+1) */
+                    D[0] += w * dx * inv; D[1] += w * dy * inv; D[2] += w * dz * inv;
+                    peso += w;
+                    temb += w * l[7];
+                    refl += w * (c * c) / f;                     /* lo que el sombreador da de reflejo (c²) ÷ difusa */
+                }
+                DWORD a = 0, b = 0x00808080u;                    /* sin luz: 0, y dirección (0, 0, 0) */
+                if (peso > 1e-6f) {
+                    float ip = 1.0f / peso;
+                    int r8 = (int)(fx_raiz(C[0] * inv_cmax) * 255.0f + 0.5f), g8 = (int)(fx_raiz(C[1] * inv_cmax) * 255.0f + 0.5f);
+                    int b8 = (int)(fx_raiz(C[2] * inv_cmax) * 255.0f + 0.5f), a8 = (int)(temb * ip * 255.0f + 0.5f);
+                    if (r8 > 255) r8 = 255;
+                    if (g8 > 255) g8 = 255;
+                    if (b8 > 255) b8 = 255;
+                    if (a8 > 255) a8 = 255;
+                    a = ((DWORD)a8 << 24) | ((DWORD)r8 << 16) | ((DWORD)g8 << 8) | (DWORD)b8;
+                    int dc[3];
+                    for (int j = 0; j < 3; j++) {
+                        dc[j] = (int)((D[j] * ip * 0.5f + 0.5f) * 255.0f + 0.5f);
+                        if (dc[j] < 0) dc[j] = 0;
+                        if (dc[j] > 255) dc[j] = 255;
+                    }
+                    int rf = (int)(refl * ip * 255.0f + 0.5f);
+                    if (rf > 255) rf = 255;
+                    b = ((DWORD)rf << 24) | ((DWORD)dc[0] << 16) | ((DWORD)dc[1] << 8) | (DWORD)dc[2];
+                    celdas_con_luz++;
+                }
+                fa[x] = a;
+                fb[x] = b;
+            }
+        }
+    }
+    ((FX_UNLOCKBOX_F)FXV(tx[0])[20])(tx[0], 0);
+    ((FX_UNLOCKBOX_F)FXV(tx[1])[20])(tx[1], 0);
+    QueryPerformanceCounter(&q1);
+    fx_soltar(g_fx_vol_tex[0]); fx_soltar(g_fx_vol_tex[1]);
+    g_fx_vol_tex[0] = tx[0]; g_fx_vol_tex[1] = tx[1];
+    for (int j = 0; j < 3; j++) { g_fx_vol_k[0][j] = mn[j]; g_fx_vol_k[1][j] = 1.0f / tam[j]; }
+    g_fx_vol_k[0][3] = cmax;
+    g_fx_vol_k[1][3] = 1.0f;
+    g_fx_vol_armados++;
+    apuntar("  [isla_fx] ★ volumen de luz armado (#%d): %d luces · %dx%dx%d celdas de %d×%d×%d u · %ld con luz · Cmax %d/100 · %d ms",
+            g_fx_vol_armados, n, FX_VOL_X, FX_VOL_Y, FX_VOL_Z, (int)celda[0], (int)celda[1], (int)celda[2], celdas_con_luz,
+            (int)(cmax * 100.0f), (int)((q1.QuadPart - q0.QuadPart) * 1000 / (qf.QuadPart ? qf.QuadPart : 1)));
+    return 1;
+}
+
+/* ¿está el volumen al día con las luces del perfil? (lo arma la primera vez y si cambian: día/noche, intensidad) */
+static int fx_vol_al_dia(void *dev)
+{
+    if (g_fx_vol_roto) return 0;
+    DWORD ahora = GetTickCount();
+    if (g_fx_vol_listo && ahora - g_fx_vol_mirado < 500) return 1;
+    g_fx_vol_mirado = ahora;
+    float L[FX_MAX_LUCES][8];
+    int n = fx_vol_luces(L);
+    DWORD h = 2166136261u;
+    const BYTE *b = (const BYTE *)L;
+    for (int i = 0; i < n * (int)sizeof(L[0]); i++) { h ^= b[i]; h *= 16777619u; }
+    h ^= (DWORD)n;
+    if (g_fx_vol_listo && h == g_fx_vol_firma) return 1;
+    if (!n) { g_fx_vol_listo = 0; return 0; }
+    void **vt = FXV(dev);
+    if (!g_fx_vol_armados) {                              /* la primera vez: ¿la tarjeta tiene texturas 3D con filtro? */
+        BYTE caps[512];
+        ZeroMemory(caps, sizeof(caps));
+        if (((FX_CAPS_F)vt[FX_GETCAPS])(dev, caps) != 0 || !(*(DWORD *)(caps + 0x3C) & 0x2000 /* VOLUMEMAP */)
+            || *(DWORD *)(caps + 0x60) < 128 /* MaxVolumeExtent */
+            || (*(DWORD *)(caps + 0x48) & 0x02000200) != 0x02000200 /* volumen MIN/MAG LINEAR */) {
+            apuntar("  [isla_fx] ⚠ la tarjeta no tiene texturas 3D con filtro lineal (caps %08X, %u, %08X): media/baja con las"
+                    " luces elegidas por cuadro (como antes)", (unsigned)*(DWORD *)(caps + 0x3C), (unsigned)*(DWORD *)(caps + 0x60),
+                    (unsigned)*(DWORD *)(caps + 0x48));
+            g_fx_vol_roto = 1;
+            return 0;
+        }
+    }
+    int r = fx_vol_armar(dev, vt, L, n);
+    if (r < 0) { g_fx_vol_roto = 1; return 0; }
+    g_fx_vol_firma = h;
+    g_fx_vol_listo = r > 0;
+    return g_fx_vol_listo;
+}
+
+/* s1/s2 = el volumen (se guarda lo que había), c160..c164 */
+static void fx_vol_poner(void *dev, void **vt)
+{
+    if (!g_fx_vol_tex[0]) return;
+    if (g_fx_vol_puesto) {                               /* ★ 01-dic: ya puesto por el dibujo anterior: ¿sigue? */
+        void *t1 = NULL, *t2 = NULL;
+        ((FX_GETTEX_F)vt[FX_GETTEX])(dev, 1, &t1);
+        ((FX_GETTEX_F)vt[FX_GETTEX])(dev, 2, &t2);
+        int siguen = t1 == g_fx_vol_tex[0] && t2 == g_fx_vol_tex[1];
+        fx_soltar(t1);
+        fx_soltar(t2);
+        if (siguen) { ((FX_SETC_F)vt[FX_SETPSCF])(dev, 160, &g_fx_vol_k[0][0], 5); return; }
+        /* el juego puso otra cosa en el medio: eso es lo que hay que devolver después */
+        for (int s = 0; s < 2; s++) { fx_soltar(g_fx_vol_ant[s]); g_fx_vol_ant[s] = NULL; }
+        g_fx_vol_puesto = 0;
+    }
+    FX_GETSAMP_F gs = (FX_GETSAMP_F)vt[FX_GETSAMP];
+    FX_SETSAMP_F ss = (FX_SETSAMP_F)vt[FX_SETSAMP];
+    for (int s = 0; s < 2; s++) {
+        g_fx_vol_ant[s] = NULL;
+        ((FX_GETTEX_F)vt[FX_GETTEX])(dev, 1 + s, &g_fx_vol_ant[s]);
+        for (int k = 0; k < 6; k++) gs(dev, 1 + s, g_fx_vol_samp_tipos[k], &g_fx_vol_samp_ant[s][k]);
+        ss(dev, 1 + s, 1, 3); ss(dev, 1 + s, 2, 3); ss(dev, 1 + s, 3, 3);     /* CLAMP */
+        ss(dev, 1 + s, 5, 2); ss(dev, 1 + s, 6, 2); ss(dev, 1 + s, 7, 0);     /* lineal, sin mips */
+        ((FX_SETTEX_F)vt[FX_SETTEX])(dev, 1 + s, g_fx_vol_tex[s]);
+    }
+    g_fx_vol_puesto = 1;
+    /* Mundo → escena: la inversa del ancla (o, sin ancla todavía, las luces van tal cual el perfil: − ancla_pos) */
+    int hay = g_fx_hay_ancla == 1;
+    if (hay != g_fx_vol_hay_ancla || (hay && memcmp(g_fx_vol_ancla, g_fx_ancla_m, sizeof(g_fx_vol_ancla)))) {
+        float inv[16];
+        g_fx_vol_hay_ancla = hay;
+        if (hay) CopyMemory(g_fx_vol_ancla, g_fx_ancla_m, sizeof(g_fx_vol_ancla));
+        if (!hay || !fx_inv44(g_fx_ancla_m, inv)) {
+            ZeroMemory(inv, sizeof(inv));
+            inv[0] = inv[5] = inv[10] = inv[15] = 1.0f;
+            if (g_fx_p.tiene_ancla_pos) { inv[12] = -g_fx_p.ancla_pos[0]; inv[13] = -g_fx_p.ancla_pos[1]; inv[14] = -g_fx_p.ancla_pos[2]; }
+        }
+        for (int j = 0; j < 3; j++)                       /* columna j: escena_j = (x, y, z, 1) · columna */
+            for (int i = 0; i < 4; i++) g_fx_vol_k[2 + j][i] = inv[i * 4 + j];
+    }
+    ((FX_SETC_F)vt[FX_SETPSCF])(dev, 160, &g_fx_vol_k[0][0], 5);
+}
+
+static void fx_vol_sacar(void *dev)
+{
+    if (!g_fx_vol_puesto) return;
+    void **vt = FXV(dev);
+    FX_SETSAMP_F ss = (FX_SETSAMP_F)vt[FX_SETSAMP];
+    for (int s = 0; s < 2; s++) {
+        ((FX_SETTEX_F)vt[FX_SETTEX])(dev, 1 + s, g_fx_vol_ant[s]);
+        fx_soltar(g_fx_vol_ant[s]);
+        g_fx_vol_ant[s] = NULL;
+        for (int k = 0; k < 6; k++) ss(dev, 1 + s, g_fx_vol_samp_tipos[k], g_fx_vol_samp_ant[s][k]);
+    }
+    g_fx_vol_puesto = 0;
+}
+
+/* ★ 01-dic · TODO lo de D3DPOOL_DEFAULT de la dll, antes de cualquier Reset (lo llaman fx_reset y mi_reset de
+ *   d3d9_proxy.c: el que esté en la cadena; hacerlo dos veces no hace nada). Con UNA sola superficie DEFAULT viva el
+ *   Reset de d3d9 nativo da INVALIDCALL y el juego lo reintenta para siempre («D3D Reset error 22»). Cada módulo la
+ *   vuelve a crear sola cuando la necesita. */
+static void dll_soltar_default(void)
+{
+    fx_brillo_soltar();                                   /* el brillo: render targets + bloques de estado */
+    if (g_fx_vol_puesto) {                                /* el volumen puesto en s1/s2: el Reset borra el estado */
+        for (int s = 0; s < 2; s++) { fx_soltar(g_fx_vol_ant[s]); g_fx_vol_ant[s] = NULL; }
+        g_fx_vol_puesto = 0;
+    }
+    mo_soltar_reset();                                    /* monturas.c: los 2 render targets de 1×1 del clic */
+}
+
 /* ★ turno 18c · ¿esta pasada es la «normal» (al backbuffer, viewport entero, sin planos de recorte, cull no invertido,
  *   sin mezcla, etapa 0 = textura sola)? La sonda anota cada forma distinta (las primeras 8). */
 typedef HRESULT (WINAPI *FX_GETBB_F)(void *, UINT, UINT, DWORD, void **);   /* GetBackBuffer (18) */
@@ -2441,7 +2861,20 @@ static int fx_pasada_normal(void *dev, void **vt, int motivo, const float *mul, 
 }
 
 /* ── el dibujo: antes y después ───────────────────────────────────────────────────────────────────────── */
+/* ★ 01-dic · el volumen en s1/s2 se deja PUESTO entre dibujos seguidos que lo usan (eran ~330 por cuadro, cada uno
+ *   con ~45 llamadas de guardar/poner/devolver texturas y muestreo) y se devuelve lo del juego en el primer dibujo que
+ *   NO lo usa (y antes del brillo, de un dibujo diferido y del Reset). MEDIDO antes de esto: la CPU de la capa subía
+ *   ~6 % en baja. */
+static int g_fx_vol_este_dib = 0;
+static int fx_antes_real(void *dev, int tipo);
 static int fx_antes(void *dev, int tipo)
+{
+    g_fx_vol_este_dib = 0;
+    int k = fx_antes_real(dev, tipo);
+    if (g_fx_vol_puesto && k != 1) fx_vol_sacar(dev);   /* (con k = 1 ya lo decidió fx_antes_real, antes de poner lo suyo) */
+    return k;
+}
+static int fx_antes_real(void *dev, int tipo)
 {
     void **vt = FXV(dev);
     if (g_fx_dentro) return 0;
@@ -2462,11 +2895,17 @@ static int fx_antes(void *dev, int tipo)
         if (g_fx_isla_cuadro && !g_fx_brillo_hecho && g_fx_activo && g_fx_brillo && g_fx_p.brillo_activo
             && g_fx_creados > 0 && fx_es_2d(dev, vt)) {
             g_fx_brillo_hecho = 1;
+            fx_vol_sacar(dev);                                   /* ★ 01-dic: lo del juego en s1/s2 antes del brillo */
             fx_hacer_brillo(dev, 1);
         }
         return 0;
     }
-    {
+    /* ★ 30-nov · un dibujo de la SALA DE NAVIDAD (su textura se cargó de rnr_ui_bg/2012_club/): lleva su sombreador y
+     *   sus perillas, pero NO es «la isla» — ni el tick (near, campanillas), ni la calidad auto, ni las luces, ni la VP
+     *   de los resplandores (ver la cabecera). */
+    const int sala = g_fx_de_sala[idx];
+    if (sala) { g_fx_n_sala_dib++; fx_sala_segundo(); }
+    if (!sala) {
         /* ★ turno 7: el tick es el de VERDAD (antes «| 1» lo dejaba 1 ms en el futuro: ver FX_CAMP) */
         DWORD ahora = GetTickCount();
         g_fx_isla_tick = ahora ? ahora : 1;                      /* ★ turno 4: la escena es la isla (el near) */
@@ -2505,7 +2944,7 @@ static int fx_antes(void *dev, int tipo)
      *   una vez, al empezar), SetTransform no la reconoce. Una vez por «tick» (~16 ms) se mira la PROJ puesta y, si es
      *   la de la isla con near ~1 (fx_cercano_decide, mismas tres condiciones), se pone la de near 100. Ya puesta, su
      *   near es 100 y no vuelve a entrar. */
-    if (g_fx_activo && !g_fx_roto && g_fx_cercano > 0.0f && g_fx_settr_real0 && g_fx_isla_tick != g_fx_cerc_t) {
+    if (!sala && g_fx_activo && !g_fx_roto && g_fx_cercano > 0.0f && g_fx_settr_real0 && g_fx_isla_tick != g_fx_cerc_t) {
         float pj[16], vw[16], q[16], n = 0, f = 0, ojo = 0;
         g_fx_cerc_t = g_fx_isla_tick;
         if (((FX_GETTR_F)vt[FX_GETTRANSFORM])(dev, 3, pj) == 0 && ((FX_GETTR_F)vt[FX_GETTRANSFORM])(dev, 2, vw) == 0
@@ -2514,7 +2953,7 @@ static int fx_antes(void *dev, int tipo)
             g_fx_n_cercano_tarde++;
         }
     }
-    if (g_fx_sonda && g_fx_isla_proj_anotadas < 150 && g_fx_isla_tick - g_fx_isla_proj_t >= 1000) {
+    if (!sala && g_fx_sonda && g_fx_isla_proj_anotadas < 150 && g_fx_isla_tick - g_fx_isla_proj_t >= 1000) {
         /* ★ turno 5: la PROJ y el ojo con que SE DIBUJA la isla ahora (aunque el juego no llame a SetTransform) */
         float pj[16], vw[16];
         g_fx_isla_proj_t = g_fx_isla_tick;
@@ -2561,7 +3000,10 @@ static int fx_antes(void *dev, int tipo)
         if (((FX_GETTR_F)vt[FX_GETTRANSFORM])(dev, 3, pj) == 0 && pj[10] > 1.0f && -pj[14] / pj[10] < 50.0f) g_fx_n_near1++;
     }
     if (g_fx_sonda) { g_fx_n_marc[tipo]++; fx_sonda_dibujo(dev, vt, idx, tipo); }
-    g_fx_isla_cuadro = 1;
+    /* ★ 30-nov · bit 1 = hubo isla en el cuadro · bit 2 = hubo sala de Navidad (con [isla_fx] sala_brillo=1): cualquiera
+     *   de los dos pide el brillo; «sólo 2» = el brillo de la sala (fx_hacer_brillo) */
+    if (!sala) g_fx_isla_cuadro |= 1;
+    else if (g_fx_sala_brillo) g_fx_isla_cuadro |= 2;
 
     /* el ancla: dónde está la isla en el mundo ⇒ las luces */
     if (idx == g_fx_p.ancla) {
@@ -2598,7 +3040,15 @@ static int fx_antes(void *dev, int tipo)
         g_fx_dev = dev;
     }
     if (!fx_crear(dev)) { g_fx_salto[3]++; return 0; }
+    /* ★ 01-dic · media / baja: lo que recibe luz va con el VOLUMEN DE LUZ (fx_vol_armar) si se pudo armar */
+    g_fx_vol_este = !sala && g_fx_calidad < 2 && g_fx_volumen && !g_fx_vol_roto && (sombra == FX_LUCES || sombra == FX_NIEVE)
+                    && g_fx_ps[sombra == FX_LUCES ? FX_SH_PS_LUCES_VOL : FX_SH_PS_NIEVE_VOL] && fx_vol_al_dia(dev);
     void *ps = fx_ps_de(sombra);
+    g_fx_vol_este = 0;
+    int usa_vol = ps && (ps == g_fx_ps[FX_SH_PS_LUCES_VOL] || ps == g_fx_ps[FX_SH_PS_NIEVE_VOL]);
+    /* ★ 01-dic: un dibujo que NO usa el volumen devuelve lo del juego a s1/s2 ANTES de poner lo suyo (el mar pone ahí
+     *   la costa y el cielo: devolverlo después se los pisaba — MEDIDO: el mar de lejos salía distinto) */
+    if (!usa_vol && g_fx_vol_puesto) fx_vol_sacar(dev);
     if (!ps) { g_fx_salto[3]++; return 0; }
 
     /* 1 · el juego sin sombreadores */
@@ -2699,8 +3149,10 @@ static int fx_antes(void *dev, int tipo)
             fx_mul44(minv, mvp, vp);
         }
     }
-    CopyMemory(g_fx_isla_vp, vp, sizeof(g_fx_isla_vp));        /* ★ turno 14: para el resplandor */
-    g_fx_isla_p11 = p[0]; g_fx_isla_p22 = p[5]; g_fx_hay_vp = 1;
+    if (!sala) {                                                 /* ★ 30-nov: la VP de la sala no es la de la isla */
+        CopyMemory(g_fx_isla_vp, vp, sizeof(g_fx_isla_vp));        /* ★ turno 14: para el resplandor */
+        g_fx_isla_p11 = p[0]; g_fx_isla_p22 = p[5]; g_fx_hay_vp = 1;
+    }
     float vsc[36];
     CopyMemory(vsc, m, 64);
     CopyMemory(vsc + 16, vp, 64);
@@ -2838,8 +3290,15 @@ static int fx_antes(void *dev, int tipo)
     static int s_entrando = 0;
     static float s_t_ant = -1.0f;
     float s_ahora = s_entrando ? fx_segundos() : 0.0f;
-    if (g_fx_luces_nuevas || memcmp(v, g_fx_v_ult, sizeof(g_fx_v_ult))
-        || (s_entrando && s_ahora - s_t_ant >= 0.008f)) {               /* la cámara se movió, cambiaron, o entran */
+    /* ★ 01-dic · con el VOLUMEN (media/baja) la elección por cuadro sólo la usa el MAR (sus reflejos): se elige UNA vez
+     *   (con la cámara de ese momento: la del lobby o la del selector) y queda FIJA al mover la cámara — si no, al
+     *   acercarse los reflejos del agua se turnaban igual que antes los charcos. Se vuelve a elegir si cambian las luces
+     *   o la calidad (g_fx_luces_nuevas). */
+    int eleccion_fija = g_fx_calidad < 2 && g_fx_volumen && !g_fx_vol_roto && g_fx_vol_listo;
+    if (!sala && (g_fx_luces_nuevas || (!eleccion_fija && memcmp(v, g_fx_v_ult, sizeof(g_fx_v_ult)))
+        || (s_entrando && s_ahora - s_t_ant >= 0.008f))) {              /* la cámara se movió, cambiaron, o entran
+                                                                         * (★ 30-nov: con la cámara de la ISLA: las luces
+                                                                         *  son suyas y su histéresis no se toca en la sala) */
         /* ★ turno 8: con histéresis y las nuevas entrando suave (mientras alguna entra, ~120 veces por segundo) */
         static int ant[FX_MAX_LUCES];
         static float peso[FX_MAX_LUCES];
@@ -2853,15 +3312,21 @@ static int fx_antes(void *dev, int tipo)
         CopyMemory(g_fx_v_ult, v, sizeof(g_fx_v_ult));
         g_fx_luces_nuevas = 0;
     }
-    if (g_fx_nluz >= 64) {                                  /* ★ turno 10: los 64 lugares */
+    if (usa_vol) {                                          /* ★ 01-dic: el volumen (s1, s2, c160..c164), sin la elección */
+        fx_vol_poner(dev, vt);
+        g_fx_vol_este_dib = 1;
+        g_fx_n_vol_dib++;
+    } else if (g_fx_nluz >= 64) {                           /* ★ turno 10: los 64 lugares */
         psf(dev, 16, &g_fx_spos[0][0], 64);
         psf(dev, 80, &g_fx_scol[0][0], 64);
     } else {
         psf(dev, 16, &g_fx_spos[0][0], 32);
         psf(dev, 48, &g_fx_scol[0][0], 32);
+        if (sombra == FX_LUCES || sombra == FX_NIEVE) g_fx_n_eleccion_dib++;
     }
     if (g_fx_sonda) g_fx_n_aplic++;
-    g_fx_auto_dib++;                                            /* ★ turno 27: la isla se está viendo */
+    if (sala) g_fx_n_sala_aplic++;                              /* ★ 30-nov: la sala NO mide la calidad auto */
+    else g_fx_auto_dib++;                                       /* ★ turno 27: la isla se está viendo */
     return 1;
 }
 
@@ -2878,6 +3343,7 @@ static void fx_despues(void *dev)
     g_fx_vs_ajeno = NULL;
     fx_mar_texturas_sacar(dev);                                 /* ★ turno 17 */
     fx_aurora_sacar(dev);                                       /* ★ turno 23 */
+    /* ★ 01-dic: el volumen NO se saca acá: lo saca fx_antes en el primer dibujo que no lo usa */
 }
 
 static void fx_fallo(HRESULT hr)
@@ -3404,10 +3870,14 @@ static HRESULT WINAPI fx_d81(void *dev, DWORD tipo, UINT ini, UINT n)
 
 static HRESULT WINAPI fx_d82(void *dev, DWORD tipo, INT base, UINT minimo, UINT nv, UINT ini, UINT n)
 {
+    LARGE_INTEGER q0, q1, q2, q3;                        /* ★ 01-dic: la medida de CPU, sólo con la vista de prueba */
+    const int mide = g_fx_vp_ini[0] != 0;
+    if (mide) QueryPerformanceCounter(&q0);
     g_fx_d82_entradas++;                                 /* ★ 21-nov: el cuadro sin la capa 4 */
     int t = fx_tabla(dev);
     if (t < 0 || !g_fx_t[t].real[1]) return E_FAIL;
     if (fx_oculta_ahora(dev, base, ini, 1)) return 0;            /* ★ 21-nov */
+    int ngr = ng_antes_dip(dev, nv, n);                          /* ★ 29-nov: el NPC que reacciona a un clic (npc_globos.c) */
     int k = fx_antes(dev, 1);
     if (g_fx_falsos) fx_falsos_poner(dev, FXV(dev));                     /* ★ turno 12 */
     if (g_fx_trazar) { DWORD ta[6] = { tipo, (DWORD)base, minimo, nv, ini, n }; fx_trazar_dibujo(dev, 1, ta, NULL, 0, k); }
@@ -3422,14 +3892,21 @@ static HRESULT WINAPI fx_d82(void *dev, DWORD tipo, INT base, UINT minimo, UINT 
         if (fx_guardar(dev, 1, a)) { fx_samp_sacar(dev); return 0; }
         k = 0;
     }
+    if (mide) QueryPerformanceCounter(&q1);
     HRESULT hr = ((FX_D82)(k ? fx_destino(t, 1) : g_fx_t[t].real[1]))(dev, tipo, base, minimo, nv, ini, n);
+    if (mide) QueryPerformanceCounter(&q2);
     if (k) {
         fx_despues(dev);
         fx_reponer(t, 1);
         if (hr != 0) { fx_fallo(hr); hr = ((FX_D82)g_fx_t[t].real[1])(dev, tipo, base, minimo, nv, ini, n); }
     }
     fx_samp_sacar(dev);                                          /* ★ turno 9 */
+    if (ngr) ng_despues_dip(dev, ngr, t, tipo, base, minimo, nv, ini, n);
     if (g_fx_activo && !g_fx_dentro) fx_vigia_cuadro("un dibujo");   /* ★ 21-nov: ¿lo reescribió ESTE dibujo? */
+    if (mide) {
+        QueryPerformanceCounter(&q3);
+        g_fx_cpu_capa += (q1.QuadPart - q0.QuadPart) + (q3.QuadPart - q2.QuadPart);
+    }
     return hr;
 }
 
@@ -3516,9 +3993,63 @@ static DWORD WINAPI fx_mira_tabla(LPVOID p)
     }
 }
 static void fx_fps_tic_isla(void);                       /* ★ turno 27b: el reloj de la isla (más abajo) */
+/* ★ 01-dic · LA VISTA DE PRUEBA ([isla_fx] vista_prueba = ojo x, y, z, mira x, y, z — en la escena del .md9, como las
+ *   luces). Para comparar calidades con la MISMA cámara (el claro del perrito, el muelle, el castillo): reemplaza la
+ *   VIEW de la isla (la cámara a más de cercano_ojo del origen; la interfaz y los personajes en primer plano no) por
+ *   esa. Se relee cada medio segundo (se puede cambiar con el juego abierto). Vacía o ausente al abrir = no hace nada. */
+static float g_fx_vp_m[16];
+static int   g_fx_vp_hay = 0;
+static DWORD g_fx_vp_t = 0;
+static const float *fx_vista_prueba(DWORD estado, const float *m)
+{
+    if (estado != 2 || !m || !g_fx_vp_ini[0]) return m;
+    DWORD t = GetTickCount();
+    if (t - g_fx_vp_t > 500) {
+        char b[200];
+        float v[6];
+        g_fx_vp_t = t;
+        b[0] = 0;
+        GetPrivateProfileStringA("isla_fx", "vista_prueba", "", b, sizeof(b), g_fx_vp_ini);
+        g_fx_vp_hay = 0;
+        if (b[0] && fx_numeros(b, v, 6) == 6) {
+            float e[3], o[3], z[3], x[3], y[3], l;
+            const float *an = g_fx_hay_ancla == 1 ? g_fx_ancla_m : NULL;
+            fx_punto_al_mundo(&g_fx_p, an, v, e);
+            fx_punto_al_mundo(&g_fx_p, an, v + 3, o);
+            for (int i = 0; i < 3; i++) z[i] = o[i] - e[i];
+            l = fx_raiz(z[0] * z[0] + z[1] * z[1] + z[2] * z[2]);
+            if (l > 1e-3f) {
+                for (int i = 0; i < 3; i++) z[i] /= l;
+                x[0] = z[2]; x[1] = 0.0f; x[2] = -z[0];                    /* arriba (0,1,0) × z */
+                l = fx_raiz(x[0] * x[0] + x[2] * x[2]);
+                if (l > 1e-4f) {
+                    x[0] /= l; x[2] /= l;
+                    y[0] = z[1] * x[2] - z[2] * x[1]; y[1] = z[2] * x[0] - z[0] * x[2]; y[2] = z[0] * x[1] - z[1] * x[0];
+                    float *r = g_fx_vp_m;
+                    r[0] = x[0]; r[1] = y[0]; r[2] = z[0]; r[3] = 0.0f;
+                    r[4] = x[1]; r[5] = y[1]; r[6] = z[1]; r[7] = 0.0f;
+                    r[8] = x[2]; r[9] = y[2]; r[10] = z[2]; r[11] = 0.0f;
+                    r[12] = -(x[0] * e[0] + x[1] * e[1] + x[2] * e[2]);
+                    r[13] = -(y[0] * e[0] + y[1] * e[1] + y[2] * e[2]);
+                    r[14] = -(z[0] * e[0] + z[1] * e[1] + z[2] * e[2]);
+                    r[15] = 1.0f;
+                    g_fx_vp_hay = 1;
+                }
+            }
+        }
+    }
+    if (!g_fx_vp_hay) return m;
+    float cam[3];
+    fx_camara(m, cam);
+    if (cam[0] * cam[0] + cam[1] * cam[1] + cam[2] * cam[2] < g_fx_cercano_ojo * g_fx_cercano_ojo) return m;
+    return g_fx_vp_m;
+}
+
 static HRESULT WINAPI fx_settr(void *dev, DWORD estado, const float *m)
 {
     g_fx_dev_ult = dev;                                  /* ★ 21-nov: para el vigía de la tabla (sonda_selector) */
+    m = ng_matriz(estado, m);                            /* ★ 29-nov: la cámara de la sala de Navidad (npc_globos.c: corregida) */
+    m = fx_vista_prueba(estado, m);                      /* ★ 01-dic: la vista de prueba (comparar calidades) */
     /* ★ 21-nov · la cadena del dibujo también se mira ACÁ: en el lobby y en «Elige tu personaje» ningún Present se
      *   entera (turno 27b), y el juego pone una matriz por objeto ⇒ si Direct3D reescribió 81/82 (MEDIDO: pasa cuando
      *   aparece el trineo), se rearma antes del próximo objeto, no 300-800 ms después (el cuadro sin aurora ni mar). */
@@ -3644,11 +4175,72 @@ static void fx_auto_guardar(int fps)
     }
 }
 
+/* ★ 01-dic · LA CALIDAD AUTO TAMBIÉN SUBE (la PC de Eñeños había quedado en baja yendo a 60 cuadros: «nunca sube sola»).
+ *   Con la calidad ya elegida, se sigue mirando de a `auto_medir` segundos con la isla a la vista: si durante
+ *   `auto_subir_espera` segundos seguidos (30) la media da ≥ `auto_subir` (de fábrica umbral + 8 = 58), se PRUEBA el
+ *   escalón de arriba (baja sin mar → baja → media → alta) y se mide como siempre: si aguanta (≥ umbral) queda; si no,
+ *   vuelve al de abajo y no prueba de nuevo hasta dentro de `auto_subir_pausa` segundos (600), que se duplica con cada
+ *   intento fallido (histéresis: no sube y baja cada medio minuto). Todo va a isla_fx_auto.txt como antes.
+ *   `auto_subir=0` = como antes (sólo baja). ⚠ Con la sincronía vertical los cuadros topan en el refresco: con un
+ *   monitor de 60 Hz «58» quiere decir «va pegado al tope», no que sobre. */
+static int  g_fx_auto_subir = -1, g_fx_auto_subir_espera = 30, g_fx_auto_subir_pausa = 600;
+static int  g_fx_auto_subir_bien = 0, g_fx_auto_probando = 0, g_fx_auto_fallos = 0, g_fx_auto_mar_nuestro = 0;
+static DWORD g_fx_auto_subir_desde = 0;
+static double g_fx_auto_suba_suma = 0.0;
+static int  g_fx_auto_suba_seg = 0;
+
+static void fx_auto_subir_mirar(int fps)
+{
+    int umbral_subir = g_fx_auto_subir < 0 ? g_fx_auto_umbral + 8 : g_fx_auto_subir;
+    int puede = g_fx_calidad < 2 || (!g_fx_efecto[FX_MAR] && g_fx_auto_mar_nuestro);
+    if (!g_fx_auto_subir || !puede) return;
+    g_fx_auto_suba_suma += fps;
+    if (++g_fx_auto_suba_seg < g_fx_auto_medir) return;
+    int media = (int)(g_fx_auto_suba_suma / g_fx_auto_suba_seg + 0.5);
+    g_fx_auto_suba_suma = 0.0;
+    g_fx_auto_suba_seg = 0;
+    if (media < umbral_subir || (g_fx_auto_subir_desde && (LONG)(GetTickCount() - g_fx_auto_subir_desde) < 0)) {
+        g_fx_auto_subir_bien = 0;
+        return;
+    }
+    g_fx_auto_subir_bien += g_fx_auto_medir;
+    if (g_fx_auto_subir_bien < g_fx_auto_subir_espera) return;
+    g_fx_auto_subir_bien = 0;
+    if (!g_fx_efecto[FX_MAR] && g_fx_auto_mar_nuestro) {
+        apuntar("  [isla_fx] ★ calidad auto: %d cuadros por segundo de media hace %d s (≥ %d): PRUEBO prender el mar con sombreador",
+                media, g_fx_auto_subir_espera, umbral_subir);
+        g_fx_efecto[FX_MAR] = 1;
+        g_fx_auto_mar_nuestro = 0;
+        g_fx_auto_probando = 2;                                 /* 2 = probando el mar */
+    } else {
+        apuntar("  [isla_fx] ★ calidad auto: %d cuadros por segundo de media hace %d s (≥ %d): PRUEBO subir %s → %s", media,
+                g_fx_auto_subir_espera, umbral_subir, g_fx_cal_nombre[g_fx_calidad], g_fx_cal_nombre[g_fx_calidad + 1]);
+        fx_calidad_poner(g_fx_calidad + 1);
+        g_fx_auto_probando = 1;
+    }
+    g_fx_auto_listo = 0;                                        /* y se mide como al principio */
+    g_fx_auto_fase = 0; g_fx_auto_seg = 0; g_fx_auto_suma = 0.0;
+}
+
+static void fx_auto_subida_fallo(void)
+{
+    int pausa = g_fx_auto_subir_pausa << (g_fx_auto_fallos < 6 ? g_fx_auto_fallos : 6);
+    g_fx_auto_fallos++;
+    g_fx_auto_subir_desde = GetTickCount() + (DWORD)pausa * 1000u;
+    if (!g_fx_auto_subir_desde) g_fx_auto_subir_desde = 1;
+    apuntar("  [isla_fx] ★ calidad auto: la subida no aguantó: vuelvo y no pruebo de nuevo hasta dentro de %d s", pausa);
+}
+
 /* una vez por segundo: ¿se vio la isla? ¿cuántos cuadros? */
 static void fx_auto_segundo(int fps, int isla)
 {
-    if (!g_fx_auto || g_fx_auto_listo || !g_fx_activo) return;
-    if (!isla) { g_fx_auto_fase = 0; g_fx_auto_seg = 0; g_fx_auto_suma = 0.0; return; }   /* se fue de la isla: de nuevo */
+    if (!g_fx_auto || !g_fx_activo) return;
+    if (!isla) {                                                /* se fue de la isla: de nuevo */
+        g_fx_auto_fase = 0; g_fx_auto_seg = 0; g_fx_auto_suma = 0.0;
+        g_fx_auto_suba_suma = 0.0; g_fx_auto_suba_seg = 0; g_fx_auto_subir_bien = 0;
+        return;
+    }
+    if (g_fx_auto_listo) { fx_auto_subir_mirar(fps); return; }  /* ★ 01-dic */
     if (g_fx_auto_fase == 0) {                                  /* esperar a que la isla se asiente */
         if (++g_fx_auto_seg >= g_fx_auto_espera) { g_fx_auto_fase = 1; g_fx_auto_seg = 0; g_fx_auto_suma = 0.0; }
         return;
@@ -3660,17 +4252,28 @@ static void fx_auto_segundo(int fps, int isla)
     g_fx_auto_seg = 0;
     g_fx_auto_suma = 0.0;
     if (media >= g_fx_auto_umbral) {
-        apuntar("  [isla_fx] ★ calidad auto: %d cuadros por segundo de media (≥ %d): queda en %s%s", media, g_fx_auto_umbral,
-                g_fx_cal_nombre[g_fx_calidad], g_fx_efecto[FX_MAR] ? "" : " (sin el mar con sombreador)");
+        apuntar("  [isla_fx] ★ calidad auto: %d cuadros por segundo de media (≥ %d): queda en %s%s%s", media, g_fx_auto_umbral,
+                g_fx_cal_nombre[g_fx_calidad], g_fx_efecto[FX_MAR] ? "" : " (sin el mar con sombreador)",
+                g_fx_auto_probando ? " (la subida AGUANTÓ)" : "");
+        g_fx_auto_listo = 1;
+        if (g_fx_auto_probando) g_fx_auto_fallos = 0;
+        g_fx_auto_probando = 0;
+    } else if (g_fx_auto_probando == 2) {                       /* ★ 01-dic: el mar que se probó prender no aguantó */
+        g_fx_efecto[FX_MAR] = 0;
+        g_fx_auto_mar_nuestro = 1;
+        g_fx_auto_probando = 0;
+        fx_auto_subida_fallo();
         g_fx_auto_listo = 1;
     } else if (g_fx_calidad > 0) {
         apuntar("  [isla_fx] ★ calidad auto: %d cuadros por segundo de media (< %d): %s → %s, y vuelvo a medir", media,
                 g_fx_auto_umbral, g_fx_cal_nombre[g_fx_calidad], g_fx_cal_nombre[g_fx_calidad - 1]);
         fx_calidad_poner(g_fx_calidad - 1);
+        if (g_fx_auto_probando) { g_fx_auto_probando = 0; fx_auto_subida_fallo(); }
     } else if (g_fx_efecto[FX_MAR] && media < g_fx_auto_umbral_mar) {
         apuntar("  [isla_fx] ★ calidad auto: %d cuadros por segundo de media en BAJA (< %d): APAGO el mar con sombreador"
                 " (queda el del juego)", media, g_fx_auto_umbral_mar);
         g_fx_efecto[FX_MAR] = 0;
+        g_fx_auto_mar_nuestro = 1;
     } else {
         apuntar("  [isla_fx] ★ calidad auto: %d cuadros por segundo de media: ya está en lo más liviano (%s%s)", media,
                 g_fx_cal_nombre[g_fx_calidad], g_fx_efecto[FX_MAR] ? "" : ", sin el mar con sombreador");
@@ -3816,12 +4419,16 @@ static HRESULT WINAPI fx_present(void *dev, const void *a, const void *b, HWND h
     fx_vigia_cuadro("Present");
     if (g_fx_fps || g_fx_auto) { fx_enganchar_cadena(dev); fx_fps_cuadro(0); }     /* ★ turno 26 / 27 */
     if (g_fx_isla_cuadro && !g_fx_brillo_hecho && g_fx_p.brillo_en_present && g_fx_activo && g_fx_brillo
-        && g_fx_p.brillo_activo && g_fx_creados > 0)
+        && g_fx_p.brillo_activo && g_fx_creados > 0) {
+        fx_vol_sacar(dev);                                       /* ★ 01-dic */
         fx_hacer_brillo(dev, 0);
+    }
+    fx_vol_sacar(dev);                                           /* ★ 01-dic: el cuadro termina con lo del juego en s1/s2 */
     if (g_fx_ndif > 0) fx_reproducir_guardando(dev, 0);              /* no hubo brillo en el cuadro: igual se dibujan */
     g_fx_isla_cuadro = 0;
     g_fx_brillo_hecho = 0;
     if (g_fx_trazar || g_fx_falsos) fx_traza_cuadro();                  /* ★ turno 11 / 12 */
+    ng_present(dev);                                                     /* ★ 29-nov: los globos de los NPC (npc_globos.c) */
     g_fx_en_present = 1;
     HRESULT r = g_fx_present_real(dev, a, b, h, c);
     g_fx_en_present = 0;
@@ -3830,16 +4437,41 @@ static HRESULT WINAPI fx_present(void *dev, const void *a, const void *b, HWND h
 
 static HRESULT WINAPI fx_reset(void *dev, void *pp)
 {
-    fx_brillo_soltar();                                  /* lo de D3DPOOL_DEFAULT, ANTES del Reset */
+    dll_soltar_default();                                /* lo de D3DPOOL_DEFAULT (de todos los módulos), ANTES del Reset */
     return g_fx_reset_real(dev, pp);
+}
+
+/* ★ 01-dic · EL JUEGO COLGADO AL CAMBIAR LA RESOLUCIÓN (Eñeños, en el espejo, 1280×720 → 1920: «D3D Reset error 22»
+ *   150.016 veces). MEDIDO en el log: d3d9 NATIVO devuelve la tabla entera a sus funciones (el vigía rápido lo ve) y
+ *   acá se volvía a poner fx_reset SÓLO si la entrada 16 tenía `g_fx_reset_real`. Pero ese «real» era el Reset de
+ *   d3d9_proxy.c (mi_reset, que se puso antes, en CreateDevice), y Direct3D no devuelve ESE sino el SUYO ⇒ ni
+ *   fx_reset ni mi_reset quedaban en la cadena, el brillo (render targets en D3DPOOL_DEFAULT) seguía vivo en el Reset
+ *   y Direct3D lo rechazaba (INVALIDCALL) para siempre. Ahora: si la entrada es una función del MISMO módulo que la
+ *   tabla (o sea, Direct3D la devolvió a la suya), se vuelve a poner lo nuestro encima, con el mismo «real» de antes
+ *   (la cadena queda fx_reset → mi_reset → Direct3D, igual que al arrancar). Si es de OTRO módulo (alguien se puso
+ *   encima: un overlay), no se toca. Lo mismo para Present. */
+static int fx_es_de_direct3d(void **vt, void *f)
+{
+    HMODULE a = NULL, b = NULL;
+    if (!f || !GetModuleHandleExA(6 /* FROM_ADDRESS | UNCHANGED_REFCOUNT */, (LPCSTR)f, &a)
+        || !GetModuleHandleExA(6, (LPCSTR)vt, &b)) return 0;
+    return a == b;
 }
 
 static void fx_enganchar_present(void **vt)
 {
     if (g_fx_pr_vt == vt) {
-        /* ya puesto: sólo si alguien DEVOLVIÓ el original (no si alguien se puso encima nuestro) */
-        if (vt[FX_PRESENT] == (void *)g_fx_present_real) fx_escribir(&vt[FX_PRESENT], (void *)fx_present);
-        if (vt[FX_RESET] == (void *)g_fx_reset_real) fx_escribir(&vt[FX_RESET], (void *)fx_reset);
+        /* ya puesto: sólo si alguien DEVOLVIÓ el original, o Direct3D puso el suyo (no si alguien se puso encima) */
+        void *p = vt[FX_PRESENT], *r = vt[FX_RESET];
+        if (p != (void *)fx_present && (p == (void *)g_fx_present_real || fx_es_de_direct3d(vt, p)))
+            fx_escribir(&vt[FX_PRESENT], (void *)fx_present);
+        if (r != (void *)fx_reset && (r == (void *)g_fx_reset_real || fx_es_de_direct3d(vt, r))) {
+            fx_escribir(&vt[FX_RESET], (void *)fx_reset);
+            static int anotados = 0;
+            if (r != (void *)g_fx_reset_real && anotados++ < 3)
+                apuntar("  [isla_fx] ★ Direct3D había devuelto su Reset (%p): vuelvo a poner el nuestro encima (cadena %p)", r,
+                        (void *)g_fx_reset_real);
+        }
         return;
     }
     if (g_fx_pr_vt) return;                              /* otra tabla: no se engancha dos veces */
@@ -4256,6 +4888,7 @@ static void isla_fx_iniciar(void)
     char ini[MAX_PATH], perfil[MAX_PATH], nom[MAX_PATH], hora[32];
     lstrcpyA(ini, g_carpeta);
     lstrcatA(ini, "d3d9_proxy.ini");
+    ng_zona_iniciar();                                   /* ★ 29-nov: la charla más honda, con la sala de Navidad (npc_globos.c) */
     g_fx_activo = GetPrivateProfileIntA("isla_fx", "activo", 1, ini);   /* ★ 18-nov: de fábrica PRENDIDO (el launcher no pisa el d3d9_proxy.ini del jugador) */
     g_fx_sonda = GetPrivateProfileIntA("isla_fx", "sonda", 0, ini);
     g_fx_fps = g_fx_sonda || GetPrivateProfileIntA("isla_fx", "fps", 0, ini);       /* ★ turno 26 */
@@ -4271,6 +4904,13 @@ static void isla_fx_iniciar(void)
         cal[0] = 0;
         g_fx_brillo_pedido = g_fx_brillo;
         g_fx_luces_estables = GetPrivateProfileIntA("isla_fx", "luces_estables", 1, ini);   /* ★ turno 10 */
+        g_fx_volumen = GetPrivateProfileIntA("isla_fx", "volumen", 1, ini);                 /* ★ 01-dic */
+        {                                                                                  /* ★ 01-dic: la vista de prueba */
+            char vp[8];
+            vp[0] = 0;
+            GetPrivateProfileStringA("isla_fx", "vista_prueba", "", vp, sizeof(vp), ini);
+            if (vp[0]) { lstrcpynA(g_fx_vp_ini, ini, MAX_PATH); apuntar("  [isla_fx] ★ vista_prueba puesta: la cámara de la isla la elige el ini"); }
+        }
         GetPrivateProfileStringA("isla_fx", "calidad", "auto", cal, sizeof(cal), ini);
         int nivel = 2;
         if (lstrcmpiA(cal, "baja") == 0) nivel = 0;
@@ -4284,6 +4924,11 @@ static void isla_fx_iniciar(void)
             g_fx_auto_espera = GetPrivateProfileIntA("isla_fx", "auto_espera", 5, ini);
             g_fx_auto_medir = GetPrivateProfileIntA("isla_fx", "auto_medir", 5, ini);
             if (g_fx_auto_medir < 1) g_fx_auto_medir = 1;
+            g_fx_auto_subir = GetPrivateProfileIntA("isla_fx", "auto_subir", -1, ini);                /* ★ 01-dic */
+            g_fx_auto_subir_espera = GetPrivateProfileIntA("isla_fx", "auto_subir_espera", 30, ini);
+            g_fx_auto_subir_pausa = GetPrivateProfileIntA("isla_fx", "auto_subir_pausa", 600, ini);
+            if (g_fx_auto_subir_espera < 1) g_fx_auto_subir_espera = 1;
+            if (g_fx_auto_subir_pausa < 10) g_fx_auto_subir_pausa = 10;
             lstrcpyA(g_fx_auto_archivo, g_carpeta);
             if (lstrlenA(g_fx_auto_archivo) + 20 < MAX_PATH) lstrcatA(g_fx_auto_archivo, "isla_fx_auto.txt");
             else g_fx_auto_archivo[0] = 0;
@@ -4303,8 +4948,11 @@ static void isla_fx_iniciar(void)
                                 for (char *v = q + 8; *v && *v != '\r' && *v != '\n' && k < 15; v++) rc[k++] = *v;
                                 rc[k] = 0;
                             }
-                            if ((q == b || q[-1] == '\n') && q[0] == 'm' && q[1] == 'a' && q[2] == 'r' && q[3] == '=' && q[4] == '0')
+                            if ((q == b || q[-1] == '\n') && q[0] == 'm' && q[1] == 'a' && q[2] == 'r' && q[3] == '=' && q[4] == '0'
+                                && g_fx_efecto[FX_MAR]) {
                                 g_fx_efecto[FX_MAR] = 0;
+                                g_fx_auto_mar_nuestro = 1;              /* ★ 01-dic: lo apagó la auto: puede volver a prenderlo */
+                            }
                         }
                     }
                     CloseHandle(h);
@@ -4379,6 +5027,10 @@ static void isla_fx_iniciar(void)
     g_fx_aniso = GetPrivateProfileIntA("isla_fx", "aniso", 4, ini);
     if (g_fx_aniso < 1) g_fx_aniso = 1;
     if (g_fx_aniso > 16) g_fx_aniso = 16;
+    g_fx_sala = GetPrivateProfileIntA("isla_fx", "sala", 1, ini);                 /* ★ 30-nov: la sala de Navidad */
+    g_fx_sala_brillo = GetPrivateProfileIntA("isla_fx", "sala_brillo", 1, ini);
+    apuntar("  [isla_fx] sala de Navidad (rnr_ui_bg/2012_club/): %s", !g_fx_sala ? "APAGADA ([isla_fx] sala=0): sus texturas no se marcan"
+            : g_fx_sala_brillo ? "sus texturas del perfil se marcan, con brillo" : "sus texturas del perfil se marcan, SIN brillo (sala_brillo=0)");
     g_fx_camp = GetPrivateProfileIntA("isla_fx", "campanillas", 1, ini);
     g_fx_camp_espera = GetPrivateProfileIntA("isla_fx", "campanillas_espera_ms", 0, ini);
     {

@@ -794,6 +794,15 @@ OBSTACULOS_2013 = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19
 #   aleatorio está metiendo obstáculos que existen pero que no fueron integrados… casi no se usan»*. El sorteo era
 #   sobre las 31 de arriba, y 9 (13, 17, 18, 20, 25, 100..103) traen `backNNN.txt` pero NO son ninguna pista que se
 #   pueda elegir: restos del cliente que nadie armó para jugar. `.obstaculos N` y la ventana siguen aceptando las 31.
+# ★ 02-dic — LA TEMPORADA DE NAVIDAD EN EL SERVER: APAGADA DE FÁBRICA (R2_NAVIDAD=1 la prende). Prende:
+#   · las pistas 86/87 «LA SUBIDA DE NAVIDAD» (noche/día): ⛔ SÓLO con la lista de parches que ya trae sus paks
+#     (rnr_bg/back86*.pak, back87*.pak + sus <Bg> en stage_lt.txt + stage/back086/087.txt en rnr_script.pak). Un server que
+#     las ofrece a un cliente que no las tiene lo hace CERRAR al ENTRAR (0x5C5A6B, medido dos veces);
+#   · el regalo de los NPC de la sala de Navidad (`npc_regalo.py`).
+NAVIDAD = (os.environ.get("R2_NAVIDAD") or "").strip() == "1"
+if NAVIDAD:
+    OWNED_STAGES_2013 = OWNED_STAGES_2013 + [86, 87]
+    OBSTACULOS_2013 = OBSTACULOS_2013 + (86, 87)
 OBSTACULOS_DEL_SORTEO = tuple(o for o in OBSTACULOS_2013 if o in OWNED_STAGES_2013)
 
 # ★ «ALEATORIA» (la pista 0, «Random» en `stage_lt.txt`) SE SORTEA EN CADA CARRERA (2026-10-08). anonimo03: *"que sirva
@@ -1481,7 +1490,8 @@ ITEMS_CON_CARGAS = tuple(CAMPANAS) + (1200033,) + (298, 299, 300, 301, 776, 777)
 #   cliente no arma NUNCA las notas especiales: ni la Lucky Star (`0xF2`) ni el huevo «R» del PC-bang (`0xF1`, 2-4 por
 #   carrera, vienen juntos: los pone la misma función). Ver `paquetes.build_ff0c_2013_real` y `lucky_star.py`.
 #   ⏳ APAGADO hasta medir en vivo que la sala se sigue armando bien con el byte de más (el `FF0C` de cada ocupante).
-FF0C_NOTAS_ESPECIALES = False
+#   ★ 02-dic: se prende con `R2_LUCKY_STAR=1` (APAGADO de fábrica), para medirlo SÓLO en el server de prueba.
+FF0C_NOTAS_ESPECIALES = (os.environ.get("R2_LUCKY_STAR") or "").strip() == "1"
 
 # ★★★★★ LOS SEIS SOSPECHOSOS DEL AVISO DE GM — 2026-09-15. Ver `documentacion/AVISO_DE_GM.md`.
 #
@@ -5525,7 +5535,7 @@ ANTITRAMPA_DLL_MD5 = {
     "01088ae98649", "103a74499923", "121850491df7", "162ace604e77", "1c240bb9af3d", "224e0db0d85c", "27fe1389a467",
     "28bf5b3c9329", "2bb451650232", "2f8e5aa4e7fc", "35eb1203bdee", "47083b640a6f", "47981edde78c", "4ab20e47f050",
     "52bffd24bbbe", "5e04c574ffc2", "5f50f055dfeb", "622f817e7398", "8597545c85bb", "916babe83573", "95e11e31304c",
-    "aa6838ceed5b", "c1d6fc43daa2", "cdc93f9cfa97", "f1199558a3f7", "f2f7b4ad3bce", "3538477ed424", "7e60e3e2e1b0", "6392d5936070", "4af5c2e4efbc", "2df15a9f0dfa", "8f72462ab49f", "1b53081a58ca", "faf6646f6e7d", "8e182b97c7ad", "eee7a8d5b5b1", "a410c12e0817", "a29b6b94b64f", "e8a1b950404b"
+    "aa6838ceed5b", "c1d6fc43daa2", "cdc93f9cfa97", "f1199558a3f7", "f2f7b4ad3bce", "3538477ed424", "7e60e3e2e1b0", "6392d5936070", "4af5c2e4efbc", "2df15a9f0dfa", "8f72462ab49f", "1b53081a58ca", "faf6646f6e7d", "8e182b97c7ad", "eee7a8d5b5b1", "a410c12e0817", "a29b6b94b64f", "529d9e3593a7", "3d53ca9810c4",
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.
