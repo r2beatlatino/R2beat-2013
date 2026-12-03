@@ -31,8 +31,14 @@
  *     · y al revés, si el jugador cambia la columna de la izquierda: Personal → «solo» · Equipo con «solo» → «2 equipos»
  *       · Relevo → «4 equipos» · Colaboración / Jefe → ninguna
  *   Al server: 0x80 con cualquiera, y 0x40 con «4 equipos» (en relevo va igual: el relevo de 12 siempre es de 4).
+ *
+ *   ★ 03-dic · LA VENTANA NUEVA CON DÚO (Eñeños eligió la maqueta A3: «sí, está bien»). La ventana entera se rehizo
+ *   (_trabajo/duo/ventana/ventana_real.py → rnr_ui_sala12.pak + ventana_datos.h): JUGADORES (6 / 12) y EQUIPOS
+ *   (2 / 4 / DÚO) son dos grupos de casillas; las de «solo» se fueron (Personal + 12 = todos contra todos). Ver
+ *   s12w_* abajo y docs/MODO_DUO.md.
  */
 #include "sala12_datos.h"
+#include "ventana_datos.h"                  /* ★ 03-dic: la ventana nueva con DÚO (ventana_real.py) */
 
 #define S12V(x) (g_s12_base + ((DWORD)(x) - 0x400000))
 #define S12_FLAG 0x80
@@ -41,10 +47,8 @@
 
 static BYTE *g_s12_base = NULL;
 static int   g_s12_relevo = 1;                /* ★ 14-oct: el relevo con el 12 prendido ([sala12] relevo) */
-static int   g_s12 = 0;                    /* ★ 15-oct: la casilla marcada: 0 ninguna · 2 / 4 equipos · 1 solo */
 static int   g_s12_item = 1;               /* ★ 13-oct: 12 + ÍTEM permitido ([sala12] item=0 lo vuelve a prohibir) */
 static DWORD g_s12_orig = 0;               /* 0x4BCB10 */
-static int   g_s12_forzar_duo = 0;         /* ★ 03-dic: [sala12] forzar_duo=1 (PRUEBAS): toda sala de equipo o relevo sale dúo */
 
 typedef int  (__fastcall *F_S12_MSG)(BYTE *self, void *nada, int a, int b, int c, int d);
 typedef int  (__fastcall *F_S12_HIT)(BYTE *dlg, void *nada, void *msg, void *flags);
@@ -59,98 +63,146 @@ static int s12_tocado(const char *nombre)
     return ctl && ((F_S12_ES)S12V(0x688650))(ctl, NULL, nombre);
 }
 
-static const int S12_VALOR_OP[S12_OPCIONES] = { 2, 4, 1 };      /* la casilla k → g_s12 */
+/* ★ 03-dic · LA VENTANA NUEVA (la maqueta A3 de Eñeños, docs/MODO_DUO.md): JUGADORES = «sala de 6» / «sala de 12» y
+ *   EQUIPOS = «2 equipos» / «4 equipos» / «DÚO», dos grupos de casillas excluyentes (siempre hay una marcada en cada
+ *   uno; las que no valen se ven APAGADAS, no se esconden) + la línea de resumen con los patines (un corte por
+ *   combinación, S12W_RESUMEN). Lo de la columna de la izquierda (tipo) y MODO lo sigue manejando el juego.
+ *   Las reglas (las mismas que ventana_real.normalizar, que arma la tabla):
+ *     · Colaboración / Jefe → JUGADORES y EQUIPOS apagados (va sin 0x80/0x40/0x20)
+ *     · Personal → EQUIPOS apagado (12 = todos contra todos)
+ *     · «4 equipos» sólo en 12 (tocarlo con la de 6 pasa a 12)
+ *     · Relevo + 12 → «4 equipos» o DÚO («2 equipos» apagado); [sala12] relevo=0 → relevo sólo de 6
+ *   Al server (FF10): 12 = 0x80 · «4 equipos» = 0x40 · DÚO = 0x20 (sala de 6 dúo = sólo 0x20). */
+static int g_s12w_jug = 0;                 /* 0 sala de 6 · 1 sala de 12 */
+static int g_s12w_eq = 0;                  /* 0 «2 equipos» · 1 «4 equipos» · 2 DÚO */
+static int g_s12w_tipo = 0;                /* lo último pintado: 0 equipo · 1 personal · 2 relevo · 3 colab · 4 jefe */
+
+static int s12w_tipo(BYTE *self)           /* [+0x10] 0 equipo · 1 personal · 2 relevo · [+0x14] 4 colab · 5 jefe */
+{
+    int m = *(int *)(self + 0x14), lado = *(int *)(self + 0x10);
+    if (m == 4) return 3;
+    if (m == 5) return 4;
+    return lado == 1 ? 1 : lado == 2 ? 2 : 0;
+}
+
+static int s12w_apagada(int k, int tipo)
+{
+    if (tipo >= 3) return 1;                                   /* colaboración / jefe */
+    if (k == 1 && tipo == 2 && !g_s12_relevo) return 1;          /* relevo de 12 apagado por el ini */
+    if (k >= 2 && tipo == 1) return 1;                          /* personal: sin equipos */
+    if (k == 3 && !g_s12w_jug) return 1;                        /* «4 equipos» sólo en 12 */
+    if (k == 2 && tipo == 2 && g_s12w_jug) return 1;            /* relevo de 12: 4 equipos o dúo */
+    return 0;
+}
+
+static void s12w_normalizar(int tipo)
+{
+    if (tipo == 2 && !g_s12_relevo) g_s12w_jug = 0;
+    if (!g_s12w_jug && g_s12w_eq == 1) g_s12w_eq = 0;
+    if (tipo == 2 && g_s12w_jug && g_s12w_eq == 0) g_s12w_eq = 1;
+}
 
 static void s12_pintar(BYTE *self)
 {
     BYTE *dlg = self + 0xDC;
-    for (int k = 0; k < S12_OPCIONES; k++) {
-        int si = g_s12 == S12_VALOR_OP[k];
-        ((F_S12_NOMBRE)S12V(0x686A10))(dlg, NULL, S12_RUI_TILDE_OP[k], si);
-        ((F_S12_NOMBRE)S12V(0x686A30))(dlg, NULL, S12_RUI_ETIQ_OP[k], S12_OPCION_ENCENDIDO + 2 * k + (si ? 0 : 1));
+    int tipo = s12w_tipo(self), modo = *(int *)(self + 0x14) == 1 ? 1 : 0;
+    g_s12w_tipo = tipo;
+    for (int k = 0; k < S12W_N; k++) {
+        int off = s12w_apagada(k, tipo);
+        int si = !off && (k < 2 ? g_s12w_jug == k : g_s12w_eq == k - 2);
+        ((F_S12_NOMBRE)S12V(0x686A10))(dlg, NULL, S12W_RUI_TILDE[k], si);
+        ((F_S12_NOMBRE)S12V(0x686A30))(dlg, NULL, S12W_RUI_ROTULO[k], S12W_CORTE[k][off ? 2 : si ? 1 : 0]);
     }
-    ((F_S12_NOMBRE)S12V(0x686A30))(dlg, NULL, S12_RUI_ROTULO, g_s12 ? S12_ROTULO_ENCENDIDO : S12_ROTULO_NORMAL);
-}
-
-/* ★ 15-oct: la casilla tiene que cuadrar con la columna de la izquierda ([+0x10] 0 equipo · 1 personal · 2 relevo) */
-static void s12_acomodar(BYTE *self)
-{
-    int lado = *(int *)(self + 0x10), m = *(int *)(self + 0x14);
-    if (m == 4 || m == 5) { g_s12 = 0; return; }                                 /* colaboración / jefe: sin 12 */
-    if (!g_s12) return;
-    if (lado == 1) g_s12 = 1;                                                    /* personal → «solo» */
-    else if (lado == 2) g_s12 = g_s12_relevo ? 4 : 0;                             /* relevo → «4 equipos» */
-    else if (g_s12 == 1) g_s12 = 2;                                              /* equipo con «solo» → «2 equipos» */
+    ((F_S12_NOMBRE)S12V(0x686A30))(dlg, NULL, S12W_RUI_RESUMEN, S12W_RESUMEN[modo][tipo][g_s12w_jug][g_s12w_eq]);
 }
 
 /* ⛔ 1.ª vuelta (anonimo03, 10-oct): «sí marca, pero quedé atascado, sin poder cancelar». Hacía el hit-test del diálogo
  *   YO, antes que el juego, y el juego lo volvía a hacer: los BOTONES (OK / Cancelar) manejan su apretado/soltado en
  *   el hit-test, y dos veces por vuelta se les perdía el clic. ⇒ Ahora NO se toca el hit-test: se deja trabajar al
  *   juego y DESPUÉS se mira qué tocó ([0x9313BC] y el bit 2 de [0x9313B4], que el propio hit-test pone en 0 al
- *   empezar: si no tocó nada de esta ventana, el bit no está). El relevo con el 12 prendido se DESHACE (se vuelve
- *   al equipo de antes) en vez de bloquearse antes.
- *   Y el «arranca apagado» ya no va por tiempo (sin mover el mouse no llegan mensajes y se apagaba solo): va en la
- *   APERTURA de la ventana (`0x4A15E0: jmp 0x4BC8B0`, ver s12_abrir). */
+ *   empezar: si no tocó nada de esta ventana, el bit no está).
+ *   Y el «arranca en la de 6» va en la APERTURA de la ventana (`0x4A15E0: jmp 0x4BC8B0`, ver s12_abrir). */
 static int __fastcall s12_mensaje(BYTE *self, void *nada, int a, int b, int c, int d)
 {
     (void)nada;
     int r = ((F_S12_MSG)g_s12_orig)(self, NULL, a, b, c, d);
     int clic = (*(BYTE *)S12V(0x9313B4) & 2) != 0;
     int k = -1;
-    for (int q = 0; clic && q < S12_OPCIONES && k < 0; q++)
-        if (s12_tocado(S12_RUI_BASE_OP[q])) k = q;
+    for (int q = 0; clic && q < S12W_N && k < 0; q++)
+        if (s12_tocado(S12W_RUI_BASE[q])) k = q;
     if (k >= 0) {
-        int v = S12_VALOR_OP[k], lado = *(int *)(self + 0x10);
-        if (lado == 2 && v != 4) {
-            apuntar("  [sala12] con Relevo sólo vale «4 equipos»");                /* anonimo03 */
-        } else if (lado == 2 && !g_s12_relevo) {
+        int tipo = s12w_tipo(self), vale = 1;
+        if (tipo >= 3) {                                       /* desde colaboración / jefe: pasa a Velocidad */
+            ((F_S12_INT)S12V(0x4BC340))(self, NULL, 2);
+            tipo = s12w_tipo(self);
+        }
+        if (k >= 2 && tipo == 1) {                             /* un equipo desde Personal: pasa a Equipo */
+            ((F_S12_INT)S12V(0x4BC560))(self, NULL, 0);
+            tipo = s12w_tipo(self);
+        }
+        if (k == 1 && tipo == 2 && !g_s12_relevo) {
             apuntar("  [sala12] relevo de 12 apagado ([sala12] relevo=0)");
-        } else {
+            vale = 0;
+        } else if (k == 2 && tipo == 2 && g_s12w_jug) {
+            apuntar("  [sala12] relevo de 12: «4 equipos» o DÚO");
+            vale = 0;
+        } else if (k == 3 && tipo == 2 && !g_s12_relevo) {
+            apuntar("  [sala12] relevo de 12 apagado ([sala12] relevo=0)");
+            vale = 0;
+        }
+        if (vale) {
             ((F_S12_INT)S12V(0x40B800))(*(void **)S12V(0x9314E4), NULL, 3);      /* el sonido del clic */
-            g_s12 = g_s12 == v ? 0 : v;
-            if (g_s12 == 1 && lado != 1) ((F_S12_INT)S12V(0x4BC560))(self, NULL, 1);           /* → personal */
-            if ((g_s12 == 2 || g_s12 == 4) && lado == 1) ((F_S12_INT)S12V(0x4BC560))(self, NULL, 0); /* → equipo */
-            if (g_s12) {
-                int m = *(int *)(self + 0x14);
-                if (m == 4 || m == 5 || (m == 1 && !g_s12_item)) ((F_S12_INT)S12V(0x4BC340))(self, NULL, 2);
+            if (k < 2) g_s12w_jug = k;
+            else {
+                g_s12w_eq = k - 2;
+                if (k == 3) g_s12w_jug = 1;                    /* «4 equipos» → sala de 12 */
             }
-            apuntar("  [sala12] modo de 12 jugadores: %s", g_s12 == 2 ? "2 EQUIPOS" : g_s12 == 4 ? "4 EQUIPOS" :
-                    g_s12 == 1 ? "SOLO" : "apagado");
+            s12w_normalizar(tipo);
+            apuntar("  [sala12] sala de %d · %s", g_s12w_jug ? 12 : 6,
+                    g_s12w_eq == 2 ? "DÚO" : g_s12w_eq == 1 ? "4 equipos" : "2 equipos");
         }
     }
-    s12_acomodar(self);
-    /* ⛔ 12 + ÍTEM: «empieza sin audio y crashea a los segundos» (anonimo03, 10-oct). Los ítems tienen sus propios «6»
-     *   (pendiente, MODO_6VS6.md §11): hasta resolverlo, con el 12 prendido el modo es VELOCIDAD. */
-    if (g_s12 && *(int *)(self + 0x14) == 1 && !g_s12_item) ((F_S12_INT)S12V(0x4BC340))(self, NULL, 2);
+    s12w_normalizar(s12w_tipo(self));
+    /* ⛔ 12 + ÍTEM ([sala12] item=0): «empieza sin audio y crashea a los segundos» (anonimo03, 10-oct) */
+    if (g_s12w_jug && *(int *)(self + 0x14) == 1 && !g_s12_item) ((F_S12_INT)S12V(0x4BC340))(self, NULL, 2);
     s12_pintar(self);
     return r;
 }
 
-/* la ventana se abre (0x4A15E0 hace `jmp 0x4BC8B0` con ecx = la ventana): arranca con el 12 apagado */
+/* la ventana se abre (0x4A15E0 hace `jmp 0x4BC8B0` con ecx = la ventana): arranca en sala de 6, «2 equipos» */
 typedef void (__fastcall *F_S12_ABRIR)(BYTE *self);
 static void __fastcall s12_abrir(BYTE *self)
 {
-    g_s12 = 0;
+    g_s12w_jug = 0;
+    g_s12w_eq = 0;
     ((F_S12_ABRIR)S12V(0x4BC8B0))(self);
+    s12w_normalizar(s12w_tipo(self));
     s12_pintar(self);
+}
+
+/* los bits del FF10 según la ventana (aparte, para la prueba del banco) */
+static int s12w_bits(int flags, int tipo, int jug, int eq)
+{
+    if (tipo >= 3) return flags;
+    if (jug) flags |= S12_FLAG;
+    if (tipo != 1 && (flags & 0x12)) {                        /* equipo (0x02) o relevo (0x10) */
+        if (eq == 2) flags |= S12_FLAG_DUO;
+        else if (eq == 1 && jug) flags |= S12_FLAG_CUATRO;
+    }
+    return flags;
 }
 
 /* las dos llamadas al FF10 de la ventana (0x4BC2BD sin clave, 0x4BC31F con clave) */
 static void __fastcall s12_ff10(void *red, void *nada, int flags, int a1, int a2, int a3, int a4, int a5, int a6)
 {
     (void)nada;
-    if (g_s12) {
-        apuntar("  [sala12] crear sala: modo 0x%02X + 0x80 (12 jugadores)%s", flags & 0xFF,
-                g_s12 == 4 ? " + 0x40 (4 equipos)" : "");
-        flags |= S12_FLAG;
-        if (g_s12 == 4) flags |= S12_FLAG_CUATRO;
-    }
-    if (g_s12_forzar_duo && (flags & 0x12)) {                  /* equipo (0x02) o relevo (0x10) */
-        flags |= S12_FLAG_DUO;
-        apuntar("  [sala12] crear sala: + 0x20 (DÚO, forzado por [sala12] forzar_duo)");
-    }
-    g_s12 = 0;
-    ((F_S12_FF10)S12V(0x5C6AF0))(red, NULL, flags, a1, a2, a3, a4, a5, a6);
+    int f = s12w_bits(flags, g_s12w_tipo, g_s12w_jug, g_s12w_eq);
+    if (f != flags)
+        apuntar("  [sala12] crear sala: modo 0x%02X → 0x%02X (sala de %d%s)", flags & 0xFF, f & 0xFF,
+                g_s12w_jug ? 12 : 6, (f & S12_FLAG_DUO) ? ", DÚO" : (f & S12_FLAG_CUATRO) ? ", 4 equipos" : "");
+    g_s12w_jug = 0;
+    g_s12w_eq = 0;
+    ((F_S12_FF10)S12V(0x5C6AF0))(red, NULL, f, a1, a2, a3, a4, a5, a6);
 }
 
 static int s12_escribir(DWORD va, const void *b, int n)
@@ -176,7 +228,6 @@ static void sala12_iniciar(void)
     g_s12_item = (int)GetPrivateProfileIntA("sala12", "item", 1, ini);
     /* ★ 14-oct: el RELEVO DE 12 (4 equipos de 3, RELEVO_12.md) — el server arma la sala con DOCE_RELEVO */
     g_s12_relevo = (int)GetPrivateProfileIntA("sala12", "relevo", 1, ini);
-    g_s12_forzar_duo = (int)GetPrivateProfileIntA("sala12", "forzar_duo", 0, ini);
     static const DWORD LLAMA_FF10[2] = { 0x4BC2BD, 0x4BC31F };
     /* la guarda: la entrada [3] de la vtable, los nombres de la ventana y las dos llamadas al FF10 */
     if (*(DWORD *)S12V(0x8796A0) != (DWORD)S12V(0x4BCB10) || lstrcmpA((const char *)S12V(0x879760), "Base_relay") != 0) {
@@ -208,6 +259,6 @@ static void sala12_iniciar(void)
         int rel = (int)((DWORD)s12_ff10 - ((DWORD)S12V(LLAMA_FF10[i]) + 5));
         s12_escribir(LLAMA_FF10[i] + 1, &rel, 4);
     }
-    apuntar("  [sala12] listo: «Modo de 12 jugadores» de crear sala — 2 equipos / 4 equipos / solo (vtable 0x8796A0,"
-            " FF10 con 0x80, y 0x40 con 4 equipos)");
+    apuntar("  [sala12] listo: crear sala con JUGADORES (6 / 12) y EQUIPOS (2 / 4 / DÚO) — vtable 0x8796A0,"
+            " FF10 con 0x80 / 0x40 / 0x20");
 }

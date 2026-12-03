@@ -51,6 +51,9 @@ jobs:
       - name: modo dúo (equipos de 2 en salas de 6 y de 12, arranque, victoria y cartel)
         run: python pruebas/probar_duo.py
 
+      - name: la ventana de crear sala con dúo (la tabla de resúmenes; las reglas de la dll van en el job dll)
+        run: python pruebas/probar_ventana_duo.py
+
   docker:
     runs-on: ubuntu-latest
     steps:
@@ -99,6 +102,8 @@ jobs:
         run: python herramientas/dll_d3d9/compilar.py --igual
       - name: la de prod (sin la isla de temporada) también compila
         run: python herramientas/dll_d3d9/compilar.py --prod
+      - name: la ventana de crear sala con dúo (las reglas de sala12.c compiladas, leídas por el server)
+        run: python pruebas/probar_ventana_duo.py --exigir-c
       - name: "el revés: una dll con un byte cambiado NO pasa"
         run: |
           cp exe/d3d9.dll "$RUNNER_TEMP/tocada.dll"
