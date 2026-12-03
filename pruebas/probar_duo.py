@@ -170,6 +170,10 @@ rc10 = sala()
 s10c = {"npcs": {sl: NC._perfil() for sl in (1, 3, 4, 5)}}
 NC._armar_relevo(s10c, rc10, [0, 2])
 ok(s10c["tramo"] == NC._tramo_estimado(rc10, 3) != s10["tramo"], "⟲ el relevo común (3 contra 3): un tercio")
+s10d = {"npcs": {sl: NC._perfil() for sl in range(1, 12) if sl != 6}}
+NC._armar_relevo(s10d, r12r, [0, 6])
+ok(s10d["equipos"] == {e: [2 * (e - 1), 2 * (e - 1) + 1] for e in range(1, 7)} and s10d["tramo"] == NC._tramo_estimado(r12r, 2),
+   f"el dúo de 12 en relevo: 6 planteles de 2 y el tramo a la mitad: {s10d['equipos']}")
 
 
 def sim_meta(activo, base):
@@ -207,6 +211,42 @@ s = sim_meta({1: 0, 2: 0, 3: 0}, {4: 0.0})
 NC._postas(s, 200)
 ok(not s.get("meta_pendiente") and s["npcs"][4]["fin"] == 100.0,
    "⟲ el del 1.er tramo NO es la meta: se frena al final de SU tramo (la posta)")
+
+print("§11 la dll: el motor del relevo con 6 planteles (el dúo de 12) — la mudanza y relevo12.c dicen lo mismo")
+import re                                                                # noqa: E402
+_F = os.path.join(RAIZ, "herramientas", "dll_d3d9", "fuente")
+
+
+def bloque_r12(c, h):
+    """(planteles, activos, tamaño del bloque) que dice relevo12.c, y lo que dice la mudanza generada: los activos de
+    todos los sitios de +0xBF0/+0xBF1 y la cuenta del constructor/destructor (`push N`)"""
+    n = int(re.search(r"#define R12_N (\d+)", c).group(1))
+    act = int(re.search(r"#define R12_ACT \(g_r12 \+ (0x[0-9A-Fa-f]+)\)", c).group(1), 16)
+    tam = int(re.search(r"static BYTE g_r12\[(0x[0-9A-Fa-f]+)\]", c).group(1), 16)
+    mas = set()                                                          # el lugar en el bloque de cada sitio de los activos
+    for ln in h.splitlines():
+        m = re.search(r", (0x[0-9A-F]{2}) \},\s+/\*.*0xbf([01])\]", ln)
+        if m:
+            mas.add(int(m.group(1), 16) - int(m.group(2)))
+    push = {int(x) for x in re.findall(r"push 2 → push (\d+) \(los planteles\)", h)}
+    return n, act, tam, mas, push
+
+
+def r12_coherente(c, h):
+    n, act, tam, mas, push = bloque_r12(c, h)
+    return mas == {act} and push == {n} and act == n * 0x18 and tam >= act + n
+
+
+_c = open(os.path.join(_F, "relevo12.c"), encoding="utf-8").read()
+_h = open(os.path.join(_F, "relevo12_datos.h"), encoding="utf-8").read()
+_n, _act, _tam, _mas, _push = bloque_r12(_c, _h)
+ok(_n == 6 and len(_mas) == 1 and r12_coherente(_c, _h),
+   f"6 planteles: activos en +0x{_act:X} (la mudanza: {sorted(hex(x) for x in _mas)}), push {_push}, bloque 0x{_tam:X}")
+ok(not r12_coherente(_c, _h.replace(", 0x90 },", ", 0x60 },")),
+   "⟲ una mudanza vieja (activos en +0x60, la de 4) con el .c de 6: se nota")
+ok(not r12_coherente(_c, _h.replace("push 2 → push 6", "push 2 → push 4")),
+   "⟲ el constructor contando 4 planteles con el .c de 6: se nota")
+ok(not r12_coherente(_c.replace("#define R12_N 6", "#define R12_N 4"), _h), "⟲ el .c con 4 y la mudanza con 6: se nota")
 
 salas.poner_duo(r6, False)
 ok(salas.equipos_fijos(r6) is None and salas.equipo_de(r6, 1) == 1 and salas.equipo_de(r6, 3) == 2,

@@ -15,7 +15,7 @@
  *         y el abandono como ÍNDICE — en el relevo de 12 devuelve 0..3: mi equipo 1, los rivales 0, 2 y 3 (por número
  *         de equipo). El armado (0x4F6230) llama a 0x4ED370 + setne: se cambia la llamada por la nuestra y el setne
  *         por NOP, y su «asiento < 6» por «< 12».
- *     3 · LOS QUE MIRAN «LOS 2»: 0x4F2F50 («¿este corredor espera su tramo?») se reemplaza por una que mira los 4; el
+ *     3 · LOS QUE MIRAN «LOS 2»: 0x4F2F50 («¿este corredor espera su tramo?») se reemplaza por una que mira todos (4, o 6 en el dúo de 12); el
  *         bucle de 0x4F7520 con la misma pregunta escrita a mano (0x4F76C8) llama a la nuestra; 0x4F6130 (ubica a los
  *         que esperan en el arranque de su tramo, el rival 0 y el mío) se llama una vez más por cada rival extra con
  *         el plantel cambiado de lugar un momento (sólo el arreglo de datos: el «proxy» del vector no se mueve).
@@ -40,14 +40,15 @@
 #define R12V(x) (g_r12_base + ((DWORD)(x) - 0x400000))
 
 static BYTE *g_r12_base = NULL;
-static BYTE g_r12[0x80] __attribute__((aligned(16)));    /* 4 planteles (de a 0x18) + 4 activos en +0x60 */
+static BYTE g_r12[0xA0] __attribute__((aligned(16)));    /* ★ 03-dic: 6 planteles (de a 0x18) + 6 activos en +0x90 */
 static int g_r12_activo = 0;
 static int g_r12_armados = 0;
 static void *g_r12_orig_idx = NULL;                      /* trampolín de 0x4ED230 */
 static void *g_r12_orig_ubicar = NULL;                   /* trampolín de 0x4F6130 */
 
 #define R12_PLANTEL(t) (g_r12 + (t) * 0x18)
-#define R12_ACT (g_r12 + 0x60)
+#define R12_ACT (g_r12 + 0x90)
+#define R12_N 6                                          /* los planteles: 4 del relevo de 12, 6 del dúo de 12 */
 
 typedef BYTE (TCK *F_R12_EQUIPO)(void *padron, int asiento);     /* 0x4EC970 */
 typedef BYTE (TCK *F_R12_MI_EQUIPO)(void *padron);               /* 0x48A320 */
@@ -68,13 +69,13 @@ static int r12_asiento(int t, int i)                     /* el asiento i del pla
 }
 
 /* ¿carrera de relevo con más de 2 equipos? el de 12 (4 equipos de 3) · ★ 03-dic: y el DÚO DE 6 (3 equipos de 2, en la
- *   sala de 6: entran en los 4 planteles). ⚠ El dúo de 12 (6 equipos) NO: no hay 6 planteles todavía. */
+ *   sala de 6) y el DÚO DE 12 (6 equipos de 2: los 6 planteles; la mudanza se regeneró con 6, activos en +0x90). */
 static int r12_es_doce(BYTE *g)
 {
     return g && (*(WORD *)(g + 0xC) & 0x40) && (g_gr_puesto > 6 || g_gr_equipos == 3);
 }
 
-/* el índice de plantel del asiento en el relevo de 12: mi equipo 1; los rivales 0, 2, 3 en orden de número de equipo
+/* el índice de plantel del asiento en el relevo de 12: mi equipo 1; los rivales 0, 2, 3 (4, 5) en orden de número de equipo
  * (el «mi equipo» como lo mira 0x4ED230: el del asiento de referencia [cGame+0xC02] si hay uno, si no el mío) */
 static int r12_indice(BYTE *g, int asiento)
 {
@@ -85,8 +86,8 @@ static int r12_indice(BYTE *g, int asiento)
     int e = ((F_R12_EQUIPO)R12V(0x4EC970))(padron, asiento);
     if (e == mio) return 1;
     int r = 0;
-    for (int x = 1; x < e && x <= 4; x++) if (x != mio) r++;
-    return r == 0 ? 0 : (r + 1 > 3 ? 3 : r + 1);
+    for (int x = 1; x < e && x <= R12_N; x++) if (x != mio) r++;
+    return r == 0 ? 0 : (r + 1 > R12_N - 1 ? R12_N - 1 : r + 1);
 }
 
 /* 0x4ED230 (thiscall, ret 4): con el relevo de 12 (y sin espectador: ése sigue su camino), el índice 0..3 */
@@ -108,7 +109,7 @@ static BYTE __fastcall r12_idx_armado(BYTE *g, void *nada, int asiento)
 /* ¿el corredor k lleva la posta de algún equipo? */
 static int r12_corre(int k)
 {
-    for (int t = 0; t < 4; t++) {
+    for (int t = 0; t < R12_N; t++) {
         int a = R12_ACT[t];
         if (a != 0xFF && a < r12_n(t) && r12_asiento(t, a) == k) return 1;
     }
@@ -129,31 +130,32 @@ static int __cdecl r12_es_activo(int k)
     return r12_corre(k & 0xFF);
 }
 
-/* 0x4F769A → el armado: vaciar 2 y 3 antes, y los activos después */
+/* 0x4F769A → el armado: vaciar 2..5 antes, y los activos después */
 static void __fastcall r12_armar(BYTE *g, void *nada)
 {
     (void)nada;
-    for (int t = 2; t < 4; t++) {
+    for (int t = 2; t < R12_N; t++) {
         BYTE *v = R12_PLANTEL(t);
         *(DWORD *)(v + 0x10) = *(DWORD *)(v + 0xC);                              /* clear (vector<u8>: sin destructores) */
     }
     ((F_R12_ARMAR)R12V(0x4F6230))(g);
-    for (int t = 0; t < 4; t++)
+    for (int t = 0; t < R12_N; t++)
         if (!r12_n(t)) R12_ACT[t] = 0xFF;                                         /* ese equipo no está: «terminó» */
         else if (t >= 2) R12_ACT[t] = 0;
     if (g_r12_armados++ < 20 && (*(WORD *)(g + 0xC) & 0x40)) {
-        char s[4][40];
-        for (int t = 0; t < 4; t++) {
+        char s[R12_N][40];
+        for (int t = 0; t < R12_N; t++) {
             int n = 0;
             s[t][0] = 0;
             for (int i = 0; i < r12_n(t) && n < 34; i++) n += wsprintfA(s[t] + n, "%d ", r12_asiento(t, i));
         }
-        apuntar("  [relevo12] planteles: rival0 [%s] · mío [%s] · rival2 [%s] · rival3 [%s] · activos %d %d %d %d", s[0], s[1],
-                s[2], s[3], R12_ACT[0], R12_ACT[1], R12_ACT[2], R12_ACT[3]);
+        apuntar("  [relevo12] planteles: rival0 [%s] · mío [%s] · rival2 [%s] · rival3 [%s] · rival4 [%s] · rival5 [%s]"
+                " · activos %d %d %d %d %d %d", s[0], s[1], s[2], s[3], s[4], s[5],
+                R12_ACT[0], R12_ACT[1], R12_ACT[2], R12_ACT[3], R12_ACT[4], R12_ACT[5]);
     }
 }
 
-/* 0x4F6130 (thiscall, ret 4): ubica a los que esperan; en el de 12, una vez más por cada rival extra (2 y 3) con su
+/* 0x4F6130 (thiscall, ret 4): ubica a los que esperan; en el de 12, una vez más por cada rival extra (2..5) con su
  * plantel puesto un momento en el lugar del 0 — sólo los datos (+0xC..+0x17), el proxy del vector queda */
 static void r12_cambiar(int a, int b)
 {
@@ -180,7 +182,7 @@ static void __fastcall r12_ubicar(BYTE *g, void *nada, int k)
     }
     ((F_R12_UBICAR)g_r12_orig_ubicar)(g, k);
     if (!(g_r12_activo && r12_es_doce(g))) return;
-    for (int t = 2; t < 4; t++) {
+    for (int t = 2; t < R12_N; t++) {
         if (!r12_n(t)) continue;
         r12_cambiar(0, t);
         ((F_R12_UBICAR)g_r12_orig_ubicar)(g, k);
@@ -247,8 +249,8 @@ typedef BYTE (TCK *F_R12_PUESTO)(void *g, int asiento);         /* 0x4EB670: el 
 typedef void (TCK *F_R12_TINTE)(void *spr, int n, DWORD argb);  /* 0x64E710 */
 static void r12_lista(BYTE *g)
 {
-    int orden[4], slot[4], cual[4], n = 0;
-    for (int t = 0; t < 4; t++) {
+    int orden[R12_N], slot[R12_N], cual[R12_N], n = 0;
+    for (int t = 0; t < R12_N; t++) {
         int m = r12_n(t);
         if (!m) continue;
         int a = R12_ACT[t];
@@ -416,7 +418,7 @@ static void relevo12_iniciar(void)
     }
     g_c12_lista_relevo = r12_lista;                      /* F4: la lista por equipos (carrera12.c la llama) */
     g_r12_activo = 1;
-    apuntar("  [relevo12] ★ el motor del relevo a 4 equipos: %d de %d sitios mudados al bloque 0x%08X, el índice 0..3"
-            " (0x4ED230 + el armado), «¿espera su tramo?» con los 4, y el ubicar por cada rival extra",
+    apuntar("  [relevo12] ★ el motor del relevo a 6 equipos: %d de %d sitios mudados al bloque 0x%08X, el índice 0..5"
+            " (0x4ED230 + el armado), «¿espera su tramo?» con los 6, y el ubicar por cada rival extra",
             hechos, R12_SITIOS, (DWORD)g_r12);
 }
