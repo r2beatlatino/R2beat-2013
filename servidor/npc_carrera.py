@@ -297,7 +297,25 @@ def _postas(s, seq):
     for eq, plantel in s["equipos"].items():
         i = s["activo"].get(eq, 0)
         if i >= len(plantel) - 1:
-            continue                                         # el último corre hasta la meta
+            # ★ 03-dic · LA META DEL ÚLTIMO TRAMO (Eñeños, dúo relevo: «atascados en la meta» · «quedaron NPC corriendo
+            #   infinitamente»). El último corría «hasta la meta» sin meta: seguía de largo, y el FF27 (el TIMEOVER que
+            #   cierra la carrera) sólo lo dispara el FF28 de un CLIENTE que llega. Con los humanos en los primeros
+            #   tramos y NPC en el último nadie llegaba nunca. ⇒ el NPC del último tramo se FRENA en la meta
+            #   (= tramos × largo) y el primero que llega pide el FF27 a los humanos de la carrera (`_avanzar`), como
+            #   un primer finalista: sus juegos cierran y reportan, y sale el cartel. (Sólo local: en prod no hay NPC.)
+            corre = plantel[i]
+            p = s["npcs"].get(corre)
+            meta = len(plantel) * s["tramo"]
+            if (p is not None and p.get("fin") is None and p.get("pausa_hasta", 0) <= seq
+                    and seq + _ventaja(p, seq) >= meta):
+                p["fin"] = meta
+                p["llego"] = meta - _ventaja(p, seq)        # el cuadro en que cruzó (desempata a los del mismo aviso)
+                log("LOBBY", f"  🤖 RELEVO t={seq}: el NPC {corre} (equipo {eq}, último tramo) llegó a la META "
+                             f"(t={meta:.0f}, cruzó en {p['llego']:.0f})")
+                if not s.get("meta_npc"):
+                    s["meta_npc"] = (eq, corre)
+                    s["meta_pendiente"] = True
+            continue
         corre, recibe = plantel[i], plantel[i + 1]
         fin = (i + 1) * s["tramo"]
         p = s["npcs"].get(corre)
@@ -542,6 +560,16 @@ def _avanzar(s, seq, destinos):
                 log("LOBBY", f"  ⚠ no pude mandar el ítem del NPC: {e!r}")
     if impulsos:
         log("LOBBY", f"  🤖 t={seq} impulsor de los NPC {impulsos}")
+    if s.pop("meta_pendiente", False):                     # ★ 03-dic: un NPC cerró su equipo en la meta (ver _postas)
+        n = 0
+        for c in destinos:
+            try:
+                c.send_ff55(0x27, b"", name="FF27 TIMEOVER (un NPC llegó a la meta del relevo)")
+                n += 1
+            except Exception as e:                         # noqa: BLE001
+                log("LOBBY", f"  ⚠ no pude mandar el FF27 de la meta del NPC: {e!r}")
+        eq, sl = s["meta_npc"]
+        log("LOBBY", f"  ★★★ FF27: el NPC {sl} (equipo {eq}) llegó primero a la meta del relevo -> TIMEOVER a {n} jugador(es)")
 
 
 def al_efecto(st, A, B):
@@ -800,12 +828,26 @@ def filas_del_cartel(rid, ya, fila_ref):
         perfiles = dict(s["npcs"])
         h = dict(s["humano"])
         seq = s["seq"] or 0
+        relevo = bool(s.get("relevo") and s.get("equipos"))
+        ultimos = {pl[-1] for pl in (s.get("equipos") or {}).values() if pl}
+        meta_r = max([len(pl) for pl in (s.get("equipos") or {}).values()] + [1]) * s.get("tramo", 0.0)
     v_hum = h["A_menos_seq"] if abs(h["A_menos_seq"]) > 5 else h["impulsos"] * NPC_IMPULSO
     out = []
     for sl, p in sorted(perfiles.items()):
         if sl in ya:
             continue
         frame = max(1, int(round(fila_ref["frame"] + v_hum - _ventaja(p, seq + NPC_IMPULSO_DURA))))
+        if relevo:
+            # ★ 03-dic · EN EL RELEVO la llegada del humano de referencia es 0xFFFFFFFF («cerré mi tramo») y sumarle la
+            #   diferencia daba basura (4294967357…): el cartel del dúo salió con el orden al revés. ⇒ el del último
+            #   tramo que llegó: el cuadro en que CRUZÓ la meta; el que no llegó: lo que le falta, después; el de un
+            #   tramo anterior: como un humano que cerró su tramo (0xFFFFFFFF, el equipo toma el del último).
+            if p.get("llego") is not None:
+                frame = max(1, int(round(p["llego"])))
+            elif sl in ultimos:
+                frame = int(round(seq + max(1.0, meta_r - (seq + _ventaja(p, seq)))))
+            else:
+                frame = 0xFFFFFFFF
         # la precisión es el JUICIO de cada nota (perfecto/genial…), no el acierto: la del humano medido fue 79,5 %
         # con combo 96 ⇒ va por su nivel, 72…98 %, y cada corte de combo resta un poco
         pd = max(60.0, min(99.9, 72 + 26 * p["nivel"] + random.gauss(0, 2) - 0.4 * p["tropiezos"]))

@@ -67,9 +67,11 @@ static int r12_asiento(int t, int i)                     /* el asiento i del pla
     return (*(BYTE **)(R12_PLANTEL(t) + 0xC))[i];
 }
 
-static int r12_es_doce(BYTE *g)                          /* ¿carrera de relevo de 12? */
+/* ¿carrera de relevo con más de 2 equipos? el de 12 (4 equipos de 3) · ★ 03-dic: y el DÚO DE 6 (3 equipos de 2, en la
+ *   sala de 6: entran en los 4 planteles). ⚠ El dúo de 12 (6 equipos) NO: no hay 6 planteles todavía. */
+static int r12_es_doce(BYTE *g)
 {
-    return g && (*(WORD *)(g + 0xC) & 0x40) && g_gr_puesto > 6;
+    return g && (*(WORD *)(g + 0xC) & 0x40) && (g_gr_puesto > 6 || g_gr_equipos == 3);
 }
 
 /* el índice de plantel del asiento en el relevo de 12: mi equipo 1; los rivales 0, 2, 3 en orden de número de equipo
@@ -161,9 +163,21 @@ static void r12_cambiar(int a, int b)
     CopyMemory(vb, t, 12);
 }
 
+/* ★ 03-dic · EL LARGO DEL TRAMO (Eñeños, dúo relevo: «la batuta se pasa como si fueran 3» · «los segundos corredores
+ *   esperan muy antes, tienen que estar al medio»). 0x4F6130(k) saca «corredores por equipo» = (k+1)/2 — piensa en 2
+ *   equipos — con k = los de la sala (0x56F449: 0x4EBDB0, 6) ⇒ 3, y pone al que espera en el arranque de su tramo:
+ *   0x4EE600(por_equipo, i) = largo de la canción / por_equipo × i. El que corre va hasta el que lo espera: el TERCIO
+ *   valía para todo. En el dúo se le pasa el k que da el tamaño de verdad (gr_tam_equipo: 2 en el dúo). */
 static void __fastcall r12_ubicar(BYTE *g, void *nada, int k)
 {
     (void)nada;
+    if (g_r12_activo && r12_es_doce(g) && gr_es_duo()) {          /* ⚠ el de 12 (4×3) daría 6: sin medir, no se toca */
+        int tam = gr_tam_equipo();
+        static int avisado = 0;
+        if (!avisado++)
+            apuntar("  [relevo12] tramos: %d por equipo (el juego contaba (%d+1)/2 = %d)", tam, k & 0xFF, ((k & 0xFF) + 1) / 2);
+        k = (k & ~0xFF) | (2 * tam);
+    }
     ((F_R12_UBICAR)g_r12_orig_ubicar)(g, k);
     if (!(g_r12_activo && r12_es_doce(g))) return;
     for (int t = 2; t < 4; t++) {
@@ -359,7 +373,10 @@ static void relevo12_iniciar(void)
         if (k && memcmp(R12V(0x501690), e_carril, 11) == 0) {
             int i = 0;
             k[i++] = 0x83; k[i++] = 0x3D; *(DWORD *)(k + i) = (DWORD)&g_gr_puesto; i += 4; k[i++] = 0x06;   /* cmp [g_gr_puesto],6 */
-            k[i++] = 0x7F; k[i++] = 0x0E;                                                                /* jg +14 */
+            k[i++] = 0x7F; k[i++] = 0x17;                                                                /* jg +23 → asiento */
+            /* ★ 03-dic: el dúo de 6 (3 equipos) también: «el 1 al carril 2, los demás al 3» apilaba a dos equipos */
+            k[i++] = 0x80; k[i++] = 0x3D; *(DWORD *)(k + i) = (DWORD)&g_gr_equipos; i += 4; k[i++] = 0x03;  /* cmp [g_gr_equipos],3 */
+            k[i++] = 0x74; k[i++] = 0x0E;                                                                /* je +14 → asiento */
             CopyMemory(k + i, e_carril, 9); i += 9;                                                      /* mov eax · test */
             k[i++] = 0xE9; *(int *)(k + i) = (int)((DWORD)R12V(0x501699) - (DWORD)(k + i + 4)); i += 4;   /* al je de fábrica */
             k[i++] = 0xE9; *(int *)(k + i) = (int)((DWORD)R12V(0x5016DA) - (DWORD)(k + i + 4)); i += 4;   /* carril = asiento */

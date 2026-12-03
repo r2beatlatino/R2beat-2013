@@ -589,7 +589,7 @@ static void c12_lista4(BYTE *g, const BYTE *puesto, const BYTE *asiento, int n, 
 static void __fastcall c12_lista(BYTE *g, void *nada)
 {
     (void)nada;
-    if (g_c12_activo && g_gr_puesto > 6 && g && (*(WORD *)(g + 0xC) & 0x40) && g_c12_lista_relevo) {
+    if (g_c12_activo && (g_gr_puesto > 6 || g_gr_equipos == 3) && g && (*(WORD *)(g + 0xC) & 0x40) && g_c12_lista_relevo) {   /* ★ 03-dic: y el dúo de 6 */
         if (g_c12_estado == 0) c12_cargar();
         if (g_c12_estado == 1) { g_c12_lista_relevo(g); return; }        /* ★ 14-oct: el relevo de 12, por equipos */
     }
@@ -833,6 +833,42 @@ static int c12_insig_instalar(void)
     return c12_escribir(0x55AD49, sal, 8);
 }
 
+/* ★ 03-dic · EL «EMPATE» NATIVO DEL DÚO (docs/MODO_DUO.md). El ganador del juego vive en [obj+0x284] y lo lee el
+ *   getter 0x53B610 (`mov al,[ecx+0x284] · ret`, slot +0x1C de la vtable 0x87ED60). Para el juego 1 = rojo, 2 = azul y
+ *   3 = EMPATE: en el dúo de 6 gana VERDE (3) y salía «EMPATE» a todos (medido: sonda_ganador.py, 03-dic). De los 5
+ *   que lo leen, 3 comparan «ganador == mi equipo / el del asiento» (sirven con 3..6) y 2 preguntan «¿es 3?» para el
+ *   empate: 0x54F876 y 0x48A683. Con la sala en dúo, a esos dos (y sólo a ellos: se mira a quién se le vuelve) se les
+ *   contesta 0xFD = «no es empate», y siguen por su camino de ganó/perdió, que vuelve a pedir el ganador y lo compara
+ *   con su equipo. Fuera del dúo, nada cambia. */
+static BYTE __fastcall c12_ganador(BYTE *self)
+{
+    BYTE g = self[0x284];
+    if (g == 3 && gr_es_duo()) {
+        DWORD r = (DWORD)__builtin_return_address(0);
+        if (r == (DWORD)C12V(0x54F876) || r == (DWORD)C12V(0x48A683)) {
+            static DWORD ya = 0;
+            if (!(ya & (r == (DWORD)C12V(0x54F876) ? 1 : 2))) {
+                ya |= r == (DWORD)C12V(0x54F876) ? 1 : 2;
+                apuntar("  [carrera12] ganador 3 en el dúo: a 0x%06X se le contesta «no es empate»",
+                        (unsigned)(r - (DWORD)g_c12_base + 0x400000));
+            }
+            return 0xFD;
+        }
+    }
+    return g;
+}
+
+static int c12_ganador_instalar(void)
+{
+    static const BYTE getter[7] = { 0x8A, 0x81, 0x84, 0x02, 0x00, 0x00, 0xC3 };
+    static const BYTE cmp3[2] = { 0x3C, 0x03 };                                  /* cmp al,3 */
+    if (*(DWORD *)C12V(0x87ED7C) != (DWORD)C12V(0x53B610) || memcmp(C12V(0x53B610), getter, 7) ||
+        memcmp(C12V(0x54F876), cmp3, 2) || memcmp(C12V(0x48A683), cmp3, 2))
+        return 0;
+    DWORD p = (DWORD)c12_ganador;
+    return c12_escribir(0x87ED7C, &p, 4);
+}
+
 static void carrera12_iniciar(void)
 {
     char ini[MAX_PATH];
@@ -874,6 +910,9 @@ static void carrera12_iniciar(void)
     c12_nombres_color();                                                 /* ★ 15-oct: 4 equipos */
     apuntar(c12_insig_instalar() ? "  [carrera12] la insignia nP de la carrera de 6 en el color del equipo (el dúo)"
                                  : "  [carrera12] ⚠ la insignia de la tarjeta (0x55AD49) no es la esperada: queda de fábrica");
+    apuntar(c12_ganador_instalar() ? "  [carrera12] el ganador 3..6 del dúo no es «EMPATE» (0x87ED7C)"
+                                   : "  [carrera12] ⚠ el ganador (0x53B610 / 0x54F876 / 0x48A683) no es el esperado: "
+                                     "en el dúo de 6 el verde sale «EMPATE»");
     if (!c12_cuevas_yo())                                                /* ★ 15-oct: una sola tarjeta grande */
         apuntar("  [carrera12] ⚠ el «yo» de la tarjeta (0x55AA18/0x55AAC5/0x55B01E) no es el esperado: en el equipo de 4"
                 " la grande queda la de fábrica");

@@ -160,6 +160,54 @@ print("§9 las banderas (FF18): el equipo pedido → sus lugares")
 ok(salas.lado_del_equipo(r6, 2) == (2, 3) and salas.lado_del_equipo(r12, 6) == (10, 11), "azul (6) · amarillo (12)")
 ok(salas.lado_del_equipo(r6, 9) == (4, 5), "⟲ un equipo que no existe se recorta al último (verde en la de 6)")
 
+print("§10 el relevo de los NPC (local): 2 tramos por equipo y la meta del último cierra la carrera")
+from servidor import npc_carrera as NC                                  # noqa: E402
+s10 = {"npcs": {sl: NC._perfil() for sl in (1, 3, 4, 5)}}
+NC._armar_relevo(s10, r6, [0, 2])
+ok(s10["equipos"] == {1: [0, 1], 2: [2, 3], 3: [4, 5]}, f"3 planteles de 2 en orden de asientos: {s10['equipos']}")
+ok(s10["tramo"] == NC._tramo_estimado(r6, 2), f"el tramo es la MITAD de la canción ({s10['tramo']:.0f})")
+rc10 = sala()
+s10c = {"npcs": {sl: NC._perfil() for sl in (1, 3, 4, 5)}}
+NC._armar_relevo(s10c, rc10, [0, 2])
+ok(s10c["tramo"] == NC._tramo_estimado(rc10, 3) != s10["tramo"], "⟲ el relevo común (3 contra 3): un tercio")
+
+
+def sim_meta(activo, base):
+    s = {"relevo": True, "equipos": {1: [0, 1], 2: [2, 3], 3: [4, 5]}, "activo": dict(activo), "aprieta": {},
+         "humanos": {}, "tramo": 100.0, "npcs": {sl: NC._perfil() for sl in (1, 3, 4, 5)}}
+    for sl, b in base.items():
+        s["npcs"][sl]["base"] = b
+    return s
+
+
+s = sim_meta({1: 1, 2: 1, 3: 1}, {1: -60.0, 3: -80.0, 5: 0.0})
+NC._postas(s, 150)
+ok(not s.get("meta_pendiente") and s["npcs"][5].get("fin") is None, "⟲ a mitad del 2.º tramo: nadie llegó a la meta")
+NC._postas(s, 200)
+ok(s.get("meta_pendiente") and s["meta_npc"] == (3, 5) and s["npcs"][5]["fin"] == 200.0,
+   "el NPC del último tramo llega a la meta (2 × tramo): se FRENA y pide el FF27")
+ok(s["npcs"][1].get("fin") is None, "el que todavía no llegó sigue corriendo")
+s.pop("meta_pendiente", None)
+NC._postas(s, 300)
+ok(not s.get("meta_pendiente") and s["npcs"][1]["fin"] == 200.0, "el 2.º que llega se frena, sin otro FF27")
+# el cartel: la llegada de cada NPC (la del humano de referencia es 0xFFFFFFFF en el relevo: «cerré mi tramo»)
+s = sim_meta({1: 1, 2: 1, 3: 1}, {1: -60.0, 3: -80.0, 4: 0.0, 5: 3.0})
+s.update(rid=r6, seq=210, humano={"impulsos": 0, "A_menos_seq": 0.0, "avisos": 0})
+NC._postas(s, 210)                                        # el 5 cruzó (≈197); el 1 y el 3 todavía no
+NC._SIM[r6] = s
+_ch = NC.CHASE_NPC_REALISTA
+NC.CHASE_NPC_REALISTA = True
+filas = {f["slot"]: f["frame"] for f in NC.filas_del_cartel(r6, {0, 2}, {"frame": 0xFFFFFFFF, "exp": 1000})}
+NC.CHASE_NPC_REALISTA = _ch
+NC._SIM.pop(r6, None)
+ok(filas[5] < filas[1] < filas[3] < 0xFFFFFFFF, f"el orden del cartel = el de la meta (5 cruzó, después el 1, el 3): {filas}")
+ok(filas[4] == 0xFFFFFFFF, "el del 1.er tramo cierra su tramo como un humano (0xFFFFFFFF: el equipo toma al último)")
+ok(all(0 < f <= 0xFFFFFFFF for f in filas.values()), "⟲ ninguna llegada pasa de 32 bits (antes: 0xFFFFFFFF + diferencia)")
+s = sim_meta({1: 0, 2: 0, 3: 0}, {4: 0.0})
+NC._postas(s, 200)
+ok(not s.get("meta_pendiente") and s["npcs"][4]["fin"] == 100.0,
+   "⟲ el del 1.er tramo NO es la meta: se frena al final de SU tramo (la posta)")
+
 salas.poner_duo(r6, False)
 ok(salas.equipos_fijos(r6) is None and salas.equipo_de(r6, 1) == 1 and salas.equipo_de(r6, 3) == 2,
    "⟲ apagar el dúo: la sala vuelve a 3 contra 3")
