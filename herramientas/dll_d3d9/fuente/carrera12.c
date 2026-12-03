@@ -843,7 +843,7 @@ static int c12_insig_instalar(void)
 static BYTE __fastcall c12_ganador(BYTE *self)
 {
     BYTE g = self[0x284];
-    if (g == 3 && gr_es_duo()) {
+    if (g == 3 && gr_equipos_fijos()) {               /* el dúo (3 o 6 equipos) y ★ los 4 equipos (el jefe de 12): 3 = verde */
         DWORD r = (DWORD)__builtin_return_address(0);
         if (r == (DWORD)C12V(0x54F876) || r == (DWORD)C12V(0x48A683)) {
             static DWORD ya = 0;
@@ -867,6 +867,50 @@ static int c12_ganador_instalar(void)
         return 0;
     DWORD p = (DWORD)c12_ganador;
     return c12_escribir(0x87ED7C, &p, 4);
+}
+
+/* ★ 03-dic · LOS CAPITANES DEL JEFE DE 12 (Eñeños: «12 jugadores 4 equipos»). El init de la carrera, en su bloque de jefe
+ *   (0x4FAB8C: `test word [cGame+0xC],0x2000`), pide FindCaptain (0x4EBBF0) del equipo 1 y del 2 y a cada uno le pone el
+ *   efecto de capitán (0x502CF0(7) sobre su jugador). Con 4 equipos el verde y el naranja quedaban sin él. Al final de
+ *   ese bloque (0x4FACC6, antes de `lea ecx,[ebp+0xFD0] · call 0x4E99E0`) se hace lo mismo con el 3 y el 4. */
+typedef BYTE (TCK *F_C12_CAPITAN)(void *padron, int equipo);          /* 0x4EBBF0, ret 4 */
+typedef void (TCK *F_C12_EFECTO)(void *jugador, int n);              /* 0x502CF0, ret 4 */
+static void __cdecl c12_jefe_capitanes(BYTE *g)
+{
+    if (gr_equipos_fijos() != 4 || !g) return;
+    void *padron = *(void **)C12V(0x931660);
+    DWORD *a = *(DWORD **)(g + 0xA14), *b = *(DWORD **)(g + 0xA18);
+    if (!padron || !a || b <= a) return;
+    int n = (int)(b - a), puestos[2] = { -1, -1 };
+    for (int e = 3; e <= 4; e++) {
+        int cap = ((F_C12_CAPITAN)C12V(0x4EBBF0))(padron, e);
+        puestos[e - 3] = cap;
+        if (cap < n && a[cap]) ((F_C12_EFECTO)C12V(0x502CF0))((void *)a[cap], 7);
+    }
+    apuntar("  [carrera12] jefe de 12: el efecto de capitán también al verde (asiento %d) y al naranja (asiento %d)",
+            puestos[0] == 0xFF ? -1 : puestos[0], puestos[1] == 0xFF ? -1 : puestos[1]);
+}
+
+static int c12_jefe_instalar(void)
+{
+    static const BYTE e[11] = { 0x8D, 0x8D, 0xD0, 0x0F, 0x00, 0x00, 0xE8, 0x0F, 0xED, 0xFE, 0xFF };   /* → 0x4E99E0 */
+    static const BYTE e_init[4] = { 0x6A, 0x01, 0xE8, 0x48 };            /* 0x4FABA1: push 1 · call 0x4EBBF0 */
+    if (memcmp(C12V(0x4FACC6), e, 11) || memcmp(C12V(0x4FABA1), e_init, 4)) return 0;
+    BYTE *k = (BYTE *)VirtualAlloc(NULL, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!k) return 0;
+    int i = 0;
+    k[i++] = 0x60;                                                                       /* pushad */
+    k[i++] = 0x55;                                                                       /* push ebp (cGame) */
+    k[i++] = 0xE8; *(int *)(k + i) = (int)((DWORD)c12_jefe_capitanes - (DWORD)(k + i + 4)); i += 4;
+    k[i++] = 0x83; k[i++] = 0xC4; k[i++] = 0x04;                                          /* add esp,4 */
+    k[i++] = 0x61;                                                                       /* popad */
+    CopyMemory(k + i, e, 6); i += 6;                                                     /* lea ecx,[ebp+0xFD0] */
+    k[i++] = 0xE8; *(int *)(k + i) = (int)((DWORD)C12V(0x4E99E0) - (DWORD)(k + i + 4)); i += 4;
+    k[i++] = 0xE9; *(int *)(k + i) = (int)((DWORD)C12V(0x4FACD1) - (DWORD)(k + i + 4)); i += 4;
+    BYTE s5[11];
+    s5[0] = 0xE9; *(int *)(s5 + 1) = (int)((DWORD)k - ((DWORD)C12V(0x4FACC6) + 5));
+    for (int j = 5; j < 11; j++) s5[j] = 0x90;
+    return c12_escribir(0x4FACC6, s5, 11);
 }
 
 static void carrera12_iniciar(void)
@@ -913,6 +957,9 @@ static void carrera12_iniciar(void)
     apuntar(c12_ganador_instalar() ? "  [carrera12] el ganador 3..6 del dúo no es «EMPATE» (0x87ED7C)"
                                    : "  [carrera12] ⚠ el ganador (0x53B610 / 0x54F876 / 0x48A683) no es el esperado: "
                                      "en el dúo de 6 el verde sale «EMPATE»");
+    apuntar(c12_jefe_instalar() ? "  [carrera12] el jefe de 12: el efecto de capitán también al verde y al naranja (0x4FACC6)"
+                                : "  [carrera12] ⚠ el final del init del jefe (0x4FACC6) no es el esperado: en el jefe de 12"
+                                  " el verde y el naranja quedan sin el efecto de capitán");
     if (!c12_cuevas_yo())                                                /* ★ 15-oct: una sola tarjeta grande */
         apuntar("  [carrera12] ⚠ el «yo» de la tarjeta (0x55AA18/0x55AAC5/0x55B01E) no es el esperado: en el equipo de 4"
                 " la grande queda la de fábrica");

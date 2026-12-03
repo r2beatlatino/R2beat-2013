@@ -281,6 +281,53 @@ ok(_antes == "TypeError", "⟲ la cuenta de antes (`get('tramo', 0.0)` con tramo
 NC._SIM.pop(r12i, None)
 NC.CHASE_NPC_REALISTA = _ch
 
+print("§14 la Batalla de Jefes de 12 = 4 equipos de 3, un capitán por equipo (Eñeños: «12 jugadores 4 equipos»)")
+from types import SimpleNamespace                                       # noqa: E402
+from servidor import lobby_carrera as LC                                # noqa: E402
+rj = sala(doce=True, cuatro=True)                                       # lo que deja el CREATEROOM del jefe de 12
+rj6 = sala()                                                            # el jefe de 6 de siempre
+with salas._mesa_lock:
+    salas.OCUPACION[rj] = {k: 1000 + k for k in range(12)}
+    salas.OCUPACION[rj6] = {k: 2000 + k for k in range(6)}
+ok(salas.equipos_del_jefe(rj) == (1, 2, 3, 4) and salas.equipos_del_jefe(rj6) == (1, 2),
+   f"los equipos con capitán: 12 → {salas.equipos_del_jefe(rj)} · ⟲ 6 → {salas.equipos_del_jefe(rj6)}")
+_cj = salas.sortear_capitanes(rj)
+ok(sorted(_cj) == [1, 2, 3, 4] and all(salas.equipo_de(rj, sl) == e for e, sl in _cj.items()),
+   f"el sorteo: un capitán en cada uno de los 4 equipos, de su equipo: {_cj}")
+_cj6 = salas.sortear_capitanes(rj6)
+ok(sorted(_cj6) == [1, 2], f"⟲ el jefe de 6: sólo rojo y azul: {_cj6}")
+with salas._mesa_lock:
+    salas.OCUPACION[rj].pop(_cj[3])                                     # el capitán verde se va
+_rep, _cambio = salas.reparar_capitanes(rj)
+ok(_cambio and _rep.get(3) not in (None, _cj[3]) and salas.equipo_de(rj, _rep[3]) == 3,
+   f"el verde se quedó sin capitán: lo hereda un verde ({_cj[3]} → {_rep.get(3)})")
+_stj = SimpleNamespace(room_id=rj, room_boss=True, room_mode=0, room_colab=False)
+_chj = LC.CHASE_NPC_REALISTA
+LC.CHASE_NPC_REALISTA = False
+with salas._mesa_lock:
+    salas.OCUPACION[rj] = {k: 1000 + k for k in range(12)}
+ok(LC.jefe_puede_arrancar(_stj) is None, "12 (4 completos) → arranca")
+with salas._mesa_lock:
+    salas.OCUPACION[rj] = {k: 1000 + k for k in range(12) if k not in (3, 4, 5)}
+_m = LC.jefe_puede_arrancar(_stj)
+ok(_m is not None and "azul" in _m[0], f"⛔ sin el azul NO arranca aunque haya 3 equipos completos (crashea): {_m and _m[0]}")
+with salas._mesa_lock:
+    salas.OCUPACION[rj] = {k: 1000 + k for k in range(12) if k != 7}
+_m = LC.jefe_puede_arrancar(_stj)
+ok(_m is not None and "completo" in _m[0], f"el verde con 2 de 3: no arranca: {_m and _m[0]}")
+with salas._mesa_lock:
+    salas.OCUPACION[rj] = {k: 1000 + k for k in range(9)}
+ok(LC.jefe_puede_arrancar(_stj) is None, "rojo, azul y verde completos (sin naranja) → arranca")
+_st6 = SimpleNamespace(room_id=rj6, room_boss=True, room_mode=0, room_colab=False)
+ok(LC.jefe_puede_arrancar(_st6) is None, "⟲ el jefe de 6 (3 contra 3) sigue arrancando como siempre")
+with salas._mesa_lock:
+    salas.OCUPACION[rj6] = {0: 2000, 1: 2001, 3: 2003}
+ok(LC.jefe_puede_arrancar(_st6) is not None, "⟲ el jefe de 6 disparejo (2 contra 1) sigue sin arrancar")
+LC.CHASE_NPC_REALISTA = _chj
+with salas._mesa_lock:
+    salas.OCUPACION.pop(rj, None)
+    salas.OCUPACION.pop(rj6, None)
+
 salas.poner_duo(r6, False)
 ok(salas.equipos_fijos(r6) is None and salas.equipo_de(r6, 1) == 1 and salas.equipo_de(r6, 3) == 2,
    "⟲ apagar el dúo: la sala vuelve a 3 contra 3")

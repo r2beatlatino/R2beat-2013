@@ -1110,7 +1110,7 @@ def h_21_ff28(st, cmd, data):
             if _prim28 is not None:
                 _winteam28 = equipo_de(_rid28, _prim28["slot"])
                 log("LOBBY", f"  ★★★ JEFE: gana el equipo {_winteam28} — su capitán (slot "
-                             f"{_prim28['slot']}) cruzó primero de los dos. Capitanes: {_caps28}")
+                             f"{_prim28['slot']}) cruzó primero de los {len(_caps28)}. Capitanes: {_caps28}")
             else:
                 log("LOBBY", f"  ⚠ JEFE: ningún capitán terminó ({_caps28}) -> el cartel usa el "
                              f"puesto 1 como en equipo normal (b0={_winteam28})")
@@ -2307,6 +2307,15 @@ def jefe_puede_arrancar(st):
     #   en el disasm (`0x5CE82B cmp al,4 / push 0xCF`). Es el más honesto de los siete que hay: en
     #   la tabla del cliente no existe ningún texto con la palabra "capitán" (en este juego el
     #   capitán se comunica por ÍCONO). El detalle con los números va por chat, aparte.
+    from .salas import equipos_fijos
+    if equipos_fijos(rid):
+        # ★ 03-dic · EL JEFE DE 12 = 4 equipos de 3: como el equipo de 4 (cada equipo completo, 3 o 4 equipos) y ⛔ además
+        #   el rojo y el azul con gente: el init de la carrera (0x4FAB9B) pide SIEMPRE el capitán del 1 y del 2, y un
+        #   equipo sin capitán es el 0xFF que tumba a todos (arriba).
+        if not _e1 or not _e2:
+            return (f"La Batalla de Jefes de 12 necesita al rojo y al azul con gente. Ahora: rojo {len(_e1)}, "
+                    f"azul {len(_e2)}.", FF36_COMPOSICION)
+        return _cuatro_equipos_listos(rid, _por_equipo, "Batalla de Jefes de 12")
     if len(_e1) < JEFE_MIN_POR_EQUIPO or len(_e2) < JEFE_MIN_POR_EQUIPO:
         return (f"La Batalla de Jefes necesita al menos {JEFE_MIN_POR_EQUIPO} por equipo "
                 f"({JEFE_MIN_POR_EQUIPO * 2} en total). Ahora hay {len(_e1)} y {len(_e2)}.",
@@ -2413,7 +2422,10 @@ def h_30_ff24(st, cmd, data):
         if _rid_cap is not None:
             reparar_capitanes(_rid_cap)
             _caps24 = capitanes_de(_rid_cap)
-            if len(_caps24) < 2:
+            # ★ 03-dic · con 4 equipos (el jefe de 12): el rojo y el azul SIEMPRE (los pide el init) y cada equipo con gente
+            from .salas import _con_npc_local, equipos_del_jefe
+            _con_gente24 = {equipo_de(_rid_cap, _s) for _s in _con_npc_local(_rid_cap)} & set(equipos_del_jefe(_rid_cap))
+            if 1 not in _caps24 or 2 not in _caps24 or not _con_gente24 <= set(_caps24):
                 # No debería pasar (el guard de arriba ya pidió gente en los dos equipos), pero si
                 # pasa NO se arranca: un equipo sin capitán es exactamente el 0xFF que crashea.
                 rechazar_arranque(st, FF36_COMPOSICION)

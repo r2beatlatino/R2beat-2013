@@ -2313,12 +2313,13 @@ def sortear_capitanes(rid):
     ⚠ Devuelve sólo los equipos que TIENEN gente. El que llama decide si eso alcanza para
       arrancar (ver `jefe_puede_arrancar`): un equipo sin capitán es el `0xFF` que crashea.
     """
-    _mesa = mesa_de(rid)
+    _mesa = _con_npc_local(rid)
     _por_equipo = {}
     for _s in sorted(_mesa):
         _por_equipo.setdefault(equipo_de(rid, _s), []).append(_s)
+    _eqs = equipos_del_jefe(rid)
     _caps = {_eq: random.choice(_sl) for _eq, _sl in _por_equipo.items()
-             if _eq in (1, 2) and _sl}
+             if _eq in _eqs and _sl}
     # ★ SE ANOTA ENTRE QUIÉNES SE SORTEÓ, no sólo quién salió — 2026-09-08.
     #   Reportado: *"el jefe no cambió en el equipo rojo, ¿casualidad?"*. Con el log de antes no se
     #   podía contestar: decía el ganador pero no cuántos competían, así que "salió siempre el
@@ -2326,10 +2327,28 @@ def sortear_capitanes(rid):
     #   sorteo, y esa diferencia es la que decide si hay bug o hubo suerte.
     log("LOBBY", f"  ★ SORTEO de capitanes de la sala {rid}: "
                  + " · ".join(f"equipo {_eq} entre {_sl} -> {_caps.get(_eq)}"
-                              for _eq, _sl in sorted(_por_equipo.items()) if _eq in (1, 2)))
+                              for _eq, _sl in sorted(_por_equipo.items()) if _eq in _eqs))
     with _mesa_lock:
         CAPITANES[rid] = dict(_caps)
     return _caps
+
+
+def _con_npc_local(rid):
+    """La mesa para los capitanes: los de verdad y, ★ SÓLO LOCAL (`CHASE_NPC_REALISTA`, 03-dic), los NPC que juegan — en
+    el jefe de 12 un equipo puede ser todo de NPC, y sin capitán (ni su FF37) es el 0xFF que tumba a todos. En prod no
+    hay NPC que jueguen: queda la mesa de siempre. (Al NPC se le pone el usn 0: sólo se usa el asiento.)"""
+    _m = mesa_de(rid)
+    from .ajustes import CHASE_NPC_REALISTA
+    if CHASE_NPC_REALISTA:
+        for _s in npcs_de(rid) or ():
+            _m.setdefault(_s, 0)
+    return _m
+
+
+def equipos_del_jefe(rid):
+    """Los equipos que llevan capitán: (1, 2), o ★ 03-dic en el jefe de 12 los 4 de los lugares fijos (1..4)."""
+    _f = equipos_fijos(rid)
+    return tuple(range(1, _f[0] + 1)) if _f else (1, 2)
 
 
 TODOS_LOS_SLOTS = 0x3F                 # 6 asientos (0..5), todos abiertos
@@ -2485,14 +2504,14 @@ def reparar_capitanes(rid):
     """
     if rid is None:
         return {}, False
-    mesa = mesa_de(rid)
+    mesa = _con_npc_local(rid)
     por_eq = {}
     for s in sorted(mesa):
         por_eq.setdefault(equipo_de(rid, s), []).append(s)
     with _mesa_lock:
         caps = dict(CAPITANES.get(rid) or {})
         cambio = False
-        for eq in (1, 2):
+        for eq in equipos_del_jefe(rid):
             gente = por_eq.get(eq) or []
             actual = caps.get(eq)
             if not gente:
@@ -2652,7 +2671,7 @@ def difundir_capitanes(rid, caps, motivo=""):
       ⏳ Si con esto el crash sigue, lo próximo a mirar es si el cliente acepta un `FF37` estando
         en modo espectador (podría rechazarlo por no tener asiento propio).
     """
-    _mesa = mesa_de(rid)
+    _mesa = _con_npc_local(rid)
     _dest = [CONEXIONES.get(u) for u in _mesa.values()]
     _dest = [c for c in _dest if c is not None and not getattr(c, "cerrado", False)]
     _dest = _dest + [c for c in espectadores_de(rid) if c not in _dest]

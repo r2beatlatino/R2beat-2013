@@ -539,7 +539,8 @@ def h_09_ff10(st, cmd, data):
         # ★ 15-oct: y EQUIPO DE 4 (`DOCE_CUATRO`, EQUIPOS_4.md): la casilla «4 equipos» (bit 0x40) con batalla en equipo
         _relevo12 = bool(mode & MODE_RELEVO) and DOCE_RELEVO
         _cuatro12 = (_relevo12 or (pide_cuatro(data) and DOCE_CUATRO and bool(mode & MODE_EQUIPO)
-                                   and not (mode & MODE_RELEVO)))
+                                   and not (mode & MODE_RELEVO))
+                     or (st.room_boss and JEFE_DOCE and pide_doce(data)))    # ★ 03-dic: el jefe de 12 = 4 equipos de 3
         # ★ 03-dic: y el DÚO (`DUO_ACTIVO`, bit 0x20, docs/MODO_DUO.md): equipos de 2 en lugares fijos, con batalla en
         #   equipo o relevo. Sin el 0x80 es la sala de 6 de siempre con 3 equipos; con el 0x80, la de 12 con 6.
         from .salas import poner_duo
@@ -557,7 +558,7 @@ def h_09_ff10(st, cmd, data):
             poner_cuatro12(st.room_id, _cuatro12)
             poner_relevo12(st.room_id, _relevo12)
             log("LOBBY", f"  ⚔️ CREATEROOM: sala {st.room_id} de 12 JUGADORES "
-                         f"({'BATALLA DE JEFES, 6 contra 6' if st.room_boss else 'DÚO: 6 equipos de 2' + (' (relevo)' if _relevo12 else '') if _duo else 'RELEVO de 4 equipos de 3' if _relevo12 else 'EQUIPO de 4 equipos de 3' if _cuatro12 else '6 contra 6' if mode & MODE_EQUIPO else '12 todos contra todos'})")
+                         f"({'BATALLA DE JEFES, 4 equipos de 3' if st.room_boss else 'DÚO: 6 equipos de 2' + (' (relevo)' if _relevo12 else '') if _duo else 'RELEVO de 4 equipos de 3' if _relevo12 else 'EQUIPO de 4 equipos de 3' if _cuatro12 else '6 contra 6' if mode & MODE_EQUIPO else '12 todos contra todos'})")
         if _duo and not grande_de(st.room_id):
             log("LOBBY", f"  ⚔️ CREATEROOM: sala {st.room_id} DÚO de 6: 3 equipos de 2 "
                          f"({'relevo' if mode & MODE_RELEVO else 'equipo'})")
@@ -2083,7 +2084,10 @@ def h_25_ff4b(st, cmd, data):
         poner_duo(_rid4b, _duo4b)
     if _rid4b is not None and grande_de(_rid4b) == 12:
         from .salas import es_cuatro12, poner_cuatro12, poner_relevo12
-        if flags & MODE_RELEVO and DOCE_RELEVO:
+        if boss and JEFE_DOCE:                              # ★ 03-dic: el jefe de 12 = 4 equipos de 3
+            poner_relevo12(_rid4b, False)
+            poner_cuatro12(_rid4b, True)
+        elif flags & MODE_RELEVO and DOCE_RELEVO:
             poner_relevo12(_rid4b, True)
         elif flags & MODE_EQUIPO:
             _c4b = es_cuatro12(_rid4b)

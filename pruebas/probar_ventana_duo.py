@@ -79,6 +79,8 @@ def texto_esperado(m, t, j, e):
     tipo, jug, eqs = sala_de(TIPOS[t], (6, 12)[j], (2, 4, "duo")[e])
     nom_t = {"equipo": "Equipo", "relevo": "Relevo", "personal": "Personal", "colab": "Colaboración",
              "jefe": "Batalla de Jefes"}[tipo]
+    if tipo == "jefe" and jug == 12:                # ★ 03-dic (Eñeños): «12 jugadores 4 equipos», un capitán por equipo
+        return f"Sala de 12 · 4 equipos · {nom_t}"
     if tipo in ("colab", "jefe"):
         return f"Sala de {jug} · {nom_t}"
     modo = ("Velocidad", "Ítem")[m]

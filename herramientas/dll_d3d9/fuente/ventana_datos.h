@@ -35,7 +35,7 @@ static const unsigned char S12W_RESUMEN[2][5][2][3] = {
  *   corte 31: Sala de 12 · DÚO · Relevo · Velocidad
  *   corte 32: Sala de 6 · Colaboración
  *   corte 33: Sala de 6 · Batalla de Jefes
- *   corte 34: Sala de 12 · Batalla de Jefes
+ *   corte 34: Sala de 12 · 4 equipos · Batalla de Jefes
  *   corte 35: Sala de 6 · 2 equipos · Equipo · Ítem
  *   corte 36: Sala de 6 · DÚO · Equipo · Ítem
  *   corte 37: Sala de 12 · 2 equipos · Equipo · Ítem

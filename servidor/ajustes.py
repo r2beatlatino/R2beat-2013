@@ -5482,7 +5482,9 @@ DOCE_GANA_CON = 3
 #   nuestros 0x40 «4 equipos» y 0x80 «12 jugadores»). Va con batalla en equipo o con relevo.
 DUO_ACTIVO = True
 # ★ 03-dic · BATALLA DE JEFES DE 12 (Eñeños: «que se pueda seleccionar junto a 6 o 12»): con el 0x80 la sala de jefe nace
-#   de 12 (6 contra 6 con un capitán por equipo). False = el jefe sigue siendo sólo de 6 (como hasta el 03-dic).
+#   de 12. ★ Y en 4 EQUIPOS DE 3 (Eñeños, 03-dic: «el modo capitán 6 jugadores 2 equipos, 12 jugadores 4 equipos»), con
+#   un capitán por equipo: los lugares fijos del equipo de 4 (rojo 0-2 · azul 3-5 · verde 6-8 · naranja 9-11).
+#   False = el jefe sigue siendo sólo de 6 (como hasta el 03-dic).
 JEFE_DOCE = True
 DUO_POR_EQUIPO = 2                       # el tamaño del equipo: para arrancar, cada equipo con gente tiene que estar completo
 DUO_MIN_EQUIPOS = 2                      # y al menos 2 equipos completos
