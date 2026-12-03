@@ -48,6 +48,9 @@ jobs:
       - name: códigos de ítem que el cliente puede leer (los miles en 0)
         run: python pruebas/probar_codigos_rearmables.py
 
+      - name: modo dúo (equipos de 2 en salas de 6 y de 12, arranque, victoria y cartel)
+        run: python pruebas/probar_duo.py
+
   docker:
     runs-on: ubuntu-latest
     steps:

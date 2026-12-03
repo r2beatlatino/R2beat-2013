@@ -5475,6 +5475,24 @@ DOCE_CUATRO = True
 #   12 y en equipo (no relevo, no jefe: el jefe tiene su regla). En 0 vuelve a «gana el equipo del 1.º».
 DOCE_GANA_CON = 3
 
+# ── ★ 03-dic · EL MODO DÚO (docs/MODO_DUO.md) ──────────────────────────────────────────────────────────
+#   Eñeños: «fabricar modo "duo" en 6 y 12 jugadores — opción de "equipo" = dúo ítem, dúo relevo, dúo velocidad».
+#   Equipos de 2 en lugares FIJOS: la sala de 6 (la de siempre) queda en 3 equipos y la de 12 en 6. Lo pide la
+#   ventana de crear sala con el bit 0x20 del FF10 (libre: el juego usa 0x01 velocidad, 0x02 equipo, 0x10 relevo;
+#   nuestros 0x40 «4 equipos» y 0x80 «12 jugadores»). Va con batalla en equipo o con relevo.
+DUO_ACTIVO = True
+DUO_POR_EQUIPO = 2                       # el tamaño del equipo: para arrancar, cada equipo con gente tiene que estar completo
+DUO_MIN_EQUIPOS = 2                      # y al menos 2 equipos completos
+DUO_GANA_CON = 2                         # la victoria: el 1.º equipo que mete a sus 2 en la meta (como el 12: «el 1.º que mete a sus 3»)
+# Los colores, en el orden de los equipos (Eñeños, 03-dic: el 5.º y el 6.º, violeta y amarillo).
+EQUIPO_NOMBRES = {1: "ROJO", 2: "AZUL", 3: "VERDE", 4: "NARANJA", 5: "VIOLETA", 6: "AMARILLO"}
+# Los asientos de cada equipo. Sala de 12: e → 2(e−1), 2(e−1)+1 (fila de arriba rojo · azul · verde, la de abajo
+# naranja · violeta · amarillo). Sala de 6: rojo 0-1 · azul 2-3 · verde 4-5.
+# El orden en que se sientan los que entran: uno por equipo y vuelta (los equipos se llenan parejos). El que crea cae
+# en el 2 (lo fija el cliente), así que el 2 va primero.
+ORDEN_ASIENTOS_DUO6 = [2, 0, 4, 3, 1, 5]
+ORDEN_ASIENTOS_DUO12 = [2, 0, 4, 6, 8, 10, 3, 1, 5, 7, 9, 11]
+
 # ── ★ ANTITRAMPA DEL CARTEL (`antitrampa.py`) ─────────────────────────────────────────────────────────
 #   Lo que el server puede comprobar solo, sin creerle al cliente: el combo contra el chart que mandamos,
 #   los porcentajes y el reloj del juego (`frame`, 60 por segundo) contra el reloj del server desde el GO.

@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+r"""probar_duo — el MODO DÚO del server (docs/MODO_DUO.md, 03-dic-2026): equipos de 2 en lugares fijos, la sala de 6
+en 3 equipos y la de 12 en 6. Sin el juego y sin red: las funciones de la sala, el arranque, la victoria y el cartel.
+
+    §1 el pedido: el bit 0x20 del FF10 es «dúo» y NO llega al modo     ⟲ sin el bit: no es dúo · el 0x40/0x80 siguen
+    §2 los equipos fijos: dúo de 6 = (3, 2) · dúo de 12 = (6, 2)       ⟲ sala común: None · 4 equipos: (4, 3)
+                                                                        ⟲ el dúo de 12 en relevo NO es «de 4»
+    §3 el equipo de cada asiento, sus lugares y el orden de entrada   ⟲ la sala de 6 común sigue 3 contra 3
+    §4 la victoria: el 1.º equipo que mete a sus 2                    ⟲ con la regla vieja (3) gana otro
+    §5 el arranque: cada equipo con gente completo y ≥ 2 completos     ⟲ uno incompleto · ⟲ uno solo completo
+    §6 la cola del FF13 lleva los equipos (3 / 6)                     ⟲ sala común: 0 · 4 equipos: 4
+    §7 el cartel: «EN» con n victorias, ida y vuelta                   ⟲ con 4 sigue «E4» · ⟲ un «EN» cortado no se lee
+    §8 el marcador del chat con 3 y con 6                              ⟲ sala común: «Score a - b»
+    §9 el FF18 (banderas) cae en los 2 lugares del equipo pedido      ⟲ un equipo de más se recorta al último
+
+    python pruebas/probar_duo.py
+"""
+import os
+import struct
+import sys
+import tempfile
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, RAIZ)
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:                                                # noqa: BLE001
+    pass
+
+_TMP = tempfile.mkdtemp(prefix="r2_duo_")
+os.environ["R2_BASE"] = os.path.join(_TMP, "datos.db")            # ⛔ ANTES de importar el server
+os.environ["R2_LOG"] = os.path.join(_TMP, "servidor.log")
+os.environ["R2_SESIONES"] = os.path.join(_TMP, "sesiones.json")
+
+from servidor import cartel12, salas                                # noqa: E402
+from servidor.ajustes import (DUO_GANA_CON, DUO_MIN_EQUIPOS, DUO_POR_EQUIPO, MODE_EQUIPO, MODE_RELEVO,  # noqa: E402
+                              ORDEN_ASIENTOS_DUO6, ORDEN_ASIENTOS_DUO12)
+from servidor.lobby_carrera import _cuatro_equipos_listos, ganador_por_llegada   # noqa: E402
+from servidor.lobby_salas import pedido_de_sala, pide_cuatro, pide_doce, pide_duo  # noqa: E402
+
+FALLAS = []
+
+
+def ok(cond, texto):
+    print(("   ✅ " if cond else "   ❌ ") + texto)
+    if not cond:
+        FALLAS.append(texto)
+
+
+def ff10(flags, nombre=b"sala"):
+    return bytes([flags, len(nombre)]) + nombre + b"\x00\x00\x00\x00"
+
+
+_RID = [9000]
+
+
+def sala(duo=False, doce=False, cuatro=False, relevo=False):
+    """Una sala nueva (un roomid sin usar) con esas marcas, como la deja el CREATEROOM."""
+    _RID[0] += 1
+    rid = _RID[0]
+    if doce:
+        salas.poner_grande(rid, 12)
+        salas.poner_cuatro12(rid, cuatro)
+        salas.poner_relevo12(rid, relevo)
+    salas.poner_duo(rid, duo)
+    return rid
+
+
+print("§1 el pedido (FF10): el bit 0x20 = dúo")
+f, nom, _c, _co, _je = pedido_de_sala(ff10(0x20 | MODE_EQUIPO | 0x01))
+ok(pide_duo(ff10(0x20 | MODE_EQUIPO)), "0x20 → pide_duo")
+ok(f == MODE_EQUIPO | 0x01 and not f & 0x20, f"el 0x20 NO llega al modo (flags={f:#04x})")
+ok(not pide_duo(ff10(MODE_EQUIPO | 0x01)), "⟲ sin el 0x20: no es dúo")
+ok(pide_doce(ff10(0xA2)) and pide_duo(ff10(0xA2)) and not pide_cuatro(ff10(0xA2)), "0x80+0x20: dúo de 12, no «4 equipos»")
+ok(pide_cuatro(ff10(0xC2)) and not pide_duo(ff10(0xC2)), "⟲ el 0x40 (4 equipos) sigue siendo lo que era")
+
+print("§2 los equipos fijos")
+r6, r12 = sala(duo=True), sala(duo=True, doce=True)
+ok(salas.equipos_fijos(r6) == (3, 2), f"dúo de 6 = 3 equipos de 2 ({salas.equipos_fijos(r6)})")
+ok(salas.equipos_fijos(r12) == (6, 2), f"dúo de 12 = 6 equipos de 2 ({salas.equipos_fijos(r12)})")
+ok(salas.equipos_fijos(sala()) is None, "⟲ una sala común: sin equipos fijos")
+r4 = sala(doce=True, cuatro=True)
+ok(salas.equipos_fijos(r4) == (4, 3) and salas.es_cuatro12(r4), "⟲ los 4 equipos de 12: (4, 3)")
+r12r = sala(duo=True, doce=True, relevo=True)
+ok(salas.equipos_fijos(r12r) == (6, 2) and not salas.es_cuatro12(r12r) and salas.es_relevo12(r12r),
+   "⟲ el dúo de 12 en relevo: (6, 2), relevo de 12 (la posta) pero NO «de 4»")
+
+print("§3 el equipo de cada asiento, sus lugares y el orden de entrada")
+ok([salas.equipo_de(r6, s) for s in range(6)] == [1, 1, 2, 2, 3, 3], "dúo de 6: 1 1 2 2 3 3")
+ok([salas.equipo_de(r12, s) for s in range(12)] == [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6], "dúo de 12: 1 1 2 2 … 6 6")
+ok(all(salas.lado_del_equipo(r12, e) == (2 * e - 2, 2 * e - 1) for e in range(1, 7)), "los 2 lugares de cada equipo")
+ok(salas.lado_del_equipo(r6, 3) == (4, 5), "dúo de 6: el verde = 4 y 5")
+for rid, orden, n in ((r6, ORDEN_ASIENTOS_DUO6, 3), (r12, ORDEN_ASIENTOS_DUO12, 6)):
+    o = salas.orden_asientos(rid)
+    ok(o == list(orden) and sorted(o) == list(range(2 * n)) and o[0] == 2,
+       f"orden de {2 * n}: todos los asientos una vez, el 2 primero ({o})")
+    ok(len({salas.equipo_de(rid, s) for s in o[:n]}) == n, f"  los primeros {n} caen en {n} equipos distintos (parejos)")
+rc = sala()
+ok([salas.equipo_de(rc, s) for s in range(6)] == [1, 1, 1, 2, 2, 2], "⟲ la sala de 6 común: 3 contra 3")
+
+print("§4 la victoria: el 1.º equipo que mete a sus 2")
+# llegada: rojo 0 · azul 2 · verde 4 · azul 3 (el azul completa en el 4.º) · rojo 1 · verde 5
+llegada = [{"slot": s} for s in (0, 2, 4, 3, 1, 5)]
+g, en, _m = ganador_por_llegada(llegada, lambda s: salas.equipo_de(r6, s), DUO_GANA_CON)
+ok(DUO_GANA_CON == 2 and g == 2 and en == 4, f"gana el AZUL, que metió su 2.º en el puesto 4 (g={g}, en={en})")
+g3, _en3, _ = ganador_por_llegada(llegada, lambda s: salas.equipo_de(r6, s), 3)
+ok(g3 != 2, f"⟲ con la regla de 3 (nadie junta 3) gana otro: {g3}")
+falla = [{"slot": 0}, {"slot": 4}, {"slot": 5}, {"slot": 1, "fallo": True}]   # (los que no llegaron, al final)
+g, en, _ = ganador_por_llegada(falla, lambda s: salas.equipo_de(r6, s), DUO_GANA_CON)
+ok(g == 3 and en == 3, f"el que no llegó no cuenta: gana el VERDE en el 3.º (g={g})")
+
+print("§5 el arranque")
+ok(DUO_POR_EQUIPO == 2 and DUO_MIN_EQUIPOS == 2, "las reglas: equipos de 2, al menos 2 completos")
+ok(_cuatro_equipos_listos(r6, {1: [0, 1], 2: [2, 3]}, "Dúo") is None, "rojo 2/2 + azul 2/2 → arranca")
+ok(_cuatro_equipos_listos(r12, {1: [0, 1], 2: [2, 3], 5: [8, 9]}, "Dúo") is None, "dúo de 12 con 3 completos → arranca")
+m = _cuatro_equipos_listos(r6, {1: [0, 1], 2: [2, 3], 3: [4]}, "Dúo")
+ok(m is not None and "completo" in m[0], f"⟲ el verde 1/2 → no arranca ({m and m[0]})")
+m = _cuatro_equipos_listos(r12, {6: [10, 11]}, "Dúo")
+ok(m is not None and "al menos" in m[0], f"⟲ un solo equipo completo → no arranca ({m and m[0]})")
+m = _cuatro_equipos_listos(r4, {1: [0, 1, 2], 2: [3, 4, 5]}, "Equipo de 4")
+ok(m is not None, "⟲ los 4 equipos siguen pidiendo 3 completos (no se ablandó con el dúo)")
+
+print("§6 la cola del FF13: el campo `equipos`")
+
+
+class St:
+    def __init__(self, rid, modo=MODE_EQUIPO):
+        self.room_id, self.usn, self.room_mode, self.room_colab = rid, 1, modo, False
+
+
+for rid, n in ((r6, 3), (r12, 6), (sala(), 0), (r4, 4)):
+    c = salas.cola_ff13_jugador(St(rid))
+    ok(c[-1] == n, f"sala {'dúo de 6' if rid == r6 else 'dúo de 12' if rid == r12 else 'de 4' if n == 4 else 'común'}"
+                   f" → equipos = {c[-1]} (esperado {n})")
+
+print("§7 el cartel: la cola de n equipos")
+for vic in ([1, 0, 2], [0, 1, 2, 3, 4, 5]):
+    b = cartel12.cola(True, 2, vic[0], vic[1], 6051, 3, 7, "x", [], cuatro=vic, combo_total=300)
+    d = cartel12.leer(b)
+    ok(d is not None and d["cuatro"] == vic and d["combo_total"] == 300 and b"EN" in b,
+       f"{len(vic)} equipos: «EN» ida y vuelta {d and d.get('cuatro')}")
+b4 = cartel12.cola(True, 1, 1, 0, 6051, 3, 7, "x", [], cuatro=[1, 0, 0, 2])
+ok(b"E4" in b4 and b"EN" not in b4 and cartel12.leer(b4)["cuatro"] == [1, 0, 0, 2], "⟲ con 4 sigue el «E4» de siempre")
+b = cartel12.cola(True, 1, 1, 0, 6051, 3, 7, "x", [], cuatro=[1, 2, 3])
+roto = b[:2] + struct.pack("<H", struct.unpack_from("<H", b, 2)[0] - 1) + b[4:-1]
+ok(cartel12.leer(roto) is None, "⟲ un «EN» cortado no se lee")
+
+print("§8 el marcador del chat")
+with salas._mesa_lock:
+    salas.MARCADOR[r6] = {1: 1, 2: 0, 3: 2}
+    salas.MARCADOR[r12] = {1: 0, 2: 0, 3: 0, 4: 0, 5: 3, 6: 1}
+    rc2 = sala()
+    salas.MARCADOR[rc2] = {1: 2, 2: 1}
+ok(salas.texto_marcador(r6) == "Score 1 - 0 - 2", salas.texto_marcador(r6))
+ok(salas.texto_marcador(r12) == "Score 0 - 0 - 0 - 0 - 3 - 1", salas.texto_marcador(r12))
+ok(salas.texto_marcador(rc2) == "Score 2 - 1", "⟲ sala común: " + salas.texto_marcador(rc2))
+
+print("§9 las banderas (FF18): el equipo pedido → sus lugares")
+ok(salas.lado_del_equipo(r6, 2) == (2, 3) and salas.lado_del_equipo(r12, 6) == (10, 11), "azul (6) · amarillo (12)")
+ok(salas.lado_del_equipo(r6, 9) == (4, 5), "⟲ un equipo que no existe se recorta al último (verde en la de 6)")
+
+salas.poner_duo(r6, False)
+ok(salas.equipos_fijos(r6) is None and salas.equipo_de(r6, 1) == 1 and salas.equipo_de(r6, 3) == 2,
+   "⟲ apagar el dúo: la sala vuelve a 3 contra 3")
+
+print()
+if FALLAS:
+    print(f"❌ {len(FALLAS)} falla(s)")
+    sys.exit(1)
+print("✅ todo bien")

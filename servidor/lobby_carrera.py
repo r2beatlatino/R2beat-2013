@@ -84,6 +84,8 @@ from .ajustes import (
     MODE_EQUIPO,
     MODE_RELEVO,
     DOCE_GANA_CON,
+    DUO_GANA_CON,
+    EQUIPO_NOMBRES,
     FF36_COMPOSICION,
     FF36_FALTAN_USUARIOS,
     FF36_RELEVO_1V1,
@@ -1070,20 +1072,24 @@ def h_21_ff28(st, cmd, data):
         _winteam28 = equipo_de(_rid28, _todos[0]["slot"])
     # ★★★ 14-oct · LA SALA DE 12 POR EQUIPOS: gana el PRIMER equipo que mete 3 en la meta (`DOCE_GANA_CON`, anonimo03).
     #   No el del 1.º: «sería injusto sin tomar en cuenta el esfuerzo de los demás». El jefe sigue con la suya (abajo).
-    if (_es_equipo28 and DOCE_GANA_CON and _rid28 is not None and _todos and grande_de(_rid28) == 12
+    # ★ 03-dic · el DÚO (sala de 6 o de 12): gana el 1.º equipo que mete a sus 2 (`DUO_GANA_CON`).
+    from .salas import es_duo as _es_duo28
+    _duo28 = _rid28 is not None and _es_duo28(_rid28)
+    _gana_con28 = DUO_GANA_CON if _duo28 else DOCE_GANA_CON
+    if (_es_equipo28 and _gana_con28 and _rid28 is not None and _todos and (grande_de(_rid28) == 12 or _duo28)
             and not _es_jefe28 and not (getattr(st, "room_mode", 0) & MODE_RELEVO)):
-        _g3, _en3, _meta3 = ganador_por_llegada(_todos, lambda s: equipo_de(_rid28, s), DOCE_GANA_CON)
-        _nom3 = {1: "ROJO", 2: "AZUL", 3: "VERDE", 4: "NARANJA"}     # ★ 15-oct: y los 4 equipos
-        _lleg3 = " ".join({1: "R", 2: "A", 3: "V", 4: "N"}.get(equipo_de(_rid28, _r["slot"]), "?") + str(_r["slot"])
+        _g3, _en3, _meta3 = ganador_por_llegada(_todos, lambda s: equipo_de(_rid28, s), _gana_con28)
+        _nom3 = dict(EQUIPO_NOMBRES)                                 # ★ 15-oct: y los 4 equipos · ★ 03-dic: y los 6
+        _lleg3 = " ".join(EQUIPO_NOMBRES.get(equipo_de(_rid28, _r["slot"]), "?")[0] + str(_r["slot"])
                           for _r in _todos if not _r.get("fallo"))
-        log("LOBBY", f"  ★★★ 12 POR EQUIPOS — la llegada (equipo+asiento): {_lleg3}")
+        log("LOBBY", f"  ★★★ {'DÚO' if _duo28 else '12 POR EQUIPOS'} — la llegada (equipo+asiento): {_lleg3}")
         for _e3 in sorted({equipo_de(_rid28, _r["slot"]) for _r in _todos}):   # todos los que llegaron (asiento + 1 «P»)
             _sl3 = [_r["slot"] for _r in _todos if not _r.get("fallo") and equipo_de(_rid28, _r["slot"]) == _e3]
             log("LOBBY", f"  ★★★   team {_nom3[_e3]} slots {' '.join(str(x) for x in _sl3)} "
                          f"(cartel {' '.join(f'{x + 1}P' for x in _sl3)}) {'WIN' if _e3 == _g3 else 'LOSS'}")
         log("LOBBY", f"  ★★★   gana {_nom3.get(_g3, 'nadie')}"
-                     + (f": metió su {DOCE_GANA_CON}.º en el puesto {_en3}" if _en3 else " (ninguno juntó "
-                        f"{DOCE_GANA_CON}: el que metió más)") + f" · antes habría ganado el del 1.º: {_nom3.get(_winteam28, 'nadie')}")
+                     + (f": metió su {_gana_con28}.º en el puesto {_en3}" if _en3 else " (ninguno juntó "
+                        f"{_gana_con28}: el que metió más)") + f" · antes habría ganado el del 1.º: {_nom3.get(_winteam28, 'nadie')}")
         _winteam28 = _g3
     # ★★★★★ EN EL MODO JEFE NO GANA EL PUESTO 1: GANA EL CAPITÁN QUE CRUZA PRIMERO (2026-09-07).
     #   Es la regla del modo, y el cliente la tiene de su lado: en `0x4FA6A0`, dentro del mismo
@@ -1338,17 +1344,20 @@ def h_21_ff28(st, cmd, data):
     #   a todos", que es exactamente el bug que ya arreglamos para el modo equipo.
     _m1 = _m2 = 0
     _cuatro = None                                   # ★ 14-oct: el marcador de los 4 equipos del relevo de 12
+    _tam28 = 3                                       # ★ 03-dic: el tamaño de los equipos fijos (3, o 2 en el dúo)
     if _es_equipo28 and _rid28 is not None:
-        from .salas import es_cuatro12
+        from .salas import equipos_fijos
+        _f28 = equipos_fijos(_rid28)
         with _mesa_lock:
             _marc = MARCADOR.setdefault(_rid28, {1: 0, 2: 0})
-            for _e4 in (3, 4):
+            for _e4 in range(3, 7):
                 _marc.setdefault(_e4, 0)
-            if _winteam28 in (1, 2, 3, 4):
+            if _winteam28 in range(1, 7):
                 _marc[_winteam28] = min(0xFF, _marc[_winteam28] + 1)
             _m1, _m2 = _marc[1], _marc[2]
-            if es_cuatro12(_rid28):                  # ★ 15-oct: también el equipo de 4
-                _cuatro = [_marc[1], _marc[2], _marc[3], _marc[4]]
+            if _f28:                                 # ★ 15-oct: también el equipo de 4 · ★ 03-dic: y el dúo (3 / 6)
+                _cuatro = [_marc[e] for e in range(1, _f28[0] + 1)]
+                _tam28 = _f28[1]
     body = build_ff28_multi(_filas, _grado, winteam=_winteam28, b1=_m1, b2=_m2)
     # ★★ EL CARTEL DE 12 (11-oct): sus datos van PEGADOS detrás del grado (lo último que lee el juego) y los
     #   dibuja la dll encima del de fábrica, que es de 6. Contrato y porqué: `cartel12.py`.
@@ -1374,7 +1383,7 @@ def h_21_ff28(st, cmd, data):
                 _ord4 = sorted(_lleg4, key=lambda e: (e != _winteam28, -len(_lleg4[e]), _lleg4[e][-1][0]))
                 for _rk4, _e4 in enumerate(_ord4):
                     for _j4, (_k4, _sl4) in enumerate(_lleg4[_e4]):
-                        _pu4[_sl4] = 3 * _rk4 + _j4 + 1
+                        _pu4[_sl4] = _tam28 * _rk4 + _j4 + 1
                 log("LOBBY", "  ★ EQUIPO DE 4 — el cartel por equipos: " + " · ".join(
                     f"{_e4}:{[_s for _, _s in _lleg4[_e4]]}" for _e4 in _ord4))
             for _r, _pu, _rk in _c12:
@@ -2179,7 +2188,9 @@ def relevo_puede_arrancar(st):
         _por_equipo.setdefault(equipo_de(rid, _s), []).append(_s)
     # ★ 14-oct · EL RELEVO DE 12 (RELEVO_12.md): 4 equipos de 3. anonimo03: «cada equipo debe tener sus 3 jugadores
     #   completos para empezar» y «la partida empieza con al menos 3 o 4 equipos».
-    from .salas import es_relevo12
+    from .salas import es_duo, es_relevo12
+    if es_duo(rid):                                         # ★ 03-dic: el dúo (3 o 6 equipos de 2)
+        return _cuatro_equipos_listos(rid, _por_equipo, "Dúo relevo")
     if es_relevo12(rid):
         return _cuatro_equipos_listos(rid, _por_equipo, "Relevo de 12")
     _e1, _e2 = _por_equipo.get(1, []), _por_equipo.get(2, [])
@@ -2207,9 +2218,15 @@ def relevo_puede_arrancar(st):
 
 def _cuatro_equipos_listos(rid, por_equipo, que):
     """★ 14-oct (relevo de 12) · ★ 15-oct (y el equipo de 4, EQUIPOS_4.md): 4 equipos de 3. anonimo03: «cada equipo debe
-    tener sus 3 jugadores completos para empezar» y «la partida empieza con al menos 3 o 4 equipos». `None` = se puede."""
-    from .ajustes import RELEVO12_EQUIPOS, RELEVO12_POR_EQUIPO, RELEVO12_MIN_EQUIPOS
-    _nom = {1: "rojo", 2: "azul", 3: "verde", 4: "naranja"}
+    tener sus 3 jugadores completos para empezar» y «la partida empieza con al menos 3 o 4 equipos». `None` = se puede.
+    ★ 03-dic · y el DÚO (docs/MODO_DUO.md): n equipos de 2 (3 en la sala de 6, 6 en la de 12); cada equipo con gente,
+    completo (`DUO_POR_EQUIPO`), y al menos `DUO_MIN_EQUIPOS` completos."""
+    from .ajustes import RELEVO12_EQUIPOS, RELEVO12_POR_EQUIPO, RELEVO12_MIN_EQUIPOS, DUO_POR_EQUIPO, DUO_MIN_EQUIPOS
+    from .salas import equipos_fijos
+    _f = equipos_fijos(rid)
+    if _f and _f[1] == DUO_POR_EQUIPO:
+        RELEVO12_EQUIPOS, RELEVO12_POR_EQUIPO, RELEVO12_MIN_EQUIPOS = _f[0], DUO_POR_EQUIPO, DUO_MIN_EQUIPOS
+    _nom = {e: n.lower() for e, n in EQUIPO_NOMBRES.items()}
     _cuantos = {e: len(por_equipo.get(e, [])) for e in range(1, RELEVO12_EQUIPOS + 1)}
     _incompletos = [e for e, n in _cuantos.items() if 0 < n < RELEVO12_POR_EQUIPO]
     _completos = [e for e, n in _cuantos.items() if n == RELEVO12_POR_EQUIPO]
@@ -2230,8 +2247,9 @@ def cuatro_puede_arrancar(st):
     rid = getattr(st, "room_id", None)
     if rid is None or (getattr(st, "room_mode", 0) & MODE_RELEVO) or getattr(st, "room_colab", False):
         return None
-    from .salas import es_cuatro12
-    if not es_cuatro12(rid):
+    from .salas import es_cuatro12, es_duo
+    _duo = es_duo(rid)                                      # ★ 03-dic: el dúo en batalla en equipo (velocidad o ítem)
+    if not (es_cuatro12(rid) or _duo):
         return None
     _mesa = set(mesa_de(rid))
     if CHASE_NPC_REALISTA:
@@ -2239,7 +2257,7 @@ def cuatro_puede_arrancar(st):
     _por_equipo = {}
     for _s in sorted(_mesa):
         _por_equipo.setdefault(equipo_de(rid, _s), []).append(_s)
-    return _cuatro_equipos_listos(rid, _por_equipo, "Equipo de 4")
+    return _cuatro_equipos_listos(rid, _por_equipo, "Dúo" if _duo else "Equipo de 4")
 
 
 def jefe_puede_arrancar(st):
