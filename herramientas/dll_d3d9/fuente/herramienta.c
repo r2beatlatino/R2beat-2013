@@ -511,24 +511,35 @@ static int ht_teclado_calc(BYTE dik[2][4])
 static int (*g_ht_kb_es_carrera)(void) = ht_en_carrera;
 static int (*g_ht_kb_wasd)(void) = ht_kb_modo_wasd;
 
-/* el corazón: `est` = los 256 bytes de AHORA, recién leídos. Se toma una foto ANTES de
+/* el corazón: `est` = los 256 bytes de AHORA, recién leídos (y `est + 0x100`, los del cuadro anterior). Se toma una foto ANTES de
  * escribir, así una fila que use la tecla de otro comando no se pisa a sí misma. */
 static void ht_teclado_mezclar(BYTE *est, int wasd)
 {
     BYTE crudo[256];
     CopyMemory(crudo, est, 256);
     const BYTE *dst = wasd ? HT_KB_WASD : HT_KB_FLECHAS;
+    /* ★ 02-dic (anonimo03: «los que juegan a 6 dedos dicen que con la configuración de teclado la respuesta es lenta»):
+     *   con las dos filas mezcladas con un O, si un dedo TODAVÍA tenía apretada una fila (↑) y el otro tocaba la misma
+     *   dirección en la otra fila (W), para el juego la tecla seguía «mantenida»: no había toque nuevo y la nota se
+     *   perdía hasta soltar las dos. Ahora, cuando CUALQUIER fila baja una tecla, se borra esa tecla en la foto del cuadro
+     *   anterior (+0x100 de `est` = +0x108 del teclado, que el juego ya copió ANTES de leer: 0x66F255): el juego ve un
+     *   «recién apretada» (0x4948D0 mira ahora && !antes), igual que si fuera una sola tecla. «Mantenida» no cambia. */
+    BYTE *antes = est + 0x100;
     for (int k = 0; k < 5; k++) {
         BYTE v = 0;
+        int nuevo = 0;
         for (int g = 0; g < 2; g++) {
             int d = g_ht_kb[g][k];
             BYTE b = (d > 0 && d < 256) ? (BYTE)(crudo[d] & 0x80) : 0;
-            if (b && !g_ht_kb_antes[g][k]) InterlockedIncrement(&g_ht_kb_toques[g]);
+            if (b && !g_ht_kb_antes[g][k]) { InterlockedIncrement(&g_ht_kb_toques[g]); nuevo = 1; }
             g_ht_kb_antes[g][k] = b;
             v |= b;
         }
-        if (k < 4) est[dst[k]] = v;
-        else { est[0x1D] = v; est[0x9D] = v; }   /* el impulsor: «recién» mira las dos, «mantenida» sólo LCtrl */
+        if (k < 4) { est[dst[k]] = v; if (nuevo) antes[dst[k]] = 0; }
+        else {                                    /* el impulsor: «recién» mira las dos, «mantenida» sólo LCtrl */
+            est[0x1D] = v; est[0x9D] = v;
+            if (nuevo) { antes[0x1D] = 0; antes[0x9D] = 0; }
+        }
     }
 }
 
@@ -619,6 +630,137 @@ static void ht_poner_ganchos(void)
         }
         if (!g_ht_gancho_teclado) g_op[O_TECLADO].rota = 1;
     }
+}
+
+/* ★ 02-dic · TIEMPO DE RESPUESTA (anonimo03: «una barra para calibrar el tiempo de respuesta»).
+ *   Cómo juzga el juego (medido en el exe): al tocar, busca la nota con 0x4FFB90 / 0x4FFD40 y la distancia que puntúa
+ *   es  d = redondear((nota + [corredor+0x20] − [0x9D45EC]) / [corredor+0x58]).  [corredor+0x20] avanza con la carrera.
+ *   ⇒ «tocar X ms antes» = buscar con [corredor+0x20] como estaba hace X ms. Se mide cuánto avanza por ms entre toque y
+ *   toque (sin suponer unidades), y SÓLO durante la búsqueda del corredor propio se corre ese valor; al volver, se deja
+ *   exactamente como estaba. La ventana del juicio no se agranda: sólo se corre. 0 = el juego tal cual.
+ *   + = «toco tarde» (acepta el toque como si hubiera sido antes) · − = «toco temprano». */
+typedef int (HT_TC *HT_FBUSCA)(void *self, int lo, int hi, int *out);
+static HT_FBUSCA g_ht_busca1_real, g_ht_busca2_real;
+static int g_ht_desfase = 0;                      /* ms, de −80 a +80, de a 5 */
+static int g_ht_ds_activo = 0;                    /* ★ la opción: apagada = el juego tal cual (de fábrica, apagada) */
+static wchar_t g_ht_ds_txt[24] = L"0 ms";
+static double g_ht_ds_t, g_ht_ds_vel;             /* el último punto medido y lo que avanza por ms */
+static float g_ht_ds_p;
+static int g_ht_ds_ok, g_ht_ds_dichos, g_ht_ds_puesto;
+/* ★ «Calibrar solo» (anonimo03: «¿tú puedes calibrar cómo se siente?»): durante la carrera se anota la distancia d de
+ *   cada toque que encontró nota (lo que puntúa: 0 = justo en la nota). Con HT_DS_TOQUES toques, el promedio de d se
+ *   pasa a ms con lo medido (ms = d · escala / avance por ms) y se SUMA a la barra: así el promedio queda en 0.
+ *   No supone unidades ni el sentido: la misma cuenta que corre el juicio es la que lo deshace. */
+#define HT_DS_TOQUES 40
+static void ht_ds_texto(void);
+static volatile LONG g_ht_ds_cal = 0;            /* 1 = juntando toques */
+static int g_ht_ds_cal_n;
+static double g_ht_ds_cal_suma, g_ht_ds_cal_k;
+static volatile LONG g_ht_ds_cambio = 0;          /* el texto cambió: repintar */
+static wchar_t g_ht_ds_estado[96] = L"«Calibrar solo»: tocá una canción y la barra se ajusta sola.";
+static void ht_ds_calibrar(int si)
+{
+    g_ht_ds_cal_n = 0; g_ht_ds_cal_suma = 0; g_ht_ds_cal_k = 0;
+    if (si) g_ht_ds_activo = 1;                    /* calibrar prende la opción */
+    InterlockedExchange(&g_ht_ds_cal, si);
+    lstrcpyW(g_ht_ds_estado, si ? TR(L"Calibrando… jugá una canción tocando lo mejor que puedas.")
+                                : TR(L"Calibración cancelada."));
+    InterlockedExchange(&g_ht_ds_cambio, 1);
+}
+static void ht_ds_anotar(int d, float k)          /* hilo del juego: un toque que encontró nota */
+{
+    if (!g_ht_ds_cal || d < -10 || d > 10 || k == 0) return;
+    g_ht_ds_cal_suma += d; g_ht_ds_cal_k += k; g_ht_ds_cal_n++;
+    if (g_ht_ds_cal_n < HT_DS_TOQUES) {
+        wsprintfW(g_ht_ds_estado, TR(L"Calibrando… %d de %d toques."), g_ht_ds_cal_n, HT_DS_TOQUES);
+        InterlockedExchange(&g_ht_ds_cambio, 1);
+        return;
+    }
+    double md = g_ht_ds_cal_suma / g_ht_ds_cal_n, mk = g_ht_ds_cal_k / g_ht_ds_cal_n;
+    double ms = g_ht_ds_vel != 0 ? md * mk / g_ht_ds_vel : 0;
+    int nuevo = g_ht_desfase + (int)(ms < 0 ? ms - 2.5 : ms + 2.5) / 5 * 5;
+    if (nuevo < -80) nuevo = -80;
+    if (nuevo > 80) nuevo = 80;
+    apuntar("  [tool] respuesta: calibrado con %d toques · d promedio=%d/100 · %d ms · barra %d -> %d",
+            g_ht_ds_cal_n, (int)(md * 100), (int)ms, g_ht_desfase, nuevo);
+    g_ht_desfase = nuevo;
+    ht_ds_texto();
+    if (nuevo > 0) wsprintfW(g_ht_ds_estado, TR(L"Listo: +%d ms. Lo podés retocar con la barra."), nuevo);
+    else wsprintfW(g_ht_ds_estado, TR(L"Listo: %d ms. Lo podés retocar con la barra."), nuevo);
+    InterlockedExchange(&g_ht_ds_cal, 0);
+    InterlockedExchange(&g_ht_ds_cambio, 2);      /* 2 = además, guardar */
+}
+static void ht_ds_texto(void)
+{
+    if (g_ht_desfase > 0) wsprintfW(g_ht_ds_txt, L"+%d ms", g_ht_desfase);
+    else wsprintfW(g_ht_ds_txt, L"%d ms", g_ht_desfase);
+}
+static void ht_ds_medir(BYTE *o)
+{
+    double t = calc_ahora();
+    float p = *(float *)(o + 0x20);
+    if (g_ht_ds_t <= 0) { g_ht_ds_t = t; g_ht_ds_p = p; return; }
+    double dt = t - g_ht_ds_t;
+    if (dt < 30) return;                          /* muy juntos: se espera a tener más tramo */
+    if (dt > 3000) { g_ht_ds_ok = 0; g_ht_ds_t = t; g_ht_ds_p = p; return; }   /* pausa, otra canción: de cero */
+    double v = (double)(p - g_ht_ds_p) / dt;
+    g_ht_ds_vel = g_ht_ds_ok ? g_ht_ds_vel * 0.5 + v * 0.5 : v;
+    g_ht_ds_ok = 1;
+    if (g_ht_ds_dichos < 8) {
+        g_ht_ds_dichos++;
+        float k = *(float *)(o + 0x58);
+        apuntar("  [tool] respuesta: dt=%d ms · avance=%d/1000 por ms · escala=%d/1000 · pasos/s=%d/100",
+                (int)dt, (int)(v * 1000), (int)(k * 1000), k != 0 ? (int)(v * 1000 / k * 100) : 0);
+    }
+    g_ht_ds_t = t; g_ht_ds_p = p;
+}
+static int ht_ds_llamar(HT_FBUSCA f, void *self, int lo, int hi, int *out)
+{
+    BYTE *o = (BYTE *)self;
+    if (!o || !g_ht_ds_activo || !calc_es_mio(o)) return f(self, lo, hi, out);
+    ht_ds_medir(o);
+    int r;
+    if (!g_ht_desfase || !g_ht_ds_ok) r = f(self, lo, hi, out);
+    else {
+        float *p = (float *)(o + 0x20), antes = *p;
+        *p = antes - (float)(g_ht_ds_vel * g_ht_desfase);
+        r = f(self, lo, hi, out);
+        *p = antes;
+    }
+    if (r && out && g_ht_ds_ok) ht_ds_anotar(*out, *(float *)(o + 0x58));
+    return r;
+}
+static int HT_TC ht_mi_busca1(void *s, int lo, int hi, int *out) { return ht_ds_llamar(g_ht_busca1_real, s, lo, hi, out); }
+static int HT_TC ht_mi_busca2(void *s, int lo, int hi, int *out) { return ht_ds_llamar(g_ht_busca2_real, s, lo, hi, out); }
+static void ht_ds_leer(void)
+{
+    char t[16];
+    GetPrivateProfileStringA("herramienta", "tiempo_respuesta", "0", t, sizeof(t), g_ht_ini);
+    int neg = t[0] == '-', v = 0;
+    for (const char *c = t + (neg || t[0] == '+'); *c >= '0' && *c <= '9'; c++) v = v * 10 + (*c - '0');
+    if (neg) v = -v;
+    g_ht_ds_activo = GetPrivateProfileIntA("herramienta", "tiempo_respuesta_activo", 0, g_ht_ini) != 0;
+    if (v < -80) v = -80;
+    if (v > 80) v = 80;
+    g_ht_desfase = v / 5 * 5;
+    ht_ds_texto();
+}
+static void ht_ds_iniciar(void)                   /* antes del bucle del juego (herramienta_iniciar) */
+{
+    ht_ds_leer();
+    if (!g_calc_base) { apuntar("  [tool] tiempo de respuesta: sin la calculadora no se engancha"); return; }
+    CALC_ENGANCHE e[2] = {
+        { 0x004FFB90, { 0x83, 0xEC, 0x1C, 0x53, 0x55 }, 5,
+          (void *)ht_mi_busca1, (void **)&g_ht_busca1_real, "la búsqueda de la nota (1)" },
+        { 0x004FFD40, { 0x83, 0xEC, 0x08, 0x53, 0x8B, 0x5C, 0x24, 0x10 }, 8,
+          (void *)ht_mi_busca2, (void **)&g_ht_busca2_real, "la búsqueda de la nota (2)" },
+    };
+    for (int i = 0; i < 2; i++)
+        if (!calc_verificar(&e[i])) { apuntar("  [tool] ⛔ tiempo de respuesta: el exe no es el esperado, NO SE TOCA"); return; }
+    if (!calc_enganchar(&e[0])) { apuntar("  [tool] ⛔ tiempo de respuesta: no pude enganchar"); return; }
+    if (!calc_enganchar(&e[1])) { apuntar("  [tool] ⛔ tiempo de respuesta: sólo quedó la mitad (1)"); return; }
+    g_ht_ds_puesto = 1;
+    apuntar("  [tool] ★ tiempo de respuesta enganchado · ahora %d ms", g_ht_desfase);
 }
 
 /* ═══ 5 · APLICAR una opción (desde cualquier hilo) ═══════════════════════════ */
@@ -1254,6 +1396,7 @@ static void ht_leer(void)
  */
 #define WM_HT_MOSTRAR (WM_APP + 1)
 #define WM_HT_APAGAR  (WM_APP + 2)
+#define WM_HT_TECLA   (WM_APP + 3)      /* ★ 02-dic: el gancho vio una tecla nueva: revisar los atajos YA */
 
 /* ★★ 04-oct (pedido de anonimo03): CUATRO estilos para elegir, cada uno una fila de esta tabla.
  *   Se elige con `[herramienta] tema=1..4` (o con el botón TEMA de la cabecera, que los recorre
@@ -2564,13 +2707,72 @@ static int ht_con_foco(void)
     return pid == GetCurrentProcessId();
 }
 
+/* ★ 02-dic (anonimo03: «el tiempo de respuesta de los atajos es muy lento»): antes los atajos (y F12) se miraban
+ *   SÓLO con GetAsyncKeyState cada 50 ms (en la práctica ~62 ms, el reloj de Windows). Un toque corto, de los que
+ *   duran menos que eso, se perdía entero y había que apretar de nuevo o dejarla apretada; y el que entraba, entraba
+ *   con hasta 60 ms de atraso. Ahora un gancho de teclado ANOTA cada tecla que BAJA (sin repetición automática) y
+ *   avisa a la ventana, que revisa los atajos en el acto. El gancho sólo mira: nunca se come la tecla.
+ * ★ 03-dic (revisión del PR: «que sólo tome las del juego»): el gancho ya NO es global (WH_KEYBOARD_LL veía todas las
+ *   teclas de Windows y un antivirus puede desconfiar). Ahora es WH_KEYBOARD del HILO DE LA VENTANA DEL JUEGO: sólo ve
+ *   las teclas que le llegan al juego, cuando el juego las saca de su cola (una vez por cuadro). Un toque corto no se
+ *   pierde: Windows lo guarda en la cola hasta que el juego la lee. Se pone en cuanto aparece la ventana del juego
+ *   (ht_tick); si no se puede, queda lo de antes. Con la ventana de Ñ2Hock al frente, los atajos se miran como antes. */
 static BYTE g_ht_antes[256];
+static volatile LONG g_ht_toque[256];
+/* ★ 03-dic (anonimo03: «que lea sólo las teclas que cambié en el Hock»): el gancho mira SÓLO las teclas asignadas en
+ *   Ñ2Hock (F12, los atajos de las opciones, Far, opacidad…). La lista se rearma en cada revisión (ht_atajos) con las
+ *   teclas asignadas AHORA: si cambiás una, la vieja deja de mirarse. Cualquier otra tecla pasa al juego sin que el
+ *   gancho la anote ni avise. */
+static volatile BYTE g_ht_vigilar[256];
+static HHOOK g_ht_kbj = NULL;
+static int g_ht_kbj_intento = 0;                  /* 0 sin probar · 1 puesto · -1 falló (no se reintenta) */
+static int ht_kbj_anotar(int vk)
+{
+    if (vk <= 0 || vk > 255 || !g_ht_vigilar[vk]) return 0;
+    InterlockedIncrement(&g_ht_toque[vk]);
+    return 1;
+}
+static LRESULT CALLBACK ht_kbj_proc(int cod, WPARAM wp, LPARAM lp)
+{
+    /* HC_ACTION = el juego SACA el mensaje de su cola (HC_NOREMOVE sólo lo mira: contarlo ahí lo contaría dos veces).
+     * lp: bit 31 = se soltó · bit 30 = ya estaba apretada (repetición automática) · bit 24 = tecla extendida. */
+    if (cod == HC_ACTION && !(lp & 0x80000000) && !(lp & 0x40000000)) {
+        int vk = (int)(wp & 0xFF), ext = (lp >> 24) & 1, sc = (lp >> 16) & 0xFF;
+        int mia = ht_kbj_anotar(vk);
+        if (vk == VK_CONTROL) mia |= ht_kbj_anotar(ext ? VK_RCONTROL : VK_LCONTROL);
+        else if (vk == VK_MENU) mia |= ht_kbj_anotar(ext ? VK_RMENU : VK_LMENU);
+        else if (vk == VK_SHIFT) mia |= ht_kbj_anotar(sc == 0x36 ? VK_RSHIFT : VK_LSHIFT);
+        if (mia && g_ht_ven) PostMessageW(g_ht_ven, WM_HT_TECLA, 0, 0);   /* sólo si es una tecla de Ñ2Hock */
+    }
+    return CallNextHookEx(g_ht_kbj, cod, wp, lp);
+}
+static HWND ht_ventana_juego(void);
+static void ht_kbj_poner(void)                    /* desde ht_tick, hilo de la ventana de Ñ2Hock */
+{
+    if (g_ht_kbj_intento) return;
+    if (!GetPrivateProfileIntA("herramienta", "atajos_gancho", 1, g_ht_ini)) { g_ht_kbj_intento = -1; return; }
+    HWND j = ht_ventana_juego();
+    if (!j) return;                                /* todavía no hay ventana del juego: se prueba en el próximo tic */
+    DWORD hilo = GetWindowThreadProcessId(j, NULL);
+    g_ht_kbj = hilo ? SetWindowsHookExW(WH_KEYBOARD, ht_kbj_proc, NULL, hilo) : NULL;
+    if (!g_ht_kbj) {
+        g_ht_kbj_intento = -1;
+        apuntar("  [tool] ⚠ atajos: no pude poner el gancho del teclado del juego (%u): se revisan cada 50 ms como antes",
+                (unsigned)GetLastError());
+        return;
+    }
+    g_ht_kbj_intento = 1;
+    apuntar("  [tool] atajos: al instante (gancho SÓLO del teclado del juego, hilo %lu)", (unsigned long)hilo);
+}
+
+/* ¿se apretó recién? Un toque anotado por el gancho o un flanco visto ahora: los dos juntos cuentan UNA vez. */
 static int ht_recien(int vk)
 {
     if (vk <= 0 || vk > 255) return 0;
     int b = (GetAsyncKeyState(vk) & 0x8000) != 0, fue = g_ht_antes[vk];
     g_ht_antes[vk] = (BYTE)b;
-    return b && !fue;
+    LONG t = InterlockedExchange(&g_ht_toque[vk], 0);
+    return t > 0 || (b && !fue);
 }
 
 static BOOL CALLBACK ht_buscar_juego(HWND w, LPARAM lp)
@@ -2650,12 +2852,12 @@ static void ht_mostrar(int si)
     }
 }
 
+static void ht_atajos(void);
 static void ht_tick(void)
 {
     int foco = ht_con_foco();
-    int f12 = ht_recien(g_ht_tecla_ver);
-    /* esperando una tecla: F12 se ASIGNA (y se rechaza con su motivo), no esconde la ventana */
-    if (f12 && foco && !g_ht_apagada && g_ht_esperando < 0) ht_mostrar(!IsWindowVisible(g_ht_ven));
+    ht_kbj_poner();                                /* ★ 03-dic: el gancho del teclado del juego, en cuanto hay ventana */
+    ht_atajos();
     if (g_ht_mostrar_pedido) { g_ht_mostrar_pedido = 0; ht_mostrar(1); }
 
     /* ⛔⛔ 03-oct, primera prueba de anonimo03: «no abre». La ventana EXISTÍA y estaba VISIBLE
@@ -2704,6 +2906,28 @@ static void ht_tick(void)
     /* far: si el juego todavía no había armado sus valores, reintentar */
     if (g_op[O_FAR].quiere && !g_op[O_FAR].puesta) ht_far_aplicar();
 
+    if (g_ht_aviso[0] && g_ht_aviso_hasta && (int)(GetTickCount() - g_ht_aviso_hasta) >= 0) {
+        g_ht_aviso[0] = 0;
+        ht_refrescar();
+    }
+    if (g_ht_guardar_en && (int)(GetTickCount() - (DWORD)g_ht_guardar_en) >= 0) { g_ht_guardar_en = 0; ht_guardar(); }
+}
+
+/* F12 y los atajos: cada 50 ms (ht_tick) y, con el gancho, en cuanto baja una tecla (WM_HT_TECLA) */
+static void ht_atajos(void)
+{
+    {   /* ★ 03-dic: las teclas que mira el gancho = las asignadas en Ñ2Hock, ahora */
+        BYTE v[256];
+        ZeroMemory(v, sizeof(v));
+        int k[5] = { g_ht_tecla_ver, g_ht_tk_far_menos, g_ht_tk_far_mas, g_ht_tk_alfa_menos, g_ht_tk_alfa_mas };
+        for (int i = 0; i < 5; i++) if (k[i] > 0 && k[i] < 256) v[k[i]] = 1;
+        for (int i = 0; i < O_N; i++) if (g_op[i].con_tecla && g_op[i].tecla > 0 && g_op[i].tecla < 256) v[g_op[i].tecla] = 1;
+        for (int i = 0; i < 256; i++) g_ht_vigilar[i] = v[i];
+    }
+    int foco = ht_con_foco();
+    int f12 = ht_recien(g_ht_tecla_ver);
+    /* esperando una tecla: F12 se ASIGNA (y se rechaza con su motivo), no esconde la ventana */
+    if (f12 && foco && !g_ht_apagada && g_ht_esperando < 0) ht_mostrar(!IsWindowVisible(g_ht_ven));
     /* los atajos (con «Hotkey» marcado, con el foco en el juego, sin estar escribiendo y sin
      * estar asignando una tecla). ⚠ Los flancos se leen SIEMPRE: así una tecla que se estaba
      * apretando al prender los atajos no se dispara sola. */
@@ -2725,11 +2949,6 @@ static void ht_tick(void)
         if (g_ht_alfa_nivel > 15) g_ht_alfa_nivel = 15;
         ht_alfa_aplicar(); ht_refrescar(); ht_pedir_guardar();
     }
-    if (g_ht_aviso[0] && g_ht_aviso_hasta && (int)(GetTickCount() - g_ht_aviso_hasta) >= 0) {
-        g_ht_aviso[0] = 0;
-        ht_refrescar();
-    }
-    if (g_ht_guardar_en && (int)(GetTickCount() - (DWORD)g_ht_guardar_en) >= 0) { g_ht_guardar_en = 0; ht_guardar(); }
 }
 
 /* ── 7.7 · el mouse y el teclado de la ventana ──────────────────────────────── */
@@ -2972,6 +3191,9 @@ static LRESULT CALLBACK ht_wndproc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         if (wp == 2) { KillTimer(h, 2); ht_globo_mostrar(g_ht_hover); return 0; }
         ht_tick();
         return 0;
+    case WM_HT_TECLA:
+        ht_atajos();
+        return 0;
     case WM_HT_MOSTRAR:
         g_ht_apagada = 0;
         for (int i = 0; i < O_N; i++) ht_aplicar(i);
@@ -3169,6 +3391,7 @@ static void herramienta_iniciar(void)
     piedras_iniciar();                              /* ★ 25-nov: siempre (la piedra elegida vale aunque la ventana esté apagada) */
     booster_iniciar();                              /* ★ 25-nov: igual, el botón del booster */
     mira_iniciar();                                 /* ★ 29-nov: la mira del ítem, al lado del ítem */
+    ht_ds_iniciar();                                /* ★ 02-dic: el tiempo de respuesta (desfase del juicio) */
     fj_leer_ini();                                  /* ★ 26-nov: el panel del Far en la carrera */
     if (GetPrivateProfileIntA("herramienta", "activo", 0, g_ht_ini)) ht_arrancar(0);
     else apuntar("  [tool] apagada ([herramienta] activo=0) · el launcher la puede prender en vivo");

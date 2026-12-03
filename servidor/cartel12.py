@@ -23,6 +23,9 @@ en el grado).
   (las victorias de los 4 equipos). El equipo de la fila y el ganador ya van 1..4. Una dll vieja no lo lee (no lo pide).
 ★ 29-nov · EL COMBO TOTAL (para el AC del resumen): al final, OPCIONAL, `b"CT" · u16 combo total de la canción` (0 = no
   se sabe). Una dll vieja no lo pide (sólo mira si en ese lugar hay un «E4»).
+★ 03-dic · EL RETO DE MEMORIA (antitrampa.py, `reto2_pedir`): LO ÚLTIMO, OPCIONAL, `b"RM" · u32 número del reto` (0 = sin
+  reto). Va al final para que cada destinatario reciba el suyo cambiando sólo los 4 últimos bytes (`con_reto`). Una dll
+  vieja no lo pide (sólo mira E4 y CT).
 """
 import struct
 
@@ -42,9 +45,11 @@ def fila(slot, puesto, equipo, apodo, frame, exp, rank, pd_mil, star, combo, rco
                           max(0, int(rcoin)) & 0xFFFFFFFF))
 
 
-def cola(modo_equipo, gana, m1, m2, cancion, nivel, pista, titulo, filas, cuatro=None, combo_total=None):
+def cola(modo_equipo, gana, m1, m2, cancion, nivel, pista, titulo, filas, cuatro=None, combo_total=None, reto=None):
     """`filas` = lista de bytes armados con `fila()`, ya en el orden del cartel. `cuatro` = las victorias de los 4
-    equipos (relevo de 12) o None. `combo_total` = el combo máximo de la canción (para el AC) o None."""
+    equipos (relevo de 12) o None. `combo_total` = el combo máximo de la canción (para el AC) o None.
+    ★ 03-dic: `reto` = el número del RETO DE MEMORIA (antitrampa.py) o None. Va LO ÚLTIMO («RM» + u32): así cada
+    destinatario recibe el suyo cambiando sólo los 4 bytes del final (`con_reto`). 0 = sin reto."""
     cuerpo = (bytes([VERSION, 1 if modo_equipo else 0, gana & 0xFF, m1 & 0xFF, m2 & 0xFF])
               + struct.pack("<H", cancion & 0xFFFF) + bytes([max(0, min(255, int(nivel or 0)))])
               + struct.pack("<H", pista & 0xFFFF) + _txt(titulo, 60)
@@ -53,7 +58,14 @@ def cola(modo_equipo, gana, m1, m2, cancion, nivel, pista, titulo, filas, cuatro
         cuerpo += b"E4" + bytes(max(0, min(255, int(v))) for v in list(cuatro)[:4])
     if combo_total is not None:
         cuerpo += b"CT" + struct.pack("<H", max(0, min(0xFFFF, int(combo_total or 0))))
+    if reto is not None:
+        cuerpo += b"RM" + struct.pack("<I", int(reto) & 0xFFFFFFFF)
     return MAGIA + struct.pack("<H", len(cuerpo)) + cuerpo
+
+
+def con_reto(paquete, reto):
+    """El mismo paquete (que TERMINA en la cola armada con `reto=`) con otro número de reto en sus 4 últimos bytes."""
+    return paquete[:-4] + struct.pack("<I", int(reto or 0) & 0xFFFFFFFF)
 
 
 def leer(b):
@@ -85,9 +97,12 @@ def leer(b):
     if p + 6 <= largo and c[p:p + 2] == b"E4":                  # ★ 14-oct: el marcador de los 4 equipos
         d["cuatro"] = list(c[p + 2:p + 6])
         p += 6
-    if p + 4 == largo and c[p:p + 2] == b"CT":                  # ★ 29-nov: el combo total (el AC del resumen)
+    if p + 4 <= largo and c[p:p + 2] == b"CT":                  # ★ 29-nov: el combo total (el AC del resumen)
         d["combo_total"] = struct.unpack_from("<H", c, p + 2)[0]
         p += 4
+    if p + 6 == largo and c[p:p + 2] == b"RM":                  # ★ 03-dic: el reto de memoria
+        d["reto"] = struct.unpack_from("<I", c, p + 2)[0]
+        p += 6
     if p != largo:
         return None
     return d

@@ -1350,6 +1350,7 @@ def h_21_ff28(st, cmd, data):
             if es_cuatro12(_rid28):                  # ★ 15-oct: también el equipo de 4
                 _cuatro = [_marc[1], _marc[2], _marc[3], _marc[4]]
     body = build_ff28_multi(_filas, _grado, winteam=_winteam28, b1=_m1, b2=_m2)
+    _reto28 = False
     # ★★ EL CARTEL DE 12 (11-oct): sus datos van PEGADOS detrás del grado (lo último que lee el juego) y los
     #   dibuja la dll encima del de fábrica, que es de 6. Contrato y porqué: `cartel12.py`.
     #   ★ 29-nov: en TODAS las salas (el resumen del espectador, resumen.c), con el combo total para el AC.
@@ -1389,7 +1390,8 @@ def h_21_ff28(st, cmd, data):
                     int(_r.get("coin") or 0) + FF28_BASECOIN))
             body += cartel12.cola(_es_equipo28, _winteam28 or 0, _m1, _m2, _cn12, notas.nivel_de(_cn12, 0),
                                   int(_car12.get("pista") or 0), notas.titulo_de(_cn12), _f12, cuatro=_cuatro,
-                                  combo_total=notas.combo_total_de(_cn12) or 0)
+                                  combo_total=notas.combo_total_de(_cn12) or 0, reto=0)
+            _reto28 = True              # ★ 03-dic: el reto de memoria va lo último; cada uno recibe el suyo (abajo)
             log("LOBBY", f"  ★ cartel / resumen: cola C2 de {len(_f12)} filas pegada al FF28 ({len(body)} B en total)")
         except Exception as _e12:                                     # noqa: BLE001
             log("LOBBY", f"  ⚠ el cartel de 12 (la cola C2): {_e12!r}")
@@ -1457,7 +1459,14 @@ def h_21_ff28(st, cmd, data):
             _dest28 = []
     for _c in _dest28:
         try:
-            _c.send_ff55(0x28, body, name=f"FF28 CARTEL {len(_filas)} fila(s) ({len(body)}B)")
+            _body_c = body
+            if _reto28:                 # ★ 03-dic: el RETO DE MEMORIA, un número para cada uno (antitrampa.reto2_pedir)
+                try:
+                    from . import cartel12
+                    _body_c = cartel12.con_reto(body, antitrampa.reto2_pedir(_c))
+                except Exception as _er:                                   # noqa: BLE001
+                    log("LOBBY", f"  ⚠ el reto de memoria de usn={getattr(_c, 'usn', '?')}: {_er!r}")
+            _c.send_ff55(0x28, _body_c, name=f"FF28 CARTEL {len(_filas)} fila(s) ({len(body)}B)")
         except Exception as e:
             log("LOBBY", f"  ⚠ no pude mandar el cartel a usn={getattr(_c,'usn','?')}: {e!r}")
     # ★★★ PERSISTIR LA EXPERIENCIA (2026-09-03) — esto FALTABA.

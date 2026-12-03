@@ -176,7 +176,9 @@ static int at_comparar_con_disco(BYTE *archivo, DWORD tam, int *primera_va)
     return distintas;
 }
 
-static void at_md5(const BYTE *datos, DWORD tam)
+/* el md5 de varios pedazos seguidos (como si fueran uno), en `out` (32 hex). ★ 03-dic: aparte de g_at_md5, para el
+ *   reto de memoria, que corre en su propio hilo. */
+static void at_md5_partes(const BYTE *const *datos, const DWORD *tam, int k, char *out)
 {
     typedef BOOL (WINAPI *ACQ)(ULONG_PTR *, LPCSTR, LPCSTR, DWORD, DWORD);
     typedef BOOL (WINAPI *CRE)(ULONG_PTR, UINT, ULONG_PTR, DWORD, ULONG_PTR *);
@@ -184,7 +186,7 @@ static void at_md5(const BYTE *datos, DWORD tam)
     typedef BOOL (WINAPI *PAR)(ULONG_PTR, DWORD, BYTE *, DWORD *, DWORD);
     typedef BOOL (WINAPI *DES)(ULONG_PTR);
     typedef BOOL (WINAPI *REL)(ULONG_PTR, DWORD);
-    lstrcpyA(g_at_md5, "?");
+    lstrcpyA(out, "?");
     HMODULE a = LoadLibraryA("advapi32.dll");
     if (!a) return;
     ACQ acq = (ACQ)GetProcAddress(a, "CryptAcquireContextA");
@@ -198,12 +200,18 @@ static void at_md5(const BYTE *datos, DWORD tam)
         BYTE r[16];
         DWORD n = sizeof(r);
         if (cre(prov, 0x8003 /*CALG_MD5*/, 0, 0, &hash)) {
-            if (dat(hash, datos, tam, 0) && par(hash, 2 /*HP_HASHVAL*/, r, &n, 0) && n == 16)
-                for (int i = 0; i < 16; i++) wsprintfA(g_at_md5 + 2 * i, "%02x", r[i]);
+            int bien = 1;
+            for (int i = 0; i < k && bien; i++) bien = dat(hash, datos[i], tam[i], 0) != 0;
+            if (bien && par(hash, 2 /*HP_HASHVAL*/, r, &n, 0) && n == 16)
+                for (int i = 0; i < 16; i++) wsprintfA(out + 2 * i, "%02x", r[i]);
             des(hash);
         }
         rel(prov, 0);
     }
+}
+static void at_md5(const BYTE *datos, DWORD tam)
+{
+    at_md5_partes(&datos, &tam, 1, g_at_md5);
 }
 
 /* 2 · el código: dos pasadas seguidas distinta y sin estar en nuestras manos = alguien la tocó */
@@ -940,6 +948,95 @@ static DWORD WINAPI at_hilo_pantalla(LPVOID nada)
     return 0;
 }
 
+/* ★ 03-dic · EL RETO DE MEMORIA (anonimo03 eligió «Reto de memoria»). El reto del latido resume el ARCHIVO de la dll
+ *   y el número lo elige ella misma: una dll parcheada EN MEMORIA (por ejemplo, con el antitrampa apagado a mano) lo
+ *   seguía pasando. Ahora, al terminar cada carrera, el SERVER manda un número suyo, distinto para cada jugador
+ *   (cartel12.c: el bloque «RM» de la cola C2), y la dll contesta el md5 de ese número + su código TAL COMO ESTÁ EN
+ *   MEMORIA (las secciones ejecutables). El server hace la misma cuenta con su copia de la dll, reubicada a la base que
+ *   se informa: sólo coincide si nadie tocó el código. Además va cuántos bytes difieren del archivo de la dll en el
+ *   disco y el primero (RVA): si no coincide, eso dice DÓNDE la tocaron (una superposición, un parche).
+ *   Corre en un hilo suyo (no frena el juego) y uno por vez. */
+static volatile LONG g_at_reto2_vivo = 0, g_at_reto2_ocupado = 0;
+static DWORD at_reto2_largo(const IMAGE_SECTION_HEADER *s)
+{
+    return s->Misc.VirtualSize < s->SizeOfRawData ? s->Misc.VirtualSize : s->SizeOfRawData;
+}
+/* bytes del código en memoria distintos de los del archivo (reubicado a esta base); -1 = no se pudo comparar */
+static int at_reto2_diferencias(BYTE *img, IMAGE_NT_HEADERS32 *nt, BYTE *archivo, DWORD tam, DWORD *primera)
+{
+    IMAGE_NT_HEADERS32 *nf = at_cabecera(archivo);
+    if (!nf || nf->FileHeader.NumberOfSections != nt->FileHeader.NumberOfSections) return -1;
+    DWORD delta = (DWORD)(ULONG_PTR)img - nf->OptionalHeader.ImageBase;
+    IMAGE_DATA_DIRECTORY rd = nf->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_BASERELOC];
+    IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nf);
+    int dif = 0;
+    for (int i = 0; i < nf->FileHeader.NumberOfSections; i++) {
+        if (!(s[i].Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+        DWORD va = s[i].VirtualAddress, t = at_reto2_largo(&s[i]);
+        if (s[i].PointerToRawData + t > tam) return -1;
+        BYTE *c = (BYTE *)HeapAlloc(GetProcessHeap(), 0, t ? t : 1);
+        if (!c) return -1;
+        CopyMemory(c, archivo + s[i].PointerToRawData, t);
+        /* las reubicaciones, leídas de la tabla de la MEMORIA (la del archivo es la misma, mapeada) */
+        for (DWORD o = 0; delta && rd.Size && o + 8 <= rd.Size;) {
+            IMAGE_BASE_RELOCATION *b = (IMAGE_BASE_RELOCATION *)(img + rd.VirtualAddress + o);
+            if (b->SizeOfBlock < 8 || o + b->SizeOfBlock > rd.Size) break;
+            const WORD *e = (const WORD *)(b + 1);
+            for (DWORD j = 0; j < (b->SizeOfBlock - 8) / 2; j++) {
+                if ((e[j] >> 12) != IMAGE_REL_BASED_HIGHLOW) continue;
+                DWORD r = b->VirtualAddress + (e[j] & 0xFFF);
+                if (r >= va && r + 4 <= va + t) *(DWORD *)(c + (r - va)) += delta;
+            }
+            o += b->SizeOfBlock;
+        }
+        for (DWORD j = 0; j < t; j++)
+            if (c[j] != img[va + j] && !dif++) *primera = va + j;
+        HeapFree(GetProcessHeap(), 0, c);
+    }
+    return dif;
+}
+static DWORD WINAPI at_reto2_hilo(LPVOID x)
+{
+    DWORD nonce = (DWORD)(ULONG_PTR)x, primera = 0;
+    HMODULE yo = NULL;
+    IMAGE_NT_HEADERS32 *nt = NULL;
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCSTR)(void *)at_reto2_hilo, &yo))
+        nt = at_cabecera((BYTE *)yo);
+    if (nt) {
+        BYTE *img = (BYTE *)yo, nb[4];
+        IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
+        const BYTE *p[12];
+        DWORD n[12];
+        int k = 0;
+        CopyMemory(nb, &nonce, 4);
+        p[k] = nb; n[k++] = 4;
+        for (int i = 0; i < nt->FileHeader.NumberOfSections && k < 12; i++)
+            if (s[i].Characteristics & IMAGE_SCN_MEM_EXECUTE) { p[k] = img + s[i].VirtualAddress; n[k++] = at_reto2_largo(&s[i]); }
+        char h[33], ruta[MAX_PATH];
+        at_md5_partes(p, n, k, h);
+        int dif = -1;
+        DWORD tam = 0;
+        BYTE *archivo = GetModuleFileNameA(yo, ruta, MAX_PATH) ? at_leer_archivo(ruta, &tam) : NULL;
+        if (archivo) {
+            dif = at_reto2_diferencias(img, nt, archivo, tam, &primera);
+            HeapFree(GetProcessHeap(), 0, archivo);
+        }
+        at_encolar("R2AT reto2=%08lX base=%08lX h=%s dif=%d primera=%08lX", (unsigned long)nonce,
+                   (unsigned long)(ULONG_PTR)img, h, dif, (unsigned long)primera);
+    }
+    InterlockedExchange(&g_at_reto2_ocupado, 0);
+    return 0;
+}
+/* desde cartel12.c (el hilo de la red del juego): sólo lo anota y lanza el hilo */
+static void at_reto2_pedir(DWORD nonce)
+{
+    if (!nonce || !g_at_reto2_vivo || InterlockedCompareExchange(&g_at_reto2_ocupado, 1, 0)) return;
+    HANDLE h = CreateThread(NULL, 0, at_reto2_hilo, (LPVOID)(ULONG_PTR)nonce, 0, NULL);
+    if (h) CloseHandle(h);
+    else InterlockedExchange(&g_at_reto2_ocupado, 0);
+}
+
 #define AT_LATIDO_S 60
 static DWORD WINAPI at_hilo(LPVOID nada)
 {
@@ -1083,6 +1180,7 @@ static void antitrampa_iniciar(void)
     }
     apuntar("  [antitrampa] ★ vigilo %d páginas de sólo lectura del exe; contra el disco: %d distintas%s",
             vigiladas, g_at_previo, g_at_previo > 0 ? " ⛔ (alguien lo tocó antes que nosotros)" : "");
+    g_at_reto2_vivo = 1;                                         /* ★ 03-dic: ya puede contestar el reto de memoria */
     HANDLE h = CreateThread(NULL, 0, at_hilo, NULL, 0, NULL);
     if (h) CloseHandle(h);
     h = CreateThread(NULL, 0, at_hilo_teclado, NULL, 0, NULL);

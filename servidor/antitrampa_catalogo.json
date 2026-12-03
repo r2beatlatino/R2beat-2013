@@ -523,6 +523,30 @@
       "comprobado_por": "servidor"
     },
     {
+      "id": "dll_parcheada",
+      "accion": "avisar",
+      "origen": "servidor",
+      "gravedad": 3,
+      "nombre": "DLL parcheada en memoria",
+      "descripcion": "Al terminar cada carrera el server manda un número suyo y la dll contesta el md5 de ese número más su código tal como está en memoria. El server hace la misma cuenta con su copia de esa dll: si no coincide, alguien cambió el código de la dll mientras corre (la evidencia dice cuántos bytes y dónde; una superposición que engancha la dll también lo hace).",
+      "categoria": "integridad_antitrampa",
+      "riesgo": "alto",
+      "confianza": 75,
+      "comprobado_por": "servidor"
+    },
+    {
+      "id": "reto_sin_respuesta",
+      "accion": "avisar",
+      "origen": "servidor",
+      "gravedad": 2,
+      "nombre": "No contesta el reto de memoria",
+      "descripcion": "Una dll que sabe contestar el reto de memoria no lo contestó 2 veces seguidas (tiene 90 s cada vez y tarda menos de 1): el antitrampa está parado o le cortaron la respuesta.",
+      "categoria": "integridad_antitrampa",
+      "riesgo": "medio",
+      "confianza": 50,
+      "comprobado_por": "servidor"
+    },
+    {
       "id": "teclas_robot",
       "accion": "avisar",
       "origen": "dll",

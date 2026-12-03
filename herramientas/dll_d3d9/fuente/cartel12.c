@@ -146,6 +146,8 @@ static int k12_fila(const BYTE *b, int largo, int *p, K12_FILA *f)
     return f->slot < 12;
 }
 
+static void at_reto2_pedir(DWORD nonce);       /* ★ 03-dic: antitrampa.c (el reto de memoria) */
+
 static void k12_cola(void *flujo)
 {
     F_K12_LEER leer = (F_K12_LEER)K12V(0x67D200);
@@ -177,7 +179,12 @@ static void k12_cola(void *flujo)
     }
     {   /* ★ 29-nov: detrás (y del E4, si vino), opcional, «CT» + u16 = el combo total de la canción (el AC del resumen) */
         int q = p + (g_k12_cuatro ? 6 : 0);
-        g_k12_ctotal = q + 4 <= largo && b[q] == 'C' && b[q + 1] == 'T' ? *(const WORD *)(b + q + 2) : 0;
+        int ct = q + 4 <= largo && b[q] == 'C' && b[q + 1] == 'T';
+        g_k12_ctotal = ct ? *(const WORD *)(b + q + 2) : 0;
+        /* ★ 03-dic: detrás (de lo que haya venido), opcional, «RM» + u32 = el número del RETO DE MEMORIA (antitrampa.c).
+         *   Una dll vieja no lo lee (sólo mira lo que conoce): el server no se lo juzga. */
+        q += ct ? 4 : 0;
+        if (q + 6 <= largo && b[q] == 'R' && b[q + 1] == 'M') at_reto2_pedir(*(const DWORD *)(b + q + 2));
     }
     g_k12_modo = b[1]; g_k12_gana = b[2]; g_k12_m1 = b[3]; g_k12_m2 = b[4];
     g_k12_cancion = *(const WORD *)(b + 5); g_k12_nivel = b[7]; g_k12_pista = *(const WORD *)(b + 8);

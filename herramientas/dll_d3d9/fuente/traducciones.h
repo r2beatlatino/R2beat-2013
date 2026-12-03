@@ -1,5 +1,5 @@
 /* traducciones.h — GENERADO por herramientas/dll_d3d9/traducciones/armar_tabla.py: no editar a mano */
-#define TR_N 742
+#define TR_N 753
 static const wchar_t *const TR_TABLA[TR_N][TR_N_IDIOMAS] = {
     { L"Not", L"Nenhuma", L"없음", L"无", L"なし" },
     { L"NUM%d", L"NUM%d", L"NUM%d", L"NUM%d", L"NUM%d" },
@@ -743,4 +743,15 @@ static const wchar_t *const TR_TABLA[TR_N][TR_N_IDIOMAS] = {
     { L"Ñ2Hock · El panel PD", L"Ñ2Hock · O painel PD", L"Ñ2Hock · PD 패널", L"Ñ2Hock · PD 面板", L"Ñ2Hock · PD パネル" },
     { L"El panel PD, como se ve", L"O painel PD, como aparece", L"PD 패널 미리보기", L"PD 面板预览", L"PD パネルの見え方" },
     { L"Las teclas se encienden al apretarlas. Fuera de la carrera los números están en 0.", L"As teclas acendem ao apertá-las. Fora da corrida os números ficam em 0.", L"키를 누르면 불이 켜집니다. 레이스 밖에서는 숫자가 0입니다.", L"按下按键时会亮起。比赛外数字为 0。", L"キーを押すと光ります。レース外では数字は 0 です。" },
+    { L"Tiempo de respuesta", L"Tempo de resposta", L"응답 시간", L"响应时间", L"応答時間" },
+    { L"Ajustar el tiempo de respuesta", L"Ajustar o tempo de resposta", L"응답 시간 조정", L"调整响应时间", L"応答時間を調整" },
+    { L"Calibrar solo", L"Calibrar sozinho", L"자동 보정", L"自动校准", L"自動キャリブレーション" },
+    { L"Cancelar", L"Cancelar", L"취소", L"取消", L"キャンセル" },
+    { L"En 0", L"Em 0", L"0으로", L"归零", L"0に戻す" },
+    { L"«Calibrar solo»: tocá una canción y la barra se ajusta sola.", L"«Calibrar sozinho»: jogue uma música e a barra se ajusta sozinha.", L"«자동 보정»: 한 곡을 플레이하면 바가 자동으로 맞춰집니다.", L"「自动校准」：玩一首歌，滑条会自动调整。", L"「自動キャリブレーション」：1曲プレイするとバーが自動で調整されます。" },
+    { L"Calibrando… jugá una canción tocando lo mejor que puedas.", L"Calibrando… jogue uma música acertando o melhor que puder.", L"보정 중… 최대한 정확하게 한 곡을 플레이하세요.", L"校准中… 请尽量准确地玩一首歌。", L"キャリブレーション中… できるだけ正確に1曲プレイしてください。" },
+    { L"Calibración cancelada.", L"Calibração cancelada.", L"보정이 취소되었습니다.", L"已取消校准。", L"キャリブレーションを中止しました。" },
+    { L"Calibrando… %d de %d toques.", L"Calibrando… %d de %d toques.", L"보정 중… %d / %d 입력.", L"校准中… %d / %d 次按键。", L"キャリブレーション中… %d / %d 回。" },
+    { L"Listo: +%d ms. Lo podés retocar con la barra.", L"Pronto: +%d ms. Você pode ajustar com a barra.", L"완료: +%d ms. 바로 조정할 수 있습니다.", L"完成：+%d ms。可以用滑条微调。", L"完了：+%d ms。バーで微調整できます。" },
+    { L"Listo: %d ms. Lo podés retocar con la barra.", L"Pronto: %d ms. Você pode ajustar com a barra.", L"완료: %d ms. 바로 조정할 수 있습니다.", L"完成：%d ms。可以用滑条微调。", L"完了：%d ms。バーで微調整できます。" },
 };
