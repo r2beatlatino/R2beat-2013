@@ -1940,6 +1940,12 @@ def main():
         mision_hoy.arrancar()
     except Exception as _e_mh:                                       # noqa: BLE001
         log("MAIN", f"⚠ misión de hoy no arrancó: {_e_mh!r}")
+    # ★ 03-dic: el HORARIO BONUS (EXP x2 / RCoin x2 solos, por horario). Ver `horario_bonus.py`.
+    try:
+        from . import horario_bonus
+        horario_bonus.arrancar()
+    except Exception as _e_hb:                                       # noqa: BLE001
+        log("MAIN", f"⚠ horario bonus no arrancó: {_e_hb!r}")
     # ★ 26-nov: el ANTITRAMPA central: el vigilante de latidos de la dll y el TABLERO (sólo con R2_TABLERO_PUERTO).
     try:
         from .salas import CONEXIONES as _CONEX_AT

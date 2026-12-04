@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+r"""probar_horario_bonus — el «Bonus Time» semanal (`servidor/horario_bonus.py`, 03-dic-2026).
+
+    §1 la tabla de `ajustes.HORARIO_BONUS` es la planilla de anonimo03, hora por hora (7 × 24) y 39 / 39 / 51 h
+    §2 los bordes: 12:00 entra, 13:59 sí, 14:00 no · domingo 23:59 sí, lunes 00:00 no · hora de Perú (UTC−5)
+    §3 el reloj mueve las perillas de `.rate`, avisa al cambiar          ⟲ sin cambio no avisa ni toca nada
+    §4 un `.rate` a mano manda hasta que el horario cambia ESA perilla    ⟲ la otra perilla no se pisa
+    §5 un reinicio en medio de una franja sigue con el bonus             ⟲ arrancar sin bonus no avisa «terminó»
+    §6 el cobro: el x2 del horario dobla la fila y con la sala en x2 da x4
+    §7 un error de tipeo (en ajustes o en la ventana) no pasa: días, horas, solapes, multiplicador
+    §8 la ventana: guardar (manda sobre ajustes, queda en la base y en «Acciones admin»), apagar, volver al de fábrica
+
+    python pruebas/probar_horario_bonus.py
+"""
+import os
+import sys
+import tempfile
+from datetime import datetime, timedelta, timezone
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, RAIZ)
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:                                                # noqa: BLE001
+    pass
+
+_TMP = tempfile.mkdtemp(prefix="r2_horario_")
+os.environ["R2_BASE"] = os.path.join(_TMP, "datos.db")            # ⛔ ANTES de importar el server
+os.environ["R2_LOG"] = os.path.join(_TMP, "servidor.log")
+os.environ["R2_SESIONES"] = os.path.join(_TMP, "sesiones.json")
+
+from servidor import ajustes, chat, horario_bonus as H            # noqa: E402
+
+FALLAS = []
+
+
+def ok(cond, texto):
+    print(f"  {'ok  ' if cond else '⛔  '} {texto}")
+    if not cond:
+        FALLAS.append(texto)
+
+
+PERU = timezone(timedelta(hours=-5))
+LUNES = datetime(2026, 12, 7, tzinfo=PERU)                       # 7-dic-2026 es lunes
+assert LUNES.weekday() == 0
+
+
+def en(dia, h, m=0):
+    """El timestamp del `dia` (0 = lunes) a las h:m de Perú."""
+    return (LUNES + timedelta(days=dia, hours=h, minutes=m)).timestamp()
+
+
+# La planilla, tal cual (filas 10:00…23:00; "—" = normal). Columnas: lunes … domingo.
+_ = "—"
+E, C, A = "EXP x2", "RCoin x2", "Ambos x2"
+PLANILLA = {
+    10: (_, _, _, _, _, A, A), 11: (_, _, _, _, _, A, A),
+    12: (E, C, E, C, A, _, _), 13: (E, C, E, C, A, _, _),
+    14: (_, _, _, _, _, _, _), 15: (_, _, _, _, _, _, _),
+    16: (_, _, _, _, _, E, E), 17: (_, _, _, _, _, E, E),
+    18: (_, _, _, _, _, C, C), 19: (C, E, C, E, A, C, C),
+    20: (C, E, C, E, A, A, A), 21: (A, A, A, A, A, A, A),
+    22: (A, A, A, A, A, A, A), 23: (_, _, _, _, A, A, A),
+}
+
+
+def esperado(celda):
+    return {"exp": 2.0 if celda in (E, A) else 1.0, "coin": 2.0 if celda in (C, A) else 1.0}
+
+
+def reiniciar():
+    H._ULTIMO.update({"exp": None, "coin": None})
+    ajustes.poner_rate("exp", 1.0)
+    ajustes.poner_rate("coin", 1.0)
+
+
+AVISOS = []
+chat.avisar_a_todos = lambda t: AVISOS.append(t) or 3
+
+
+def main():
+    print("§1 la tabla es la planilla")
+    malas = [(d, h) for d in range(7) for h in range(24)
+             if H.que_toca(en(d, h, 30)) != esperado(PLANILLA.get(h, (_,) * 7)[d])]
+    ok(not malas, f"las 168 horas de la semana coinciden con la planilla{'' if not malas else f' (no: {malas[:5]})'}")
+    ok(H.horas_semanales() == (39, 39, 51), f"39 h de EXP x2, 39 h de RCoin x2, 51 h con evento ({H.horas_semanales()})")
+
+    print("§2 los bordes")
+    ok(H.que_toca(en(0, 12, 0))["exp"] == 2.0, "lunes 12:00 en punto ya es EXP x2")
+    ok(H.que_toca(en(0, 13, 59))["exp"] == 2.0, "lunes 13:59 todavía es EXP x2")
+    ok(H.que_toca(en(0, 14, 0)) == {"exp": 1.0, "coin": 1.0}, "revés: lunes 14:00 ya es normal")
+    ok(H.que_toca(en(6, 23, 59)) == {"exp": 2.0, "coin": 2.0}, "domingo 23:59 sigue Ambos x2")
+    ok(H.que_toca(en(7, 0, 0)) == {"exp": 1.0, "coin": 1.0}, "revés: el lunes 00:00 siguiente es normal")
+    utc = datetime(2026, 12, 8, 2, 30, tzinfo=timezone.utc).timestamp()   # = lunes 21:30 de Perú
+    ok(H.que_toca(utc) == {"exp": 2.0, "coin": 2.0}, "martes 02:30 UTC es lunes 21:30 en Perú: Ambos x2")
+
+    print("§3 el reloj")
+    reiniciar()
+    AVISOS.clear()
+    m = H.vuelta(en(0, 19, 10))
+    ok(m.get("coin") == 2.0 and ajustes.rate_de("coin") == 2.0 and ajustes.rate_de("exp") == 1.0,
+       "lunes 19:10: RCoin x2 (la perilla del .rate)")
+    ok(AVISOS == ["Bonus Time: EXP normal · RCoin x2"], f"y se avisa a todos ({AVISOS})")
+    AVISOS.clear()
+    ok(H.vuelta(en(0, 20, 50)) == {} and not AVISOS, "revés: dentro de la misma franja no toca nada ni avisa")
+    m = H.vuelta(en(0, 21, 0))
+    ok(m == {"exp": 2.0} and ajustes.rate_de("exp") == 2.0, "lunes 21:00: se suma la EXP (sólo esa perilla se mueve)")
+    ok(AVISOS == ["Bonus Time: EXP y RCoin x2"], f"«EXP y RCoin x2» ({AVISOS})")
+    ok(all(len(t.encode("cp1252")) < 0xFF for t in (H.texto({"exp": 1.0, "coin": 1.0}), H.texto({"exp": 2.0, "coin": 1.0}))),
+       "los avisos entran en una línea de chat (cp1252, < 255)")
+
+    print("§4 el .rate a mano")
+    ajustes.poner_rate("exp", 3.0)                               # un GM: `.rate exp 3`
+    ajustes.poner_rate("coin", 1.0)                              # y `.rate coin 1`
+    H.vuelta(en(0, 22, 30))
+    ok(ajustes.rate_de("exp") == 3.0 and ajustes.rate_de("coin") == 1.0,
+       "el .rate del GM manda mientras el horario no cambia")
+    AVISOS.clear()
+    H.vuelta(en(0, 23, 0))
+    ok(ajustes.rate_de("exp") == 1.0 and ajustes.rate_de("coin") == 1.0, "a las 23:00 el horario vuelve a mandar")
+    ok(AVISOS == ["Bonus Time terminó: EXP y RCoin vuelven a lo normal"], f"y avisa que terminó ({AVISOS})")
+    H.vuelta(en(1, 12, 0))                                       # martes 12: RCoin x2
+    ajustes.poner_rate("exp", 1.5)
+    H.vuelta(en(1, 19, 0))                                       # martes 19: EXP x2, RCoin normal
+    ok(ajustes.rate_de("exp") == 2.0, "el horario cambia la EXP: pisa el x1.5 del GM")
+    ajustes.poner_rate("exp", 1.5)
+    H.vuelta(en(1, 21, 0))                                       # martes 21: Ambos (cambia la RCoin, no la EXP)
+    ok(ajustes.rate_de("exp") == 1.5 and ajustes.rate_de("coin") == 2.0,
+       "revés: si sólo cambia la RCoin, la EXP del GM no se pisa")
+
+    print("§5 el reinicio")
+    reiniciar()
+    AVISOS.clear()
+    H.vuelta(en(5, 21, 15))                                      # sábado 21:15, recién arrancado
+    ok(ajustes.rate_de("exp") == 2.0 and ajustes.rate_de("coin") == 2.0, "arrancar en medio de una franja: sigue el x2")
+    reiniciar()
+    AVISOS.clear()
+    m = H.vuelta(en(2, 3, 0))
+    ok(m and not AVISOS, "revés: arrancar a las 03:00 (sin bonus) no avisa «terminó»")
+    ok(H.resumen(en(4, 20, 0)).endswith("EXP x2 · RCoin x2"), f"`.rate` muestra el horario ({H.resumen(en(4, 20, 0))})")
+
+    print("§6 el cobro")
+    from servidor import lobby_carrera, salas
+    reiniciar()
+    H.vuelta(en(6, 22, 0))
+    filas = [{"exp": 100, "coin": 50}]
+    lobby_carrera.aplicar_rates_de_evento(filas)
+    base = ajustes.FF28_BASECOIN
+    ok(filas[0]["exp"] == 200 and filas[0]["coin"] == (50 + base) * 2 - base, f"Ambos x2 dobla la fila ({filas[0]})")
+    salas.poner_rate_sala(999, "exp", 2.0)
+    ok(lobby_carrera.rate_efectivo("exp", 999) == 4.0, "con la sala en x2: x4 (como con el .rate a mano)")
+    salas.limpiar_rate_sala(999)
+    reiniciar()
+
+    print("§7 errores de tipeo (en ajustes y en la ventana)")
+    antes = dict(ajustes.HORARIO_BONUS)
+    try:
+        ajustes.HORARIO_BONUS["miércoles"] = [(12, 14, "exp")]
+        _h, err = H.validar(H.de_fabrica())
+        ok(err and "miércoles" in err, f"un día con tilde en ajustes se avisa ({err})")
+        del ajustes.HORARIO_BONUS["miércoles"]
+        ajustes.HORARIO_BONUS["lunes"] = [(12, 14, "xp")]
+        _h, err = H.validar(H.de_fabrica())
+        ok(bool(err), f"un «qué» mal escrito se avisa ({err})")
+    finally:
+        ajustes.HORARIO_BONUS.clear()
+        ajustes.HORARIO_BONUS.update(antes)
+    for malo, que in (({"x": 2, "dias": {"lunes": [[14, 12, "exp"]]}}, "termina antes de empezar"),
+                      ({"x": 2, "dias": {"lunes": [[12, 25, "exp"]]}}, "pasa de las 24"),
+                      ({"x": 2, "dias": {"lunes": [[12, 15, "exp"], [14, 16, "rcoin"]]}}, "dos franjas que se pisan"),
+                      ({"x": 50, "dias": {}}, "un multiplicador fuera de x1…x10"),
+                      ({"x": "dos", "dias": {}}, "un multiplicador que no es número"),
+                      ({"x": 2, "dias": {"lunes": [[12, 14, "ambos"]], "feriado": []}}, "un día que no existe")):
+        _h, err = H.validar(malo)
+        ok(bool(err), f"revés: no se acepta {que} ({err})")
+    h, err = H.validar({"activo": True, "x": 2, "dias": {"lunes": [[14, 16, "exp"], [12, 14, "rcoin"]]}})
+    ok(not err and h["dias"]["lunes"][0][0] == 12 and h["dias"]["domingo"] == [],
+       "una franja pegada a otra sí vale; se ordenan y los días que faltan quedan vacíos")
+
+    print("§8 la ventana: guardar, apagar y volver al de fábrica")
+    from servidor import almacen
+    reiniciar()
+    AVISOS.clear()
+    H._CACHE.clear()
+    ok(H.horario()["de_fabrica"] and H.horas_semanales() == (39, 39, 51), "sin nada guardado: el de fábrica")
+    nuevo = {"activo": True, "x": 3, "dias": {"martes": [[3, 5, "exp"]]}}
+    ok_, msj = H.guardar(nuevo, "ana")
+    ok(ok_ and not H.horario()["de_fabrica"] and H.horario()["por"] == "ana", f"guardar desde la ventana ({msj})")
+    ok(H.que_toca(en(1, 4, 0)) == {"exp": 3.0, "coin": 1.0} and H.que_toca(en(0, 21, 30)) == {"exp": 1.0, "coin": 1.0},
+       "lo guardado manda sobre el de fábrica (martes 04:00 EXP x3; el lunes 21:30 ya no)")
+    H._CACHE.clear()
+    ok(H.horario()["x"] == 3.0, "queda en la base: sobrevive a un reinicio (se vuelve a leer)")
+    acc = almacen.at_acciones(5)
+    ok(acc and acc[0]["accion"] == "horario_bonus" and acc[0]["admin"] == "ana", "queda en «Acciones admin»")
+    ok_, msj = H.guardar({"x": 2, "dias": {"lunes": [[12, 15, "exp"], [14, 16, "rcoin"]]}}, "ana")
+    ok(not ok_ and H.horario()["x"] == 3.0, f"revés: uno inválido no se guarda y queda el anterior ({msj})")
+    H.vuelta(en(1, 4, 0))
+    AVISOS.clear()
+    ok_, _m = H.guardar({**nuevo, "activo": False}, "ana")
+    ok(H.que_toca(en(1, 4, 0)) == {"exp": 1.0, "coin": 1.0} and H.resumen() == "horario bonus: apagado",
+       "apagado: el horario dice x1 y `.rate` lo dice")
+    ok(any("terminó" in t for t in AVISOS) or ajustes.rate_de("exp") == 1.0, "al apagarlo en medio de una franja vuelve a x1")
+    ok_, _m = H.restablecer("beto")
+    ok(ok_ and H.horario()["de_fabrica"] and H.horas_semanales() == (39, 39, 51), "«Volver al de fábrica»")
+    e = H.estado(en(0, 21, 30))
+    ok(e["ahora"] == {"exp": 2.0, "coin": 2.0} and e["hora"] == "lunes 21:30" and e["horas"]["evento"] == 51,
+       f"lo que muestra la ventana ({e['hora']}, {e['horas']})")
+    reiniciar()
+
+    print("\ntodo bien" if not FALLAS else f"\n⛔ {len(FALLAS)} fallas")
+    return 1 if FALLAS else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
