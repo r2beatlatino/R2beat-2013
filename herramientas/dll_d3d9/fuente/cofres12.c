@@ -65,6 +65,37 @@ static void gor12_pisar(DWORD va, const BYTE *fab, int n, const BYTE *nuevo, con
     g_gor12_hechos++;
 }
 
+/* ★ 04-dic · EL POLVO DEL GORILA EN LA PISTA ANCHA (Eñeños: «el polvo no cubre nuestro lugar»). Leído
+ *   (_re_coop/gorila/GRITO_Y_POLVO_12.md §2): el polvo (0x1D / 0x20, «아이템-고릴라모래» 0x87C2F4) es LOCAL (sólo lo crea la
+ *   víctima, 0x52F600) y se pone SIEMPRE en el medio de la pista (pos[0] = 0, 0x52F86E/0x52F8AD); su ancho es el del
+ *   asset (girilla_sand_all.pfx, ~6 carriles). En la de 12 ANCHA (12 carriles de 223,5) tapaba sólo los del medio.
+ *   ⇒ En el `call 0x52F360` común (0x52F8FD) el polvo se corre hacia MI carril, sin salirse de la pista (límite
+ *   ±(carriles·paso/2 − medio ancho de la nube)). En la de 6 y en la de 12 apretada el límite es 0: igual que siempre. */
+typedef void (TCK *F_PV_CREAR)(void *fx, const char *nombre, int asiento, float *pos, float *rot, int a5);  /* ret 0x14 */
+static float g_pv_medio = 670.5f;                 /* [cofres12] polvo_medio: medio ancho que tapa la nube */
+static int pv_es_polvo(const char *n)
+{
+    const char *m = (const char *)CF12V(0x87C2F4);
+    while (*n && *n == *m) { n++; m++; }
+    return *n == *m;
+}
+static void TCK pv_crear(void *fx, const char *nombre, int asiento, float *pos, float *rot, int a5)
+{
+    if (g_gr_puesto > 6 && pos && pos[0] == 0.0f && nombre && pv_es_polvo(nombre)) {
+        double lim = g_gr_puesto * g_gr_paso / 2.0 - g_pv_medio;
+        if (lim > 0.0) {
+            double x = ((BYTE)asiento - g_gr_mitad + 0.5) * g_gr_paso;     /* = 0x501690: mi carril */
+            if (x < -lim) x = -lim;
+            if (x > lim) x = lim;
+            pos[0] = (float)x;
+            static int avisos = 0;
+            if (avisos++ < 6) apuntar("  [cofres12] el polvo del gorila hacia mi carril: asiento %d → x %d (límite %d)",
+                                      (BYTE)asiento, (int)x, (int)lim);
+        }
+    }
+    ((F_PV_CREAR)(void *)CF12V(0x52F360))(fx, nombre, asiento, pos, rot, a5);
+}
+
 static void gorila12_iniciar(void)
 {
     static const BYTE f1[3] = { 0x80, 0xFA, 0x06 }, n1[3] = { 0x80, 0xFA, 0x0C };                 /* distancia */
@@ -88,6 +119,15 @@ static void gorila12_iniciar(void)
     if (!memcmp(CF12V(0x56CA8E), f9, 2) && CF12V(0x56CA90)[0] == 0x75) {
         static const BYTE f10[1] = { 0x75 };
         gor12_pisar(0x56CA90, f10, 1, n9a, "la fila de la tabla: 6 o más");
+    }
+    {   /* el polvo hacia mi carril: 0x52F8FD call 0x52F360 → pv_crear (guardas: el sitio y los dos pos[0] = 0) */
+        static const BYTE f_call[5] = { 0xE8, 0x5E, 0xFA, 0xFF, 0xFF }, f_cero[4] = { 0xD9, 0xEE, 0xD9, 0x1F };
+        if (!memcmp(CF12V(0x52F86E), f_cero, 4) && !memcmp(CF12V(0x52F8AD), f_cero, 2)) {
+            BYTE n[5] = { 0xE8 };
+            *(int *)(n + 1) = (int)((DWORD)pv_crear - ((DWORD)CF12V(0x52F8FD) + 5));
+            gor12_pisar(0x52F8FD, f_call, 5, n, "el polvo hacia mi carril");
+        } else
+            apuntar("  [cofres12] ⚠ el polvo (0x52F86E/0x52F8AD) no es el esperado: queda en el medio");
     }
     BYTE *k = (BYTE *)VirtualAlloc(NULL, 96, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!k) return;
@@ -124,7 +164,7 @@ static void gorila12_iniciar(void)
         *(int *)(p + 1) = (int)((DWORD)c - ((DWORD)CF12V(0x56C916) + 5));
         gor12_pisar(0x56C916, f, 9, p, "la tabla por puesto: escalado");
     }
-    apuntar("  [cofres12] ★ el gorila con 12: distancia, máscara de víctimas de 16 bits y tablas por cantidad (%d de 11)",
+    apuntar("  [cofres12] ★ el gorila con 12: distancia, máscara de víctimas de 16 bits, tablas por cantidad y polvo (%d de 12)",
             g_gor12_hechos);
 }
 
@@ -755,6 +795,7 @@ static void cofres12_iniciar(void)
     }
     g_cf12_base = (BYTE *)GetModuleHandleA(NULL);
     g_cf12_cajas12 = GetPrivateProfileIntA("cofres12", "cajas12", 0, ini);
+    g_pv_medio = (float)GetPrivateProfileIntA("cofres12", "polvo_medio", 670, ini);
     gorila12_iniciar();
     g_cf12_doce12 = g_cf12_cajas12;
     g_mg12 = GetPrivateProfileIntA("cofres12", "minijuego12", 1, ini);
