@@ -1022,6 +1022,8 @@ COMANDOS_TODOS = tuple(x for x in re.split(r"[,\s]+", (os.environ.get("R2_COMAND
 CONSOLA_SIN_GM = ("oscuro", "abismo", "pd", "score", "marcador", "reset",
                   # ★ `.obstaculos` (08-oct): cada jugador elige los SUYOS (ver salas.ELECCION_JUGADOR)
                   "obstaculos", "obstaculo",
+                  # ★ `.refresh on|off` (04-dic): la sala con o sin mejoras. Sólo el anfitrión (se controla adentro)
+                  "refresh",
                   "ayuda", "help", "?",
                   # ★ `.circulo` (24-sep): reemplaza a la web de los círculos. Cada subcomando se
                   #   controla solo (líder / jefe); la `sonda` pide GM por dentro. `circulos.py`.
@@ -5536,6 +5538,7 @@ ANTITRAMPA_DLL_MD5 = {
     "28bf5b3c9329", "2bb451650232", "2f8e5aa4e7fc", "35eb1203bdee", "47083b640a6f", "47981edde78c", "4ab20e47f050",
     "52bffd24bbbe", "5e04c574ffc2", "5f50f055dfeb", "622f817e7398", "8597545c85bb", "916babe83573", "95e11e31304c",
     "aa6838ceed5b", "c1d6fc43daa2", "cdc93f9cfa97", "f1199558a3f7", "f2f7b4ad3bce", "3538477ed424", "7e60e3e2e1b0", "6392d5936070", "4af5c2e4efbc", "2df15a9f0dfa", "8f72462ab49f", "1b53081a58ca", "faf6646f6e7d", "8e182b97c7ad", "eee7a8d5b5b1", "a410c12e0817", "a29b6b94b64f", "529d9e3593a7", "a38ec4cd8968", "fad942d3a595",
+    "ae1ddc3ad8b3",   # ★ 04-dic: la del Refresh (el ícono en la lista de salas)
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.
@@ -5837,3 +5840,51 @@ LOBBY_EXIGE_LOGIN_H = 24
 #   protocol, que se cree SÓLO si viene de acá: ips, redes o nombres (docker) separados por coma. Vacío = no se lee
 #   (todo como antes). Ver `servidor/puerta_ip.py`.
 PUERTA_IPS = os.environ.get("R2_PUERTA_IPS") or ""
+
+# ── ★ 04-dic · EL REFRESH Y LAS MEJORAS DE CADA ÍTEM (`mejoras.py`, `REFRESH_UPGRADE.md`) ──────────────────────────
+#   Del exe (`.\SpecUpgrade\cSpecReinforce.cpp`): cada ítem con `<Spec Grade>` tiene un registro `[a, b, c, d]`
+#   (a = índice de Refresh, b/c/d = las 3 joyas). C→S `0x149` = usar el Refresh; S→C `0x149` = el resultado; S→C
+#   `0x14A` = la lista de registros (modo 2 = borrar). El `.refresh on|off` del anfitrión deja la sala con o sin ellos.
+REFRESH_ACTIVO = True                    # False = el 0x149 no se atiende y no se manda el 0x14A (todo como antes)
+REFRESH_ITEM = 666                       # el ítem «Refresh» de la tienda (`shop_lt`, ShopIndex 0509, ItemEffect 1991)
+#   ⏳ SIN MEDIR EN PANTALLA: el cliente tiene DOS resultados de éxito (0 → ventana 0x57, 1 → ventana 0x59). Si con 0
+#   no sale la ventana del Refresh, probar 1.
+REFRESH_RES_OK = 0
+#   Los rechazos van con un código propio: el cliente los muestra como «Upgrade DB error - NN» (así se ve cuál fue).
+REFRESH_RES_SIN_REFRESH = 21             # no tiene el ítem Refresh
+REFRESH_RES_ITEM_NO_VALE = 22            # el ítem no es suyo o no tiene Refresh para su grado
+REFRESH_RES_SALA_SIN = 23                # está en una sala con el Refresh apagado
+REFRESH_RES_NO_HECHO = 24                # otro uso del 0x149 (joyas, eliminar joya): todavía no se programó
+#   El modo del 0x14A para AGREGAR registros (el cliente sólo distingue el 2 = borrar).
+REFRESH_14A_MODO_ALTA = 1
+#   El sorteo: {índice de Refresh: peso}. Los que no estén pesan 1 (vacío = todos con la misma chance).
+REFRESH_PESOS = {}
+#   Cómo nace una sala: False = SIN Refresh (las mejoras se apagan al entrar) hasta que el anfitrión escriba
+#   `.refresh on`. La lista de salas marca SÓLO las que lo tienen prendido.
+REFRESH_SALA_POR_DEFECTO = False
+#   La marca en el nombre de la sala en la lista (`FF6E`), mientras no esté el ícono de la dll. Vacío = sin marca.
+REFRESH_MARCA_LISTA = "[R] "
+#   La gacha nombra las joyas y el Refresh como 6000 + el ítem (6666 = Refresh 666, 6673 = Rubí 673…). Se entrega el
+#   ítem de verdad cuando el número de la tabla no existe en la tienda y el de 6000 menos sí.
+GACHA_OFFSET_MEJORAS = 6000
+#   ★ LAS STATS EN LA CARRERA (04-dic, medido en el exe). El `FF24 GO` trae, por jugador, los parámetros de su patín:
+#     [u8 n] + n × [u8 asiento][f32 vel][i32 booster][i32 juicio][f32 delay] + [u8 final]   (manejador `0x5ce1b0` →
+#     `0x526130` → `0x525e90`, que los pone en el jugador +0x320: vel tope 1.148, juicio tope 8, booster tope 666).
+#     Con n = 0 (lo de siempre) todos corren con los de fábrica (1.08 / 360 / 0 / 3.0 = un patín 25/25/25/25): por eso
+#     «todos los patines corrían igual». Las fórmulas salen de las misiones (`rnr_script/mission/*.txt`, `SkateVel=` …):
+#       vel = 1.06 + 0.0008·Vel · booster = 270 + 3.6·Time (cuadros, 360 = 6 s) · delay = 2 + 0.04·Delay
+#       juicio = (Judge − 25) // 7, desde 0 (28 → 0 · 33 → 1 · 40 → 2: lo que traen las misiones; el resto, ESTIMADO).
+#   Sólo con la sala en `.refresh on`; apagada, el GO sale con n = 0 y todos corren igual (como antes).
+REFRESH_STATS_EN_CARRERA = True
+REFRESH_VEL_BASE, REFRESH_VEL_PASO = 1.06, 0.0008
+REFRESH_BOOST_BASE, REFRESH_BOOST_PASO = 270.0, 3.6
+REFRESH_DELAY_BASE, REFRESH_DELAY_PASO = 2.0, 0.04
+REFRESH_JUICIO_DESDE, REFRESH_JUICIO_CADA = 25, 7
+#   La línea de chat al ENTRAR a una sala con `.refresh on` (en ASCII: el chat no dibuja tildes) y cuánto se espera
+#   para mandarla (recién sentado, el cliente todavía arma la sala). Vacío = sin aviso.
+REFRESH_AVISO_SALA = "Esta sala usa Refresh: cuentan las stats de tu patin"
+REFRESH_AVISO_ESPERA_S = 1.5
+#   El COLOR de esas líneas (y del «sala CON/SIN refresh» del `.refresh`): el 2.º byte del final del `FF08`, índice a
+#   la tabla del cliente `0x886290`: 0 gris (el de siempre) · 1 amarillo · 2 verde · 3 azul · 4 celeste · 5 gris claro
+#   · 6 rosa · 7 lila · 8 naranja.
+REFRESH_AVISO_COLOR = 1

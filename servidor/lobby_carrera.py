@@ -2777,12 +2777,17 @@ def dar_el_go(rid, motivo=""):
     if FFBB_12_ANTES_DEL_GO:
         _ffbb12("antes")
     _n = 0
+    # ★ 04-dic · con `.refresh on`, el GO lleva los parámetros del patín de cada corredor (mejoras.cuerpo_go);
+    #   apagado, `[0, 0]` como siempre: todos corren con los de fábrica, iguales.
+    from . import mejoras as _mej_go
+    _go = _mej_go.cuerpo_go(rid, [CONEXIONES.get(_u) for _u in _jug if CONEXIONES.get(_u) is not None])
+    _go_txt = f"FF24 GO con {_go[0]} patín(es) (arranca carrera)" if _go[0] else "FF24 GO count=0 (arranca carrera)"
     for _u in _jug:
         _c = CONEXIONES.get(_u)
         if _c is None or getattr(_c, "cerrado", False):
             continue
         try:
-            _c.send_ff55(0x24, bytes([0, 0]), name="FF24 GO count=0 (arranca carrera)")
+            _c.send_ff55(0x24, _go, name=_go_txt)
             antitrampa.marcar_salida(_c)
             _n += 1
         except Exception as e:
@@ -2793,7 +2798,7 @@ def dar_el_go(rid, motivo=""):
     #   reportar el `FF28`, ver `h_30_ff24`). Pero el arranque sí tiene que llegarle.
     for _ce in _esp_go:
         try:
-            _ce.send_ff55(0x24, bytes([0, 0]), name="FF24 GO (ESPECTADOR)")
+            _ce.send_ff55(0x24, _go, name="FF24 GO (ESPECTADOR)")
         except Exception as e:
             log("LOBBY", f"  ⚠ no pude mandar el GO al espectador: {e!r}")
     if not FFBB_12_ANTES_DEL_GO:
@@ -2901,15 +2906,17 @@ def h_31_ff25(st, cmd, data):
     _rid25 = getattr(st, "room_id", None)
     _car = CARRERAS.get(_rid25) if _rid25 is not None else None
     if _car is None:
-        st.send_ff55(0x24, bytes([0, 0]), name="FF24 GO count=0 (arranca carrera)")
-        log("LOBBY", "  ★ FF25 (cargado) -> FF24 GO count=0 (sin carrera registrada: solo)")
+        from . import mejoras as _mej_go                                  # ★ 04-dic: el patín, con `.refresh on`
+        st.send_ff55(0x24, _mej_go.cuerpo_go(_rid25, [st]), name="FF24 GO (arranca carrera, solo)")
+        log("LOBBY", "  ★ FF25 (cargado) -> FF24 GO (sin carrera registrada: solo)")
     elif _car.get("arrancada") and set(_car.get("jugadores") or ()) == {getattr(st, "usn", None)}:
         # ★★ «REPETIR» DE LA PAUSA (04-oct, `documentacion/PAUSA_REPETIR.md`). La d3d9 pone el botón SÓLO
         #   si el jugador corre solo; al apretarlo, el cliente vuelve a cargar la carrera (0x413760) y manda
         #   OTRO `FF25`. `dar_el_go` no lo contesta (una sola vez por carrera, a propósito: en grupo, un
         #   segundo GO reinicia la pista de TODOS) ⇒ sin esto se quedaría mirando la pista sin arrancar.
         #   Acá no hay nadie más a quien reiniciar: el GO va sólo a él.
-        st.send_ff55(0x24, bytes([0, 0]), name="FF24 GO count=0 (REPETIR, solo)")
+        from . import mejoras as _mej_rep                                 # ★ 04-dic: el patín, con `.refresh on`
+        st.send_ff55(0x24, _mej_rep.cuerpo_go(_rid25, [st]), name="FF24 GO (REPETIR, solo)")
         log("LOBBY", f"  ↻ FF25 de nuevo en una carrera ya arrancada, corre SOLO (usn={getattr(st, 'usn', '?')}): "
                      f"«Repetir» de la Pausa -> FF24 GO otra vez")
     else:

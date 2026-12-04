@@ -113,6 +113,7 @@ from .lobby_carrera import (
 from .puzzle import h_ffac as h_ffac_puzzle, h_ffae as h_ffae_puzzle, h_ffaf as h_ffaf_puzzle
 from .puzzle import h_ffb0 as h_ffb0_puzzle, h_ffb1 as h_ffb1_puzzle, h_ffb2 as h_ffb2_puzzle, h_ffb5 as h_ffb5_puzzle
 from .lucky_star import h_ffc7 as h_ffc7_lucky_star
+from .mejoras import h_149_usar as h_ff149_mejoras
 from .lobby_tienda import (
     h_ff119_canje_gorila,
     h_10_ff111,
@@ -272,6 +273,9 @@ RUTAS = [
     # ★ 15-oct: «NUEVO · Ingresar cupón» del lobby. Caía en «SIN handler»: en prod 84 intentos sin respuesta
     #   (DULCE / TRUCO). Ver `cupon.py` y `documentacion/CUPON.md`.
     (lambda st, cmd, data: cmd == 0x158, h_ff158_cupon),                 # FF158        lobby_menu
+    # ★ 04-dic: usar el REFRESH (y, más adelante, las joyas) sobre un ítem. Caía en «SIN handler» y el cliente quedaba
+    #   esperando. Ver `mejoras.py` y `REFRESH_UPGRADE.md`.
+    (lambda st, cmd, data: cmd == 0x149, h_ff149_mejoras),               # FF149        mejoras
     # ★ 15-oct: «Obten Premios» de la Misión de hoy. Ver `mision_hoy.py` y `documentacion/MISION_DE_HOY.md`.
     (lambda st, cmd, data: cmd == 0x118, h_ff118_mision_hoy),            # FF118        lobby_menu
     # ★ 12-oct: los SETS del armario (SET1..SET4: Guardar / Cargar). Ver `conjuntos.py`.

@@ -154,6 +154,8 @@ def h_00_ff03(st, cmd, data):
     _sets_al_entrar(st, "al entrar")
     from .preferidos import enviar_lista as _pref_al_entrar         # ★ 12-oct: «Mis preferidos» de la tienda
     _pref_al_entrar(st, "al entrar")
+    from .mejoras import al_entrar as _mejoras_al_entrar            # ★ 04-dic: el Refresh y las joyas de cada ítem (0x14A)
+    _mejoras_al_entrar(st, "al entrar")
     # ★ La TIRA DE ANUNCIOS de arriba del lobby (FFBF, 29-sep). Detrás de la presencia: el lobby ya está.
     enviar_tira(st, "al entrar")
     if MISION_PROGRESO:

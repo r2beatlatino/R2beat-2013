@@ -146,6 +146,18 @@ def cargar(path=None, verbose=False):
         return MAQUINAS
 
 
+def item_real(premio):
+    """★ 04-dic · El ítem de la TIENDA que corresponde a un premio. Las joyas y el Refresh de la máquina «skate» vienen
+    como 6000 + el ítem (6666 Refresh = 666 · 6673 Rubí avanzado = 673 · 6668 Eliminar joya = 668): si el número de la
+    tabla no está en la tienda y el de `GACHA_OFFSET_MEJORAS` menos sí, se entrega ése. Si no, el de la tabla."""
+    from .ajustes import GACHA_OFFSET_MEJORAS                         # noqa: PLC0415
+    it = int(premio.get("item") or 0)
+    if (GACHA_OFFSET_MEJORAS and it > GACHA_OFFSET_MEJORAS and not shop_catalog.exists(it)
+            and shop_catalog.exists(it - GACHA_OFFSET_MEJORAS)):
+        return it - GACHA_OFFSET_MEJORAS
+    return it
+
+
 def premios_de(capsula):
     """La lista de premios de esa máquina, o `[]` si no existe."""
     if not MAQUINAS:

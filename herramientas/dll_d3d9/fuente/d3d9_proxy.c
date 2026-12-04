@@ -2635,6 +2635,7 @@ static int escribir_bytes(DWORD va, const BYTE *espera, const BYTE *nuevo, int n
 #include "far_juego_dibujo.c"     /* ★ 26-nov: el panel del Far (y la velocidad) dentro del juego — después de pausa_barra.c */
 #include "booster_dibujo.c"       /* ★ 28-nov: el aura y el marco grande del botón del booster — después de pausa_barra.c */
 #include "resumen.c"              /* ★ 29-nov: el resumen de la carrera para el espectador — usa cartel12.c y pausa_barra.c */
+#include "refresh_sala.c"         /* ★ 04-dic: el icono del Refresh en la lista de salas (la marca «[R] » del server) — después de pausa_barra.c */
 #include "circulo_color.c"        /* ★ 23-oct: los crayones de círculo — el nombre del círculo de color por una marca (CRAYONES_MAZINO.md) */
 #include "crayones.c"             /* ★ 23-oct: los crayones del ID Mazino — 12 colores de apodo (CRAYONES_MAZINO.md) */
 #include "selector.c"             /* ★ 25-oct: «Elige tu personaje» encima de la creación (SELECTOR_PERSONAJE.md) — después de top5.c */
@@ -2917,6 +2918,8 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD razon, LPVOID reservado)
     estilos_texto_iniciar();
     /* ★ los crayones del ID Mazino: 12 colores de apodo. [crayones] activo=0 lo apaga. */
     crayones_iniciar();
+    /* ★ 04-dic: el icono del Refresh en la lista de salas. [refresh_sala] activo=0 lo apaga. */
+    refresh_sala_iniciar();
     /* ★ (132) el buscador y el carrito de la tienda. [tienda] activo=0 lo apaga. */
     tienda_iniciar();
     /* ★ 02-nov: las piezas con alfa y material en cero (la sala Parque 2026). [sala_alfa] activo=0 lo apaga. */

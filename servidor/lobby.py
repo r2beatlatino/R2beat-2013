@@ -474,6 +474,31 @@ def resp2_lobby_list(ip=LOBBY_IP, port=LOBBY_PORT, name="Novato Estrella", usn=0
     return frame(0x02, p)
 
 
+
+# ★ 04-dic · EL CHAT LARGO CIERRA EL JUEGO. El manejador del `FF08` (`0x5cc980`) copia el apodo y el texto a la pila
+#   sin mirar el largo: el apodo a 16 bytes y el texto a 132, con la galleta de seguridad justo detrás. Un aviso del
+#   antitrampa de 195 B a los GM los cerraba en el acto (0xC0000409 en 0x5CCAC3, medido en el visor de eventos).
+#   Acá se cortan los dos, para todos los que mandan chat (son 7 lugares).
+CHAT_APODO_MAX = 15
+CHAT_TEXTO_MAX = 120
+
+
+def chat_seguro(data):
+    """`[u8 n][apodo][u8 m][texto][resto]` con el apodo y el texto cortados a lo que aguanta el cliente."""
+    try:
+        d = bytes(data)
+        n = d[0]
+        apodo = d[1:1 + n]
+        m = d[1 + n]
+        texto = d[2 + n:2 + n + m]
+        resto = d[2 + n + m:]
+        if n <= CHAT_APODO_MAX and m <= CHAT_TEXTO_MAX:
+            return d
+        apodo, texto = apodo[:CHAT_APODO_MAX], texto[:CHAT_TEXTO_MAX]
+        return bytes([len(apodo)]) + apodo + bytes([len(texto)]) + texto + resto
+    except IndexError:
+        return data
+
 class LobbyConn:
     """Estado por-conexion de la Lobby: buffer + crypto FF55 (pwd + contadores separados)."""
     def __init__(self, conn, addr):
@@ -512,6 +537,8 @@ class LobbyConn:
         #   contestar -> `BrokenPipeError 10058`, que en el log parece un bug y no lo es.
         if getattr(self, "cerrado", False):
             return
+        if cmd == 0x08:
+            data = chat_seguro(data)
         if not puerta_paso(f"FF55(inner FF{cmd:02X})  {len(data)} B   {name}",
                            hx(data[:32]) + (" ..." if len(data) > 32 else "")):
             return

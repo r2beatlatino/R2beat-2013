@@ -718,11 +718,16 @@ static int el_texto(void *xfont, int x, int y, const char *s, int n, const RECT 
     return 1;
 }
 
+/* ★ 04-dic: el icono del Refresh (refresh_sala.c) viaja como el color RFS_MARCA y se dibuja acá, junto con su texto */
+static int g_est_ganchos = 0;                    /* cuántos de los 5 dibujos quedaron enganchados */
+static void rfs_en_texto(int x, int y, DWORD *col);
+
 static void __fastcall est_borde(void *f, void *nada, int x, int y, const char *s, DWORD col, DWORD borde, int b80,
                                  void *rec, int b48)
 {
     (void)nada;
     F_EST_BORDE o = (F_EST_BORDE)ESTV(0x6364B0);
+    rfs_en_texto(x, y, &col);
     if (!EST_ES(col) || (int)(col & 0x1F) >= EST_N) { o(f, x, y, s, col, borde, b80, rec, b48); return; }
     int n = (int)(col & 0x1F);
     if (el_texto(((F_EL_FUENTE)ESTV(0x6352E0))(f, b80, b48), x, y, s, n, (const RECT *)rec)) return;
@@ -734,6 +739,7 @@ static void __fastcall est_borde(void *f, void *nada, int x, int y, const char *
 static void __fastcall est_sin(void *f, void *nada, int x, int y, const char *s, DWORD col, int b80, void *rec, int b48)
 {
     (void)nada;
+    rfs_en_texto(x, y, &col);
     if (!EST_ES(col) || (int)(col & 0x1F) >= EST_N) {
         ((F_EST_SIN)ESTV(0x6355D0))(f, x, y, s, col, b80, rec, b48);
         return;
@@ -751,6 +757,7 @@ static void __fastcall est_fuente(void *f, void *nada, void *fuente, int x, int 
 {
     (void)nada;
     F_EST_FUENTE o = (F_EST_FUENTE)ESTV(0x635A30);
+    rfs_en_texto(x, y, &col);
     if (!EST_ES(col) || (int)(col & 0x1F) >= EST_N) { o(f, fuente, x, y, s, col, borde, rec); return; }
     int n = (int)(col & 0x1F);
     if (el_texto(fuente, x, y, s, n, (const RECT *)rec)) return;
@@ -813,6 +820,7 @@ static void estilos_texto_iniciar(void)
     if (!bru_mirar(va, dst, 5, "estilos_texto")) return;      /* las 5 son las de fábrica, o no se toca nada */
     int ok = 0;
     for (int i = 0; i < 5; i++) ok += bru_desviar(va[i], dst[i], nuestra[i], "estilos_texto: el dibujo del texto");
+    g_est_ganchos = ok;
     apuntar("  [estilos_texto] ★ %d estilos de letra (contorno grueso, arcoíris y fuego animados): %d de 5 dibujos",
             EST_N, ok);
 }

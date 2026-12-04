@@ -33,6 +33,7 @@ Buscá tu tarea en la primera tabla y abrí sólo lo que dice.
 | la PRUEBA DE CARGA de la sala de conversación (NPCs de la base local) | `npc_charla.py` | `.carga charla 30` en el chat (desarrollo, ⛔ sólo local) |
 | nivel, exp, licencia, a qué canal entra | `progresion.py` + `documentacion/canales_matcher_findings.md` | |
 | la tienda, comprar, equipar | `lobby_tienda.py` + `catalogo.py` | |
+| ★ el REFRESH de los ítems (C→S/S→C `0x149`, la lista `0x14A`), el `.refresh on|off` del anfitrión (la sala con o sin mejoras) y la marca `[R]` de la lista de salas | `mejoras.py` (+ `REFRESH_SALA` en `salas.py`) | `REFRESH_*` en `ajustes.py` · `pruebas/probar_refresh.py` |
 | crear/entrar/listar salas, el lobby | `lobby_salas.py` + `salas.py` | `salas.py` es el estado vivo |
 | ⚔️ la CARRERA EN GRUPO / el 6vs6 (`.grupo`, `.grande`): la sala de 12 que arma el server | `grupo.py` + `salas.py` (`GRANDE_SALA`) + `documentacion/MODO_6VS6.md` | la dll: `grande.c` |
 | la carrera, el chase, el cartel de resultado | `lobby_carrera.py` + `documentacion/HALLAZGOS_COOP.md` | |
@@ -100,6 +101,7 @@ myrecord       el FF03 (la ficha del jugador)
 paquetes       los armadores FFxx sueltos
 salas          salas, mesas, ocupantes y los lugares de charla
 carrera        modo de sala (FF4B), canciones del chase, cartel de resultado
+mejoras        ★ 04-dic el REFRESH: el registro [refresh, joya×3] de cada ítem (tabla `mejoras`), 0x149 / 0x14A, la sala sin mejoras
 autoplay_gm    `.autoplay`: el server le prende al GM el autoplay escondido del cliente
 chat           los comandos de prueba que se escriben en el chat
 lobby          la conexión, el reparto de comandos y el arranque
