@@ -5487,7 +5487,10 @@ DUO_ACTIVO = True
 COOP_DOCE = True
 # ⛔ 03-dic · las 12 CAJAS: la pantalla de fábrica es de 6 (retratos, números y arreglos internos): con 12 se vio rota y el
 #   cliente se cayó al pagar. False = el tablero de 6 también en la sala de 12 (hasta tener la pantalla nueva).
-COOP_DOCE_CAJAS = False
+# ★ 04-dic: la PANTALLA DE 12 (cofres12.c: 2 filas de retratos, 2×6 cofres, revelado en 2 bandas) y los turnos DE A DOS
+#   (lobby_carrera.pares_de_la_fila). ⚠ Va de la mano con la d3d9 ([cofres12] cajas12=1): una dll vieja con 12 cajas
+#   se cae (0x57D08B).
+COOP_DOCE_CAJAS = True
 # ★ 03-dic · BATALLA DE JEFES DE 12 (Eñeños: «que se pueda seleccionar junto a 6 o 12»): con el 0x80 la sala de jefe nace
 #   de 12. ★ Y en 4 EQUIPOS DE 3 (Eñeños, 03-dic: «el modo capitán 6 jugadores 2 equipos, 12 jugadores 4 equipos»), con
 #   un capitán por equipo: los lugares fijos del equipo de 4 (rojo 0-2 · azul 3-5 · verde 6-8 · naranja 9-11).

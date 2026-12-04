@@ -3430,6 +3430,113 @@ def _revelar_las_cajas(rid, dest, premios, abiertas):
                  f"({len(_rev)} B) a los {len(dest)} de la sala. Cierran solos en ~8 s.")
 
 
+def cajas_doce(rid):
+    """¿Esta sala juega la ronda de cajas de 12? (cooperativo de 12 con `COOP_DOCE_CAJAS`; la d3d9 dibuja los 12)."""
+    return bool(COOP_DOCE and COOP_DOCE_CAJAS and rid is not None and grande_de(rid) == 12)
+
+
+def pares_de_la_fila(fila):
+    """★ 04-dic · LOS DOS TURNOS A LA VEZ del cooperativo de 12 (Eñeños: «1 de cada fila a la vez, los primeros de
+    izquierda de arriba, y abajo, y así barrer hacia la derecha»).
+
+    La pantalla de 12 pone los retratos en el orden de la fila: arriba los 6 primeros, abajo los otros 6. Eligen
+    juntos los de la MISMA COLUMNA: (1.º, 7.º), (2.º, 8.º)… Con menos de 12, la de abajo queda corta y el que no
+    tiene pareja elige solo. Devuelve `[[(slot, conn), …], …]`, una lista por columna."""
+    arriba, abajo = fila[:6], fila[6:]
+    return [[arriba[c]] + ([abajo[c]] if c < len(abajo) else []) for c in range(len(arriba))]
+
+
+def _abrir_npcs(rid, vivos, sls, premios, abiertas):
+    """Los NPC de `sls` eligen su caja (se reserva YA) y la abren JUNTOS, ahora o a `CHASE_NPC_RITMO` segundos.
+
+    ⚠ Juntos y con UN solo `_avanzar_turno` al final: si cada NPC de la pareja tuviera su temporizador, el primero
+      vería la pareja completa (la caja del otro ya está reservada) y pasaría de turno —o revelaría— antes de que
+      saliera el `sub 5` del segundo."""
+    _hechos = []
+    for sl in sls:
+        _libres = [i for i in range(len(premios)) if i not in abiertas.values()]
+        if not _libres:
+            break
+        _bnpc = CHASE_NPC_CAJAS.get(sl) if CHASE_NPC_REALISTA else None
+        if _bnpc is None:
+            _bnpc = _libres[0]
+        elif _bnpc not in _libres:
+            log("LOBBY", f"  ⚠ GORILA: el NPC del slot {sl} tenía pedido el cofre {_bnpc} "
+                         f"(CHASE_NPC_CAJAS) pero ya lo agarraron -> le doy el {_libres[0]}")
+            _bnpc = _libres[0]
+        abiertas[sl] = _bnpc                     # se reserva YA, aunque el `sub 5` salga después
+        _hechos.append((sl, _bnpc))
+    if not _hechos:
+        return
+    # ⛔ 04-dic, medido en el espejo: reservada no es ABIERTA. Mientras su `sub 5` no salió, el NPC queda «pendiente» y su
+    #   pareja no se da por terminada (si no, el otro hilo pasaba de turno y el revelado salía antes de su `sub 5`).
+    with _mesa_lock:
+        CARRERAS.setdefault(rid, {}).setdefault("npc_pendientes", set()).update(sl for sl, _b in _hechos)
+
+    def _abrir():
+        _v = [c for c in vivos if not getattr(c, "cerrado", False)]
+        for sl, bnpc in _hechos:
+            for _d in _v:
+                _d.send_ff55(0x10E, bytes([5, sl & 0xFF, bnpc & 0xFF]),
+                             name=f"FF10E sub=5 el NPC {sl} abre la caja {bnpc}")
+            log("LOBBY", f"  ★ GORILA: el NPC del slot {sl} abre la caja {bnpc}")
+        with _mesa_lock:                         # (recién ahora: ya salieron sus `sub 5`)
+            (CARRERAS.get(rid) or {}).get("npc_pendientes", set()).difference_update(sl for sl, _b in _hechos)
+        _avanzar_turno(rid, _v, premios, abiertas)
+
+    if CHASE_NPC_RITMO and CHASE_NPC_RITMO > 0:
+        _t = threading.Timer(CHASE_NPC_RITMO, _abrir)
+        _t.daemon = True                         # que no impida cerrar el server
+        _t.start()
+    else:
+        _abrir()
+
+
+def _avanzar_par(rid, vivos, premios, abiertas):
+    """`_avanzar_turno` del cooperativo de 12: de a DOS (ver `pares_de_la_fila`). Devuelve False si ya abrieron todos.
+
+    ★ A cada uno de los dos que eligen se le manda el `sub 3` con SU slot (su pantalla le habilita elegir y arranca
+      su auto-elección de 6 s); a los demás, el del de arriba (miran; la d3d9 resalta la columna entera).
+    ⚠ El `sub 3` del par se manda UNA vez (`turno_par` en la sala): si al abrir el NPC de la pareja se lo
+      repitiéramos al humano, le reiniciaría la cuenta de 6 s."""
+    # ⛔ 04-dic, medido: los dos de la pareja abren en el MISMO segundo (dos hilos) ⇒ la decisión entera va bajo el candado
+    with _mesa_lock:
+        _car = CARRERAS.setdefault(rid, {})
+        _pend = _car.setdefault("npc_pendientes", set())
+        _elegido = None
+        for _par in pares_de_la_fila(_orden_de_la_sala(rid, vivos)):
+            _faltan = [(sl, c) for sl, c in _par if sl not in abiertas]
+            if not _faltan:
+                if any(sl in _pend for sl, _c in _par):
+                    return True                  # su NPC ya eligió pero su `sub 5` todavía no salió: se espera
+                continue
+            _clave = tuple(sl for sl, _c in _par)
+            if _car.get("turno_par") == _clave:
+                return True                      # el par sigue eligiendo: se espera, sin repetir nada
+            _car["turno_par"] = _clave
+            _car["turno_caja"] = _faltan[0][0]
+            _elegido = (_clave, _faltan)
+            break
+    if _elegido is None:
+        return False
+    _clave, _faltan = _elegido
+    _mios = {sl for sl, c in _faltan if c is not None}
+    for _d in vivos:
+        _yo = _slot_de(_d)
+        _sl3 = _yo if _yo in _mios else _faltan[0][0]
+        _d.send_ff55(0x10E, bytes([3, _sl3 & 0xFF]),
+                     name=f"FF10E sub=3 turno del par {list(_clave)} ({'el suyo' if _sl3 == _yo else 'mira'})")
+    log("LOBBY", f"  ★ GORILA 12: abrieron {sorted(abiertas)}; eligen juntos {list(_clave)} "
+                 f"(tope {GORILA_TOPE_APERTURA}s).")
+    for sl, c in _faltan:
+        if c is not None:
+            _tope_apertura(rid, sl, c)
+    _npcs = [sl for sl, c in _faltan if c is None]
+    if _npcs:
+        _abrir_npcs(rid, vivos, _npcs, premios, abiertas)
+    return True
+
+
 def _avanzar_turno(rid, dest, premios, abiertas):
     """Le da el turno al siguiente de la fila; si es un NPC lo juega; si no queda nadie, REVELA.
 
@@ -3443,6 +3550,17 @@ def _avanzar_turno(rid, dest, premios, abiertas):
     """
     vivos = [c for c in dest if c is not None and not getattr(c, "cerrado", False)]
     if not vivos:
+        return
+    if cajas_doce(rid):                          # ★ 04-dic: el cooperativo de 12 elige de a dos
+        if not _avanzar_par(rid, vivos, premios, abiertas):
+            # ⛔ Los dos de la pareja pueden abrir en el MISMO instante (dos hilos): los dos verían la fila
+            #   terminada. Revelar dos veces = PAGAR DOS VECES (`0x57D140` acredita cada vez) ⇒ uno solo.
+            with _mesa_lock:
+                _car = CARRERAS.setdefault(rid, {})
+                _otro = _car.get("revelando12")
+                _car["revelando12"] = True
+            if not _otro:
+                _revelar_las_cajas(rid, vivos, premios, abiertas)
         return
     for _sl, _c in _orden_de_la_sala(rid, vivos):
         if _sl in abiertas:
@@ -3562,7 +3680,7 @@ def _tablero_de_la_sala(car, rid=None):
     _prem = car.get("cajas")
     if _prem:
         return _prem
-    _doce = COOP_DOCE and COOP_DOCE_CAJAS and rid is not None and grande_de(rid) == 12
+    _doce = cajas_doce(rid)
     _pares = list(CHASE_CAJA_PREMIOS) * (2 if _doce else 1)
     random.shuffle(_pares)
     _cuantas = random.randint(*CHASE_GORILA_CAJAS) * (2 if _doce else 1)
@@ -3735,15 +3853,20 @@ def h_39_ff10e(st, cmd, data):
         #   nadie queda trabado. (Lo prolijo sería que el tablero tenga tantas cajas como
         #   dibuja la pantalla; eso pide RE de cuántas celdas arma, y hasta saberlo esto es la
         #   red de seguridad.)
-        if _mislot04 not in _abiertas:
-            _libres04 = [i for i in range(len(_premios)) if i not in _abiertas.values()]
-            if _libres04 and (_caja >= len(_premios) or _caja in _abiertas.values()):
-                log("LOBBY", f"  ⚠ FF10E sub=4: el slot {_mislot04} eligió la caja {_caja}, que no "
-                             f"está en el tablero de {len(_premios)} (o ya la abrieron) -> se le "
-                             f"asigna la primera libre ({_libres04[0]}) en vez de dejarlo colgado")
-                _caja = _libres04[0]
-        if _caja < len(_premios) and _mislot04 not in _abiertas:
-            _abiertas[_mislot04] = _caja
+        # ★ 04-dic: elegir y reservar, BAJO EL CANDADO. En el cooperativo de 12 eligen DOS a la vez: sin el candado
+        #   los dos pueden tocar el mismo cofre en el mismo instante y llevárselo los dos.
+        with _mesa_lock:
+            if _mislot04 not in _abiertas:
+                _libres04 = [i for i in range(len(_premios)) if i not in _abiertas.values()]
+                if _libres04 and (_caja >= len(_premios) or _caja in _abiertas.values()):
+                    log("LOBBY", f"  ⚠ FF10E sub=4: el slot {_mislot04} eligió la caja {_caja}, que no "
+                                 f"está en el tablero de {len(_premios)} (o ya la abrieron) -> se le "
+                                 f"asigna la primera libre ({_libres04[0]}) en vez de dejarlo colgado")
+                    _caja = _libres04[0]
+            _toma04 = _caja < len(_premios) and _mislot04 not in _abiertas
+            if _toma04:
+                _abiertas[_mislot04] = _caja
+        if _toma04:
             _rc, _xp, _mg = _premios[_caja]
             # ★ El cliente sólo lo SUMA EN PANTALLA (`0x57D174` hace `[player+0x2D8] = ((v^0x1FEF)
             #   + value) ^ 0x1FEF`). Persistirlo es NUESTRO, o al relogear no existió.
@@ -3953,6 +4076,12 @@ def h_39_ff10e(st, cmd, data):
                 _tv = (CARRERAS.get(_rid10e) or {}).get("turno_caja") if _rid10e is not None else None
             if _tv is None:
                 _tv = _slot_del_que_mas_aporto(_rid10e, st)
+            if cajas_doce(_rid10e):              # ★ 12: si él es de la pareja que elige, SU turno
+                with _mesa_lock:
+                    _par_v = (CARRERAS.get(_rid10e) or {}).get("turno_par") or ()
+                    _ab_v = (CARRERAS.get(_rid10e) or {}).get("cajas_abiertas") or {}
+                if _slot_de(st) in _par_v and _slot_de(st) not in _ab_v:
+                    _tv = _slot_de(st)
             st.send_ff55(0x10E, bytes([3, _tv & 0xFF]),
                          name=f"FF10E sub=3 turno vigente del slot {_tv} (sólo a él, para su FSM)")
             log("LOBBY", f"  · GORILA: el slot {_slot_de(st)} pidió el tablero con la fila ya en "

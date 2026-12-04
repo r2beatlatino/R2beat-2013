@@ -32,9 +32,8 @@ static int g_cf12_cajas12 = 0;                 /* [cofres12] cajas12=1: las 12 c
 static int __cdecl cf12_doce(int caja)
 {
     /* ⛔ 03-dic, medido: la pantalla de fábrica NO es sólo la lista — 6 retratos arriba, los números 1..6 en lugares
-     *   fijos y arreglos internos de 6: con 12 cajas se ve rota y el cliente se cayó al pagar (0x57D08B, leyendo fuera).
-     *   ⇒ Apagado por defecto: 6 cajas (el server también arma 6: COOP_DOCE_CAJAS). Lo que sigue sirviendo de acá: el
-     *   gorila con 12 y que el cartel de 12 se corra cuando aparece la pantalla de cofres. */
+     *   fijos y arreglos internos de 6: con 12 cajas se veía rota y el cliente se cayó (0x57D08B: la tabla de 6 teclas
+     *   leída hasta la 12.ª). ★ 04-dic: la pantalla de 12 (más abajo, cf_r_* / cf_u_*) cambia esa geometría. */
     int doce = g_gr_sala == 12 && g_cf12_cajas12;
     if (g_gr_sala == 12) g_k12_cofres_de = g_gr_carreras;
     g_cf12_n = doce ? 12 : 6;
@@ -129,6 +128,526 @@ static void gorila12_iniciar(void)
             g_gor12_hechos);
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+ * ★ 04-dic · LA PANTALLA DE 12 COFRES (Eñeños eligió la «pantalla nueva de 12 cofres»; maqueta aprobada:
+ *   _trabajo/duo/_re_coop/cofres/maqueta_cofres12b.png). El mapa de la de fábrica: MAPA_PANTALLA.md, y lo medido cuadro
+ *   a cuadro: ANIMACION_NATIVA.md (los dos en esa carpeta).
+ *
+ *   La de fábrica (cResultGroupTeam, [0x9D4384]) tiene el CEREBRO de N (datos, turnos, red, pago, tiempos, sonidos,
+ *   cajas 3D) y la CARA de 6 (dónde se dibuja cada cosa). ⇒ Se queda todo lo de fábrica y en la sala de 12 (la pantalla
+ *   con más de 6 cajas) se cambian SÓLO las funciones con geometría:
+ *     · el render 0x57C9F0 llama a 7 de dibujo: sus `call` van a las nuestras (cf_r_*), que en la de 6 llaman a la de
+ *       fábrica. Las piezas son los MISMOS cuadros de fábrica, achicados (0x64DB90 cambia el tamaño de un cuadro: lo
+ *       usa el juego para sus números) — y del 7.º al 12.º, las insignias y las teclas de nuestra hoja (cofres12.tga).
+ *     · el update: 0x57CEE0 (elegir con teclado/mouse: 12 teclas y la grilla de 2×6 — ⛔ el cuelgue de 0x57D08B era su
+ *       tabla de 6 teclas leída hasta la 12.ª) y 0x579C20 (a qué columna vuela cada cofre: 2 bandas de 6).
+ *     · y 0x57DFC0 (arriba): las 12 cajas en 2×6.
+ *   Lo que se ve: 2 filas de 6 retratos (en el orden de la fila del FF28 = el de los turnos), 2×6 cofres con su tecla
+ *   1..12, y el revelado en 2 bandas de 6 columnas (la de arriba es de la fila de arriba). Cabe en el panel de fábrica
+ *   (682×523): hay modo 800×600.
+ * ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════ */
+#include "cofres12_datos.h"
+
+typedef void  (TCK *F_CF_DIB)(void *img, int x, int y, int n, int f);                    /* 0x683FB0, ret 0x10 */
+typedef void  (TCK *F_CF_POS)(void *img, int n, int x, int y);                           /* 0x64D990 */
+typedef void  (TCK *F_CF_TAM)(void *img, int n, int w, int h);                           /* 0x64DB90 */
+typedef void  (TCK *F_CF_COL)(void *img, int n, DWORD argb);                             /* 0x64E710 */
+typedef void  (TCK *F_CF_Z)(void *img, int n, float z);                                  /* 0x64DB30 */
+typedef void  (TCK *F_CF_ALFA)(void *img, int n, int alfa);                              /* 0x64E9B0 */
+typedef void  (TCK *F_CF_DRAW)(void *img, int n, int f);                                 /* 0x64EE40 */
+typedef int   (TCK *F_CF_REC)(void *img, float x, float y, int u, int v, int w, int h, float z);  /* 0x64EC40 */
+typedef void *(TCK *F_CF_CREAR)(void *img);                                              /* 0x64E560 */
+typedef int   (TCK *F_CF_CARGAR)(void *img, const char *ruta, const char *pref);          /* 0x64E1E0 */
+typedef void  (__cdecl *F_CF_TXT)(void *mgr, int x, int y, int color, int a, int b, int c, const char *s); /* 0x63AA70 */
+typedef int   (TCK *F_CF_NUM)(void *padre, void *img, int x, int y, int w, int h, int valor, int base, int alin,
+                              int alfa);                                                 /* 0x575860, ret 0x24 */
+typedef int   (TCK *F_CF_COLDE)(void *padre, int slot);                                  /* 0x575E70 */
+typedef void  (TCK *F_CF_MONEDA)(void *p, int x, int y, int a, int alfa, float esc, int anc);   /* 0x64F240 */
+typedef void  (TCK *F_CF_T)(void *t);                                                    /* las de la pantalla */
+typedef void  (TCK *F_CF_PJ)(void *pj, float esc);                                       /* 0x500E80 */
+typedef void  (TCK *F_CF_ELEGIR)(void *t, int slot, int caja);                           /* 0x5799F0 */
+typedef BYTE  (TCK *F_CF_AUTO)(void *t);                                                 /* 0x57CB60 */
+typedef BYTE  (__cdecl *F_CF_ENCIMA)(int x, int y, int w, int h);                        /* 0x409780 */
+typedef void  (TCK *F_CF_SON)(void *s, int id);                                          /* 0x40B800 */
+typedef BYTE *(TCK *F_CF_MOD)(void *mgr, int id);                                        /* 0x413000 */
+typedef void  (TCK *F_CF_MODDIB)(void *r, void *m, int a, int b, int c);                 /* 0x637D10 */
+typedef void *(TCK *F_CF_V0)(void *o);                                                   /* el envoltorio del device */
+typedef void  (TCK *F_CF_V4)(void *o, float a, float b, float c, float d);
+typedef void  (TCK *F_CF_V3)(void *o, float a, float b, float c);
+typedef long  (__stdcall *F_CF_VP)(void *dev, const void *vp);                           /* SetViewport (vt 47) */
+
+#define CFV(x) ((void *)CF12V(x))
+#define CF_F(a) (*(float *)CF12V(a))
+#define CF_D(a) (*(double *)CF12V(a))
+
+/* ── la geometría de la de 12 (relativa al panel: X0 = [t+0x80], Y0 = [t+0x84]) ── */
+#define CF_COL_X(c)   (23 + 107 * (c))                     /* las 6 columnas (las de fábrica: 23 + 107·i) */
+#define CF_COL_W      101
+#define CF_CARTA_Y(r) (110 + 84 * (r))                     /* los retratos: 2 filas */
+#define CF_CARTA_H    80
+#define CF_CARA_H     52                                   /* la cara: entre la insignia y la placa */
+#define CF_PLACA_Y    54                                   /* la placa del nombre, dentro de la carta */
+#define CF_PLACA_H    26
+#define CF_CELDA_Y(r) (280 + 116 * (r))                    /* los cofres para elegir: 2×6 */
+#define CF_CELDA_H    110
+#define CF_BANDA_Y(b) (294 + 112 * (b))                    /* el revelado: 2 bandas de 6 columnas */
+#define CF_BANDA_H    108
+#define CF_CENTRO_X   346.0f                               /* (x 3D 0 = X0+346 · y 3D 0 = Y0+373.5, medido con las de fábrica) */
+#define CF_CENTRO_Y   373.5f
+#define CF_ESC_ELEGIR 0.5f                                 /* el tamaño de los cofres 3D (fábrica 1.0 → 0.6) */
+#define CF_ESC_FIN    0.45f
+
+static int   g_cf12_doce12 = 0;                            /* [cofres12] cajas12: la pantalla de 12 */
+static int   g_cf12_cara_zoom = 150;                       /* % que se aleja la cámara de la cara (la carta es más baja) */
+static void *g_cf_real[8];                                 /* las de fábrica (por sitio) */
+static BYTE *g_cf_tramp_elegir = NULL, *g_cf_tramp_destinos = NULL;
+static BYTE  g_cf_hoja[0x100];                             /* cofres12.tga (insignias 7P..12P y teclas 7..12) */
+static int   g_cf_hoja_ok = 0;                             /* 0 sin cargar · 1 lista · -1 no está el pak */
+static int   g_cf_k_insig[6], g_cf_k_tecla[6];
+static void *g_cf_reg_s2 = NULL, *g_cf_reg_s3 = NULL;      /* los recortes que agregamos a las hojas de fábrica */
+static int   g_cf_reg_n2 = -1, g_cf_reg_n3 = -1;
+static int   g_cf_k_clara[3], g_cf_k_oscura[3], g_cf_k_mia[3];
+static int   g_cf_avisos = 0;
+
+static int cf_n(BYTE *t) { return (int)((*(DWORD *)(t + 0x70) - *(DWORD *)(t + 0x6C)) / 0x68); }
+static int cf_es12(BYTE *t) { return g_cf12_doce12 && t && cf_n(t) > 6; }
+static BYTE *cf_caja(BYTE *t, int i) { return *(BYTE **)(t + 0x6C) + i * 0x68; }
+static BYTE *cf_padre(BYTE *t) { return *(BYTE **)(t + 0x108); }
+static int cf_njug(BYTE *t)
+{
+    BYTE *p = cf_padre(t);
+    return (int)((*(DWORD *)(p + 0x90) - *(DWORD *)(p + 0x8C)) / 0xA8);
+}
+static BYTE *cf_fila(BYTE *t, int i) { return *(BYTE **)(cf_padre(t) + 0x8C) + i * 0xA8; }
+static const char *cf_str(BYTE *datos, DWORD cap) { return cap >= 0x10 ? *(const char **)datos : (const char *)datos; }
+static int cf_yo(void) { BYTE *u = *(BYTE **)CF12V(0x931660); return u ? u[0x40] : 0xFF; }
+static int cf_ncuadros(void *img) { BYTE *i = (BYTE *)img; return i ? (int)((*(DWORD *)(i + 0x1C) - *(DWORD *)(i + 0x18)) / 0x50) : 0; }
+static int cf_col(BYTE *t, int slot) { return ((F_CF_COLDE)CFV(0x575E70))(cf_padre(t), slot); }
+
+/* un cuadro de una hoja en (x, y), a w×h (0 = su tamaño) y con alfa (-1 = el que tenga): lo deja como estaba */
+static void cf_dib(void *img, int n, int x, int y, int w, int h, int alfa)
+{
+    if (!img || n < 0 || n >= cf_ncuadros(img)) return;
+    BYTE *f = *(BYTE **)((BYTE *)img + 0x18) + n * 0x50;
+    float ow = *(float *)(f + 0x14), oh = *(float *)(f + 0x18);
+    DWORD oc = *(DWORD *)(f + 0x30);
+    if (w > 0) ((F_CF_TAM)CFV(0x64DB90))(img, n, w, h);
+    ((F_CF_POS)CFV(0x64D990))(img, n, x, y);
+    if (alfa >= 0) ((F_CF_COL)CFV(0x64E710))(img, n, ((DWORD)(alfa & 0xFF) << 24) | 0xFFFFFF);
+    ((F_CF_DRAW)CFV(0x64EE40))(img, n, 0);
+    if (w > 0) ((F_CF_TAM)CFV(0x64DB90))(img, n, (int)ow, (int)oh);
+    if (alfa >= 0) ((F_CF_COL)CFV(0x64E710))(img, n, oc);
+}
+static void cf_z(void *img, int n, DWORD va) { ((F_CF_Z)CFV(0x64DB30))(img, n, CF_F(va)); }
+
+/* tres recortes (izquierda · medio estirable · derecha) para achicar a lo ancho sin aplastar las esquinas */
+static void cf_tres(void *img, int *k, int x, int y, int w, int h, int borde, int alfa)
+{
+    int b = borde * h / 110 > borde ? borde : borde * h / 110;
+    if (b < 6) b = 6;
+    cf_dib(img, k[0], x, y, b, h, alfa);
+    cf_dib(img, k[1], x + b, y, w - 2 * b, h, alfa);
+    cf_dib(img, k[2], x + w - b, y, b, h, alfa);
+}
+static float cf_zde(void *img, int n)          /* la profundidad (+0x10) que tiene un cuadro de fábrica */
+{
+    if (!img || n >= cf_ncuadros(img)) return 0.1f;
+    return *(float *)(*(BYTE **)((BYTE *)img + 0x18) + n * 0x50 + 0x10);
+}
+static void cf_registrar(BYTE *t)
+{
+    F_CF_REC rec = (F_CF_REC)CFV(0x64EC40);
+    void *s2 = *(void **)t, *s3 = *(void **)(t + 4);
+    if (s2 && (s2 != g_cf_reg_s2 || cf_ncuadros(s2) != g_cf_reg_n2)) {
+        /* el corte 0x11 (clara, 207×107 en 7,397) y el 0x12 (oscura, 209×109 en 223,396) de groupracing_result_02
+         *   ⛔ con la PROFUNDIDAD del cuadro de fábrica (+0x10): con 0.1 las celdas tapaban a los cofres 3D (medido) */
+        float z = cf_zde(s2, 0x11);
+        g_cf_k_clara[0] = rec(s2, 0, 0, 7, 397, 24, 107, z);
+        g_cf_k_clara[1] = rec(s2, 0, 0, 31, 397, 159, 107, z);
+        g_cf_k_clara[2] = rec(s2, 0, 0, 190, 397, 24, 107, z);
+        z = cf_zde(s2, 0x12);
+        g_cf_k_oscura[0] = rec(s2, 0, 0, 223, 396, 24, 109, z);
+        g_cf_k_oscura[1] = rec(s2, 0, 0, 247, 396, 161, 109, z);
+        g_cf_k_oscura[2] = rec(s2, 0, 0, 408, 396, 24, 109, z);
+        g_cf_reg_s2 = s2;
+        g_cf_reg_n2 = cf_ncuadros(s2);
+    }
+    if (s3 && (s3 != g_cf_reg_s3 || cf_ncuadros(s3) != g_cf_reg_n3)) {
+        /* el marco «es mía» (corte 1 de groupracing_result_03: 220×121 en 2,2) */
+        float z = cf_zde(s3, 1);
+        g_cf_k_mia[0] = rec(s3, 0, 0, 2, 2, 26, 121, z);
+        g_cf_k_mia[1] = rec(s3, 0, 0, 28, 2, 168, 121, z);
+        g_cf_k_mia[2] = rec(s3, 0, 0, 196, 2, 26, 121, z);
+        g_cf_reg_s3 = s3;
+        g_cf_reg_n3 = cf_ncuadros(s3);
+    }
+    if (g_cf_hoja_ok == 0) {
+        g_cf_hoja_ok = -1;
+        ((F_CF_CREAR)CFV(0x64E560))(g_cf_hoja);
+        if (!((F_CF_CARGAR)CFV(0x64E1E0))(g_cf_hoja, CF12_HOJA_TGA, NULL)) {
+            apuntar("  [cofres12] ⛔ no encontré %s (¿falta rnr_ui_cofres12.pak?): del 7.º al 12.º, insignias y teclas de 1..6",
+                    CF12_HOJA_TGA);
+            return;
+        }
+        for (int i = 0; i < 6; i++) {
+            g_cf_k_insig[i] = rec(g_cf_hoja, 0, 0, CF12_INSIG[i][0], CF12_INSIG[i][1], CF12_INSIG[i][2], CF12_INSIG[i][3], 0.1f);
+            g_cf_k_tecla[i] = rec(g_cf_hoja, 0, 0, CF12_TECLA[i][0], CF12_TECLA[i][1], CF12_TECLA[i][2], CF12_TECLA[i][3], 0.1f);
+        }
+        g_cf_hoja_ok = 1;
+    }
+}
+/* la insignia «nP» del asiento: 1..6 de fábrica (cuadro 0x17+s de result_02), 7..12 de nuestra hoja */
+static void cf_insignia(BYTE *t, int slot, int x, int y, int w, int h)
+{
+    if (slot < 6 || g_cf_hoja_ok != 1) {
+        cf_z(*(void **)t, 0x17 + slot % 6, 0x87495C);
+        cf_dib(*(void **)t, 0x17 + slot % 6, x, y, w, h, -1);
+    } else
+        cf_dib(g_cf_hoja, g_cf_k_insig[slot - 6], x, y, w, h, -1);
+}
+static void cf_texto(int x, int y, const char *s)
+{
+    if (s && *s) ((F_CF_TXT)CFV(0x63AA70))(*(void **)CF12V(0x93149C), x, y, -1, 0, 0, 0, s);
+}
+static void *cf_dev(void) { void *o = *(void **)CF12V(0x931498); return ((F_CF_V0)(*(void ***)o)[0x58 / 4])(o); }
+static void cf_viewport(const DWORD *vp) { void *d = cf_dev(); ((F_CF_VP)(*(void ***)d)[47])(d, vp); }
+
+/* ── el fondo, el título y las CARTAS (retrato vacío, insignia, placa con el nombre) — reemplaza 0x57B0F0 ── */
+static void TCK cf_r_fondo(BYTE *t)
+{
+    if (!cf_es12(t)) { ((F_CF_T)g_cf_real[0])(t); return; }
+    cf_registrar(t);
+    int X0 = *(int *)(t + 0x80), Y0 = *(int *)(t + 0x84);
+    void *S2 = *(void **)t, *S3 = *(void **)(t + 4), *S4 = *(void **)(t + 8);
+    F_CF_DIB dib = (F_CF_DIB)CFV(0x683FB0);
+    /* el tamaño de los cofres 3D (el deslizamiento va de +0x118 a +0x11C; +0x114 es el de ahora) */
+    *(float *)(t + 0x118) = CF_ESC_ELEGIR;
+    *(float *)(t + 0x11C) = CF_ESC_FIN;
+    if (t[0x5C] < 2) *(float *)(t + 0x114) = CF_ESC_ELEGIR;
+    /* el panel (5 piezas) y el rótulo de arriba: como 0x57B0F0 */
+    dib(S3, X0, Y0, 2, 0);
+    dib(S4, X0 + 0x1FE, Y0, 1, 0);
+    dib(S4, X0, Y0 + 0x15C, 3, 0);
+    dib(S4, X0 + 0x1FE, Y0 + 0x15C, 2, 0);
+    dib(S3, X0, Y0 + 0x1EA, 3, 0);
+    cf_z(S2, 6, 0x8747D0);
+    dib(S2, X0 + 0x3A, Y0 + 0x56, 6, 0);
+    ((F_CF_T)CFV(0x5797E0))(t);
+    /* las 12 cartas (como 0x57AEF0, en 2 filas y más bajas) */
+    int n = cf_njug(t);
+    for (int i = 0; i < 12; i++) {
+        int x = X0 + CF_COL_X(i % 6), y = Y0 + CF_CARTA_Y(i / 6);
+        cf_dib(S2, 0x10, x, y, CF_COL_W, CF_CARTA_H, -1);
+        if (i >= n) continue;
+        BYTE *f = cf_fila(t, i);
+        int s = f[0];
+        cf_insignia(t, s, x, y, 24, 26);
+        cf_z(S2, 0x1D + s % 6, 0x87495C);
+        cf_dib(S2, 0x1D + s % 6, x, y + CF_PLACA_Y, CF_COL_W, CF_PLACA_H, -1);
+        cf_texto(x + 0x34, y + CF_PLACA_Y + 6, cf_str(f + 0x34, *(DWORD *)(f + 0x48)));
+    }
+}
+
+/* ── los cofres para elegir: 2×6 celdas — reemplaza 0x57ACB0 ── */
+static void TCK cf_r_celdas(BYTE *t)
+{
+    if (!cf_es12(t)) { ((F_CF_T)g_cf_real[1])(t); return; }
+    int X0 = *(int *)(t + 0x80), Y0 = *(int *)(t + 0x84), yo = cf_yo();
+    void *S2 = *(void **)t, *S3 = *(void **)(t + 4);
+    int n = cf_n(t);
+    for (int i = 0; i < n && i < 12; i++) {
+        BYTE *c = cf_caja(t, i);
+        int x = X0 + CF_COL_X(i % 6), y = Y0 + CF_CELDA_Y(i / 6);
+        if (*(DWORD *)(c + 0x14) == 0) {                                      /* sin dueño: la oscura */
+            cf_tres(S2, g_cf_k_oscura, x, y, CF_COL_W, CF_CELDA_H, 24, -1);
+            continue;
+        }
+        int o = c[0x1C];
+        cf_tres(S2, g_cf_k_clara, x, y, CF_COL_W, CF_CELDA_H, 24, -1);
+        cf_insignia(t, o, x - 4, y - 9, 24, 26);                          /* (después de la celda: si no, la tapa) */
+        cf_z(S2, 0x23 + o % 6, 0x87495C);
+        cf_dib(S2, 0x23 + o % 6, x + 3, y + CF_CELDA_H - 27, CF_COL_W - 6, 22, -1);
+        cf_texto(x + 0x32, y + CF_CELDA_H - 23, cf_str(c + 4, *(DWORD *)(c + 0x18)));
+        if (o == yo) cf_tres(S3, g_cf_k_mia, x - 4, y - 4, CF_COL_W + 8, CF_CELDA_H + 8, 26, -1);
+    }
+}
+
+/* ── las teclas 1..12 sobre los cofres libres — reemplaza 0x57A690 ── */
+static void TCK cf_r_teclas(BYTE *t)
+{
+    if (!cf_es12(t)) { ((F_CF_T)g_cf_real[6])(t); return; }
+    if (t[0x5C] >= 2) return;
+    int X0 = *(int *)(t + 0x80), Y0 = *(int *)(t + 0x84);
+    void *S5 = *(void **)(t + 0xC);
+    int n = cf_n(t);
+    for (int i = 0; i < n && i < 12; i++) {
+        BYTE *c = cf_caja(t, i);
+        if (c[0x1C] != 0xFF || c[0x28] == 3) continue;
+        int x = X0 + CF_COL_X(i % 6) + 33, y = Y0 + CF_CELDA_Y(i / 6) + 66;
+        if (i < 6 || g_cf_hoja_ok != 1) cf_dib(S5, 0x20 + i % 6, x, y, 36, 34, -1);
+        else cf_dib(g_cf_hoja, g_cf_k_tecla[i - 6], x, y, 36, 34, -1);
+    }
+}
+
+/* la columna de cada caja en el revelado (la de su dueño; las sin dueño, a continuación) — como 0x579F60/0x579C20 */
+static int cf_columnas(BYTE *t, int *col)
+{
+    int n = cf_n(t), libre = cf_njug(t);
+    for (int i = 0; i < n && i < 12; i++) {
+        BYTE *c = cf_caja(t, i);
+        col[i] = c[0x1C] != 0xFF ? cf_col(t, c[0x1C]) : libre++;
+        if (col[i] < 0) col[i] = 0;
+        if (col[i] > 11) col[i] = 11;
+    }
+    return n < 12 ? n : 12;
+}
+
+/* ── el revelado: 2 bandas de 6 columnas con R Point, R Coin y la Moneda Gorila — reemplaza 0x579F60 ── */
+static void TCK cf_r_revelado(BYTE *t)
+{
+    if (!cf_es12(t)) { ((F_CF_T)g_cf_real[2])(t); return; }
+    int X0 = *(int *)(t + 0x80), Y0 = *(int *)(t + 0x84), yo = cf_yo();
+    void *S5 = *(void **)(t + 0xC);
+    BYTE alfa = t[0x120];
+    for (int f = 1; f < cf_ncuadros(S5); f++) ((F_CF_ALFA)CFV(0x64E9B0))(S5, f, alfa);
+    int col[12], n = cf_columnas(t, col);
+    F_CF_NUM num = (F_CF_NUM)CFV(0x575860);
+    for (int i = 0; i < n; i++) {
+        BYTE *c = cf_caja(t, i);
+        int k = col[i] % 6, b = col[i] / 6, mia = c[0x1C] == yo;
+        int x = X0 + CF_COL_X(k), y = Y0 + CF_BANDA_Y(b);
+        cf_dib(S5, mia ? 2 : 1, x, y, CF_COL_W, CF_BANDA_H, -1);
+        BYTE **p0 = *(BYTE ***)(c + 0x5C), **p1 = *(BYTE ***)(c + 0x60);
+        for (BYTE **pp = p0; pp && pp < p1; pp++) {
+            BYTE *p = *pp;
+            if (!p) continue;
+            int w = mia ? 15 : 13, h = mia ? 18 : 16, base = mia ? 0x15 : 0x0A;
+            if (p[0x5C] == 2) {                                          /* R Point (la exp) */
+                num(cf_padre(t), S5, x + 0x32, y + 5, w, h, *(int *)(p + 0x68), base, 0, alfa);
+                cf_dib(S5, 9, x + 0x32, y + 5 + h, 38, 12, -1);
+            } else if (p[0x5C] == 1) {                                   /* R Coin */
+                num(cf_padre(t), S5, x + 0x32, y + 36, w, h, *(int *)(p + 0x68), base, 0, alfa);
+                cf_dib(S5, 8, x + 0x32, y + 36 + h, 34, 12, -1);
+            } else if (p[0x5C] == 5 || p[0x5C] == 6) {                  /* la moneda: el «pop» de fábrica (0x57A35F) */
+                int cx = k < 3 ? x + 0x12 + 9 : x + 0x52 - 9, anc = k < 3 ? 0x21 : 0x24, cy = y + 100;  /* (medido: sobre el cofre, sin tapar el R Coin) */
+                DWORD r = *(DWORD *)(p + 0x68);
+                if (r > 0) {
+                    r--;
+                    *(DWORD *)(p + 0x68) = r;
+                    if (r < 10) {
+                        float q = (10 - r) / 10.0f;
+                        if (q > 1.0f) q = 1.0f;
+                        ((F_CF_MONEDA)CFV(0x64F240))(p, cx, cy, 0, (int)(q * 255.0f), (3.0f - 2.0f * q) * 0.62f, anc);
+                    }
+                    if (r == 0 && !t[0x128]) {
+                        t[0x128] = 1;
+                        ((F_CF_SON)CFV(0x40B800))(*(void **)CF12V(0x9314E4), 0x67);
+                    }
+                } else
+                    ((F_CF_MONEDA)CFV(0x64F240))(p, cx, cy, 0, 0xFF, 0.62f, anc);
+            }
+        }
+    }
+    cf_z(S5, 6, 0x87495C);
+    cf_dib(S5, 6, X0 + 0x18, Y0 + 279, 500, 13, -1);
+    cf_z(S5, 5, 0x87495C);
+    cf_dib(S5, 5, X0 + 0x20B, Y0 + 280, 134, 11, -1);
+}
+
+/* ── las caras: el personaje 3D de la carrera en un viewport chico por carta — reemplaza 0x57B1E0 ── */
+static void TCK cf_r_retratos(BYTE *t)
+{
+    if (!cf_es12(t)) { ((F_CF_T)g_cf_real[3])(t); return; }
+    void *o = *(void **)CF12V(0x931498);
+    void **vt = *(void ***)o;
+    int X0 = *(int *)(t + 0x80), Y0 = *(int *)(t + 0x84);
+    float K = (float)CF_D(0x878EA8) * 100.0f / g_cf12_cara_zoom;
+    DWORD vp[6];
+    vp[2] = 99;
+    vp[3] = CF_CARA_H;
+    vp[4] = *(DWORD *)(t + 0x100);
+    vp[5] = *(DWORD *)(t + 0x104);
+    BYTE *g = *(BYTE **)CF12V(0x9314C8);
+    BYTE **pj0 = *(BYTE ***)(g + 0xA14), **pj1 = *(BYTE ***)(g + 0xA18);
+    int npj = (int)(pj1 - pj0), n = cf_njug(t);
+    ((F_CF_V4)vt[0x20 / 4])(o, vp[2] / K, vp[3] / K, CF_F(0x8749CC), CF_F(0x8749D0));   /* como 0x57B1E0: una vez */
+    ((F_CF_V0)vt[0x6C / 4])(o);
+    ((F_CF_V3)vt[0x7C / 4])(o, 0.0f, CF_F(0x881550), 0.0f);
+    for (int i = 0; i < n && i < 12; i++) {
+        int s = cf_fila(t, i)[0];
+        if (s >= npj || !pj0[s]) continue;
+        vp[0] = X0 + CF_COL_X(i % 6) + 2;
+        vp[1] = Y0 + CF_CARTA_Y(i / 6) + 2;
+        cf_viewport(vp);
+        ((F_CF_PJ)CFV(0x500E80))(pj0[s], CF_F(0x874BE8));
+    }
+    ((F_CF_V0)vt[0x70 / 4])(o);
+}
+
+/* ── el marco amarillo del que elige (yo) — reemplaza 0x57A550 ── */
+static void TCK cf_r_marco(BYTE *t)
+{
+    if (!cf_es12(t)) { ((F_CF_T)g_cf_real[4])(t); return; }
+    if (t[0x78] != cf_yo()) return;
+    int i = cf_col(t, t[0x78]);
+    if (i < 0 || i > 11) return;
+    void *S2 = *(void **)t;
+    int X0 = *(int *)(t + 0x80), Y0 = *(int *)(t + 0x84);
+    int x = X0 + CF_COL_X(i % 6) - 6, y = Y0 + CF_CARTA_Y(i / 6);
+    static const int piezas[4] = { 0x13, 0x14, 0x29, 0x15 };
+    for (int k = 0; k < 4; k++) cf_z(S2, piezas[k], 0x8747D0);
+    cf_dib(S2, 0x13, x, y - 22, 113, 26, -1);
+    cf_dib(S2, 0x14, x, y + 4, 113, 46, -1);
+    cf_dib(S2, 0x29, x, y + 50, 113, 9, -1);
+    cf_dib(S2, 0x14, x, y + 59, 113, 18, -1);
+    cf_dib(S2, 0x15, x, y + 77, 113, 6, -1);
+}
+
+/* ── la flecha 3D sobre los que eligen (los DOS de la columna) — reemplaza 0x57C710 ── */
+static void cf_flecha(BYTE *t, int i)
+{
+    void *o = *(void **)CF12V(0x931498);
+    void **vt = *(void ***)o;
+    DWORD vp[6];
+    int X0 = *(int *)(t + 0x80), Y0 = *(int *)(t + 0x84);
+    vp[2] = *(DWORD *)(t + 0xC8) * 3 / 4;
+    vp[3] = *(DWORD *)(t + 0xCC) * 3 / 4;
+    vp[0] = X0 + CF_COL_X(i % 6) + CF_COL_W / 2 - vp[2] / 2 + 8;
+    vp[1] = Y0 + CF_CARTA_Y(i / 6) - (int)vp[3] + 22;
+    vp[4] = *(DWORD *)(t + 0xD0);
+    vp[5] = *(DWORD *)(t + 0xD4);
+    cf_viewport(vp);
+    float K = CF_F(0x904E50) * 0.75f;
+    ((F_CF_V4)vt[0x20 / 4])(o, vp[2] / K, vp[3] / K, CF_F(0x8749CC), CF_F(0x8749D0));
+    ((F_CF_V0)vt[0x6C / 4])(o);
+    ((F_CF_V3)vt[0x7C / 4])(o, 0.0f, 0.0f, CF_F(0x8816BC));
+    BYTE *m = ((F_CF_MOD)CFV(0x413000))(*(void **)CF12V(0x931620), *(int *)(t + 0x54));
+    if (m) ((F_CF_MODDIB)CFV(0x637D10))(*(void **)CF12V(0x93149C), *(void **)(m + 0x1C), 0xFF, 3, 1);
+    ((F_CF_V0)vt[0x70 / 4])(o);
+}
+static void TCK cf_r_flecha(BYTE *t)
+{
+    if (!cf_es12(t)) { ((F_CF_T)g_cf_real[5])(t); return; }
+    int i = cf_col(t, t[0x78]), n = cf_njug(t);
+    if (i < 0 || i > 11) return;
+    cf_flecha(t, i);
+    int otro = i < 6 ? i + 6 : i - 6;                    /* ★ el de la otra fila elige a la vez (el server da los dos) */
+    if (otro < n) {
+        BYTE *f = cf_fila(t, otro);
+        int abrio = 0;
+        for (int k = 0; k < cf_n(t); k++) if (cf_caja(t, k)[0x1C] == f[0]) abrio = 1;
+        if (!abrio) cf_flecha(t, otro);
+    }
+}
+
+/* ── elegir con el teclado (1..9, 0, -, = · y el numérico 1..9) o el mouse — reemplaza 0x57CEE0 (⛔ 0x57D08B) ── */
+static void TCK cf_u_elegir(BYTE *t)
+{
+    if (!cf_es12(t)) { ((F_CF_T)g_cf_tramp_elegir)(t); return; }
+    if (t[0x8C]) return;
+    DWORD *reloj = (DWORD *)(t + 0x7C);
+    if (*reloj && --*reloj == 0) {
+        BYTE caja = ((F_CF_AUTO)CFV(0x57CB60))(t);
+        ((F_CF_ELEGIR)CFV(0x5799F0))(t, t[0x78], caja);
+    }
+    static const WORD teclas[12] = { 2, 3, 4, 5, 6, 7, 8, 9, 0x0A, 0x0B, 0x0C, 0x0D };
+    static const WORD numerico[12] = { 0x4F, 0x50, 0x51, 0x4B, 0x4C, 0x4D, 0x47, 0x48, 0x49, 0x52, 0, 0 };
+    int clic = *(int *)CF12V(0x9311B4);
+    int X0 = *(int *)(t + 0x80), Y0 = *(int *)(t + 0x84);
+    BYTE *kb = *(BYTE **)*(BYTE **)CF12V(0x93156C);
+    int n = cf_n(t);
+    for (int i = 0; i < n && i < 12; i++) {
+        BYTE *c = cf_caja(t, i);
+        if (c[0x1C] != 0xFF || c[0x28] == 3) continue;
+        for (int q = 0; q < 2; q++) {
+            WORD k = q ? numerico[i] : teclas[i];
+            if (!k) continue;
+            if (!(kb[k + 0x108] & 0x80) && (kb[k + 8] & 0x80)) {         /* se soltó (como la de fábrica) */
+                ((F_CF_ELEGIR)CFV(0x5799F0))(t, t[0x78], i);
+                return;
+            }
+        }
+        int x = X0 + CF_COL_X(i % 6), y = Y0 + CF_CELDA_Y(i / 6);
+        if (((F_CF_ENCIMA)CFV(0x409780))(x, y, CF_COL_W, CF_CELDA_H)) {
+            if (clic) {
+                c[0x28] = 2;
+                ((F_CF_ELEGIR)CFV(0x5799F0))(t, t[0x78], i);
+                return;
+            }
+            c[0x28] = 1;
+        } else
+            c[0x28] = 0;
+    }
+}
+
+/* ── a dónde vuela cada cofre en el revelado: al pie de la columna de su dueño, en su banda — reemplaza 0x579C20 ── */
+static void TCK cf_u_destinos(BYTE *t)
+{
+    if (!cf_es12(t)) { ((F_CF_T)g_cf_tramp_destinos)(t); return; }
+    int col[12], n = cf_columnas(t, col);
+    for (int i = 0; i < n; i++) {
+        float *d = (float *)(cf_caja(t, i) + 0x38);
+        int k = col[i] % 6, b = col[i] / 6;
+        d[0] = CF_COL_X(k) + CF_COL_W / 2.0f - CF_CENTRO_X;
+        d[1] = CF_CENTRO_Y - (CF_BANDA_Y(b) + 82);
+        d[2] = 0.0f;
+    }
+    if (g_cf_avisos++ < 4) apuntar("  [cofres12] el revelado de 12: %d cofres a sus columnas (2 bandas)", n);
+}
+
+/* el desvío de un `call` (E8) del render a la nuestra; guarda a quién llamaba */
+static int cf_desviar_call(DWORD sitio, DWORD destino_fab, void *nuestra, int k)
+{
+    BYTE *p = CF12V(sitio);
+    if (p[0] != 0xE8 || (DWORD)(p + 5 + *(int *)(p + 1)) != (DWORD)CF12V(destino_fab)) {
+        apuntar("  [cofres12] ⛔ el render: 0x%06X no llama a 0x%06X", sitio, destino_fab);
+        return 0;
+    }
+    g_cf_real[k] = CF12V(destino_fab);
+    DWORD viejo;
+    VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &viejo);
+    *(int *)(p + 1) = (int)((DWORD)nuestra - (DWORD)(p + 5));
+    VirtualProtect(p, 5, viejo, &viejo);
+    FlushInstructionCache(GetCurrentProcess(), p, 5);
+    return 1;
+}
+/* el desvío de la ENTRADA de una función (jmp a la nuestra) + el trampolín con sus primeros bytes */
+static BYTE *cf_desviar_entrada(DWORD va, const BYTE *fab, int n, void *nuestra)
+{
+    BYTE *p = CF12V(va);
+    if (memcmp(p, fab, n)) { apuntar("  [cofres12] ⛔ 0x%06X no es la de fábrica", va); return NULL; }
+    BYTE *tr = (BYTE *)VirtualAlloc(NULL, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!tr) return NULL;
+    CopyMemory(tr, p, n);
+    tr[n] = 0xE9;
+    *(int *)(tr + n + 1) = (int)((DWORD)(p + n) - (DWORD)(tr + n + 5));
+    DWORD viejo;
+    VirtualProtect(p, n, PAGE_EXECUTE_READWRITE, &viejo);
+    p[0] = 0xE9;
+    *(int *)(p + 1) = (int)((DWORD)nuestra - (DWORD)(p + 5));
+    for (int i = 5; i < n; i++) p[i] = 0x90;
+    VirtualProtect(p, n, viejo, &viejo);
+    FlushInstructionCache(GetCurrentProcess(), p, n);
+    return tr;
+}
+static void cofres12_pantalla_iniciar(void)
+{
+    int ok = 0;
+    ok += cf_desviar_call(0x57CA02, 0x57B0F0, (void *)cf_r_fondo, 0);
+    ok += cf_desviar_call(0x57CA14, 0x57ACB0, (void *)cf_r_celdas, 1);
+    ok += cf_desviar_call(0x57CA8C, 0x579F60, (void *)cf_r_revelado, 2);
+    ok += cf_desviar_call(0x57CAA5, 0x57B1E0, (void *)cf_r_retratos, 3);
+    ok += cf_desviar_call(0x57CAAC, 0x57A550, (void *)cf_r_marco, 4);
+    ok += cf_desviar_call(0x57CAB9, 0x57C710, (void *)cf_r_flecha, 5);
+    ok += cf_desviar_call(0x57CB2C, 0x57A690, (void *)cf_r_teclas, 6);
+    static const BYTE e_elegir[8] = { 0x83, 0xEC, 0x24, 0xA1, 0x70, 0xB2, 0x91, 0x00 };
+    static const BYTE e_dest[7] = { 0x83, 0xEC, 0x20, 0x53, 0x56, 0x8B, 0xF1 };
+    g_cf_tramp_elegir = cf_desviar_entrada(0x57CEE0, e_elegir, 8, (void *)cf_u_elegir);
+    g_cf_tramp_destinos = cf_desviar_entrada(0x579C20, e_dest, 7, (void *)cf_u_destinos);
+    apuntar("  [cofres12] ★ la pantalla de 12 cofres: %d de 7 dibujos + elegir %s + destinos %s", ok,
+            g_cf_tramp_elegir ? "sí" : "NO", g_cf_tramp_destinos ? "sí" : "NO");
+}
+
 static void cofres12_iniciar(void)
 {
     char ini[MAX_PATH], s[256];
@@ -141,17 +660,13 @@ static void cofres12_iniciar(void)
     g_cf12_base = (BYTE *)GetModuleHandleA(NULL);
     g_cf12_cajas12 = GetPrivateProfileIntA("cofres12", "cajas12", 0, ini);
     gorila12_iniciar();
-    /* la grilla: columnas × filas, centrada en la de fábrica (x 0, y −20); paso en x y en y (la de fábrica: 220 y 120) */
-    int cols = GetPrivateProfileIntA("cofres12", "columnas", 4, ini);
-    int dx = GetPrivateProfileIntA("cofres12", "paso_x", 200, ini);
-    int dy = GetPrivateProfileIntA("cofres12", "paso_y", 110, ini);
-    int cy = GetPrivateProfileIntA("cofres12", "centro_y", -20, ini);
-    if (cols < 1 || cols > 12) cols = 4;
-    int filas = (12 + cols - 1) / cols;
+    g_cf12_doce12 = g_cf12_cajas12;
+    g_cf12_cara_zoom = GetPrivateProfileIntA("cofres12", "cara_zoom", 150, ini);
+    if (g_cf12_cara_zoom < 50 || g_cf12_cara_zoom > 400) g_cf12_cara_zoom = 150;
+    /* ★ 04-dic: la grilla de la pantalla de 12 (2×6): el centro de cada celda (cf_r_celdas) en coordenadas 3D */
     for (int k = 0; k < 12; k++) {
-        int c = k % cols, f = k / cols;
-        g_cf12_pos[k][0] = (float)((c - (cols - 1) / 2.0) * dx);
-        g_cf12_pos[k][1] = (float)(cy + ((filas - 1) / 2.0 - f) * dy);
+        g_cf12_pos[k][0] = CF_COL_X(k % 6) + CF_COL_W / 2.0f - CF_CENTRO_X;
+        g_cf12_pos[k][1] = CF_CENTRO_Y - (CF_CELDA_Y(k / 6) + CF_CELDA_H / 2.0f);
     }
     static const BYTE e_pos[15] = { 0xD9, 0x44, 0xF4, 0x48, 0xD9, 0x9C, 0x24, 0xD8, 0x00, 0x00, 0x00, 0xD9, 0x44, 0xF4, 0x4C };
     static const BYTE e_fin[9] = { 0x83, 0xFE, 0x06, 0x0F, 0x82, 0x03, 0xFF, 0xFF, 0xFF };   /* cmp esi,6 · jb 0x57E0F7 */
@@ -208,5 +723,7 @@ static void cofres12_iniciar(void)
             apuntar("  [cofres12] ⚠ la fila del gorila (0x56812B) no es la esperada: con 12 queda sin datos");
     }
     wsprintfA(s, "%d,%d … %d,%d", (int)g_cf12_pos[0][0], (int)g_cf12_pos[0][1], (int)g_cf12_pos[11][0], (int)g_cf12_pos[11][1]);
-    apuntar("  [cofres12] ★ la pantalla de premios del cooperativo: 12 cajas en la sala de 12 (%d columnas, de %s)", cols, s);
+    apuntar("  [cofres12] ★ la pantalla de premios del cooperativo: %s (2×6, de %s)",
+            g_cf12_cajas12 ? "12 cajas en la sala de 12" : "APAGADA ([cofres12] cajas12=0: 6 cajas)", s);
+    cofres12_pantalla_iniciar();
 }

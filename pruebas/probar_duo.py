@@ -357,6 +357,112 @@ ok([LC.clave_ff10f(k) for k in range(12)] == [0, 1, 2, 3, 4, 5, 0x7F, 7, 8, 9, 1
 _claves = [LC.clave_ff10f(k) for k in range(12)]
 ok(6 not in _claves and len(set(_claves)) == 12, "⟲ ninguna clave es 6 (el disparador) y no se pisan entre sí (12 en el mapa)")
 
+print("§17 los cofres del cooperativo de 12: eligen DE A DOS (arriba y abajo de la misma columna), un solo revelado")
+
+
+class _Conn:
+    def __init__(self, slot):
+        self.room_slot, self.usn, self.cerrado, self.rx = slot, 900000 + slot, False, []
+
+    def send_ff55(self, cmd, data, name=""):
+        self.rx.append(bytes(data))
+
+
+def _ronda12(doce):
+    """Una ronda de cofres de 12 asientos con 3 humanos: el 1.º y el 7.º de la fila (misma columna) y el 2.º, con un
+    NPC de pareja. Devuelve (los 3 humanos, lo que pasó)."""
+    _bk = (LC.COOP_DOCE_CAJAS, LC._orden_de_la_sala, LC.GORILA_TOPE_APERTURA, LC.CHASE_NPC_RITMO, LC.CHASE_NPC_REALISTA)
+    LC.COOP_DOCE_CAJAS, LC.GORILA_TOPE_APERTURA, LC.CHASE_NPC_RITMO, LC.CHASE_NPC_REALISTA = doce, 0, 0, False
+    rid = sala(doce=True)
+    A, B, C = _Conn(0), _Conn(7), _Conn(3)
+    fila = [(0, A), (3, C), (1, None), (2, None), (4, None), (5, None),
+            (7, B), (6, None), (8, None), (9, None), (10, None), (11, None)]
+    if not doce:                                          # la de 6: el 7.º no existe (el tablero tiene 6)
+        fila = fila[:6]
+    LC._orden_de_la_sala = lambda r, d: [x for x in fila]
+    vivos = [A, B, C]
+    with salas._mesa_lock:
+        LC.CARRERAS[rid] = {}
+        premios = LC._tablero_de_la_sala(LC.CARRERAS[rid], rid)
+        ab = LC.CARRERAS[rid].setdefault("cajas_abiertas", {})
+    paso = {}
+    LC._avanzar_turno(rid, vivos, premios, ab)
+    paso["inicio"] = [list(c.rx) for c in (A, B, C)]
+    ab[0] = 5
+    LC._avanzar_turno(rid, vivos, premios, ab)            # abrió el de arriba: el de abajo sigue eligiendo
+    paso["a_abrio"] = [len(c.rx) for c in (A, B, C)]
+    if doce:
+        ab[7] = 2
+    LC._avanzar_turno(rid, vivos, premios, ab)            # abrieron los dos: le toca a la columna 2 (C + un NPC)
+    paso["col2"] = [m for m in C.rx if m[0] == 3][-1:]
+    ab[3] = next(i for i in range(len(premios)) if i not in ab.values())
+    LC._avanzar_turno(rid, vivos, premios, ab)            # C abrió: el resto son NPC hasta el revelado
+    LC._avanzar_turno(rid, vivos, premios, ab)            # ⟲ y otra vez (el otro de la pareja, en el mismo instante)
+    paso["sub6"] = [m for m in A.rx if m[0] == 6]
+    paso["sub3_mira"] = [m[1] for m in C.rx if m[0] == 3]
+    paso["abiertas"] = dict(ab)
+    with salas._mesa_lock:
+        salas.OCUPACION.pop(rid, None)
+        LC.CARRERAS.pop(rid, None)
+    (LC.COOP_DOCE_CAJAS, LC._orden_de_la_sala, LC.GORILA_TOPE_APERTURA, LC.CHASE_NPC_RITMO,
+     LC.CHASE_NPC_REALISTA) = _bk
+    return paso
+
+
+_p = _ronda12(True)
+ok(_p["inicio"] == [[bytes([3, 0])], [bytes([3, 7])], [bytes([3, 0])]],
+   f"arranca la columna 1: el 1.º y el 7.º reciben SU turno, el resto mira al 1.º ({_p['inicio']})")
+ok(_p["a_abrio"] == [1, 1, 1], f"abre el de arriba: nadie recibe otro turno (al de abajo no se le reinician los 6 s) ({_p['a_abrio']})")
+ok(_p["col2"] == [bytes([3, 3])], f"abren los dos: la columna 2, el 2.º elige con su NPC de pareja ({_p['col2']})")
+ok(len(_p["sub6"]) == 1 and _p["sub6"][0][1] == 12 and len(_p["abiertas"]) == 12 and len(set(_p["abiertas"].values())) == 12,
+   f"abren los 12 (12 cajas distintas) y hay UN solo revelado con 12 ({len(_p['sub6'])} sub6)")
+ok(_p["sub3_mira"][:2] == [0, 3], f"el que mira ve las columnas en orden ({_p['sub3_mira']})")
+_q = _ronda12(False)
+ok(_q["inicio"][1] == [bytes([3, 0])] and _q["sub6"] and _q["sub6"][0][1] == 6 and len(_q["abiertas"]) == 6,
+   f"⟲ sin COOP_DOCE_CAJAS: de a uno (el 7.º mira el turno del 1.º) y 6 cajas ({_q['inicio'][1]})")
+ok(len(_q["sub6"]) == 2, f"⟲ y el camino de 6, que no tiene la guarda, con dos llamadas a la vez revela DOS veces "
+   f"({len(_q['sub6'])}): por eso la de 12 (dos eligiendo juntos) la necesita")
+
+
+
+def _carrera12():
+    """⛔ lo medido en el espejo el 04-dic: NPC con temporizador (CHASE_NPC_RITMO) y los dos humanos de una pareja
+    abriendo en el MISMO instante. El revelado tiene que salir DESPUÉS de los `sub 5` de todos los NPC."""
+    import time as _t
+    _bk = (LC.COOP_DOCE_CAJAS, LC._orden_de_la_sala, LC.GORILA_TOPE_APERTURA, LC.CHASE_NPC_RITMO, LC.CHASE_NPC_REALISTA)
+    LC.COOP_DOCE_CAJAS, LC.GORILA_TOPE_APERTURA, LC.CHASE_NPC_RITMO, LC.CHASE_NPC_REALISTA = True, 0, 0.05, False
+    rid = sala(doce=True)
+    A, B = _Conn(2), _Conn(8)
+    fila = [(0, None), (1, None), (2, A), (3, None), (4, None), (5, None),
+            (6, None), (7, None), (8, B), (9, None), (10, None), (11, None)]
+    LC._orden_de_la_sala = lambda r, d: [x for x in fila]
+    with salas._mesa_lock:
+        LC.CARRERAS[rid] = {}
+        premios = LC._tablero_de_la_sala(LC.CARRERAS[rid], rid)
+        ab = LC.CARRERAS[rid].setdefault("cajas_abiertas", {})
+    LC._avanzar_turno(rid, [A, B], premios, ab)
+    _t.sleep(0.4)                                          # las columnas 1 y 2 (NPC) abren con su temporizador
+    ab[2], ab[8] = [i for i in range(12) if i not in ab.values()][:2]
+    LC._avanzar_turno(rid, [A, B], premios, ab)            # los dos humanos, en el mismo instante
+    LC._avanzar_turno(rid, [A, B], premios, ab)
+    pend = sum(1 for m in A.rx if m[0] == 5)
+    _t.sleep(1.0)
+    sub5 = [i for i, m in enumerate(A.rx) if m[0] == 5]
+    sub6 = [i for i, m in enumerate(A.rx) if m[0] == 6]
+    with salas._mesa_lock:
+        salas.OCUPACION.pop(rid, None)
+        LC.CARRERAS.pop(rid, None)
+    (LC.COOP_DOCE_CAJAS, LC._orden_de_la_sala, LC.GORILA_TOPE_APERTURA, LC.CHASE_NPC_RITMO,
+     LC.CHASE_NPC_REALISTA) = _bk
+    return pend, sub5, sub6
+
+
+_pend, _s5, _s6 = _carrera12()
+ok(len(_s5) == 10 and len(_s6) == 1 and _s6[0] > max(_s5),
+   f"NPC con temporizador + la pareja abriendo junta: los 10 `sub 5` de los NPC y DESPUÉS un solo revelado "
+   f"({len(_s5)} sub5, {len(_s6)} sub6)")
+ok(_pend < 10, f"⟲ y la prueba sí arma la carrera: cuando abrió la pareja, quedaban NPC sin su `sub 5` ({_pend} de 10)")
+
 salas.poner_duo(r6, False)
 ok(salas.equipos_fijos(r6) is None and salas.equipo_de(r6, 1) == 1 and salas.equipo_de(r6, 3) == 2,
    "⟲ apagar el dúo: la sala vuelve a 3 contra 3")
