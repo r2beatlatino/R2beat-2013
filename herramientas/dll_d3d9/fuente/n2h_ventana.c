@@ -64,7 +64,6 @@ enum { L_LETRA = 1, L_TEMA, L_IND_LETRA, L_IDIOMA, L_CUENTA, L_CANAL, L_COD, L_F
 #define N2_TRAMOS 12                       /* ★ 26-nov: las filas de la pestaña Tramos (antes 6; se ven de a 6) */
 enum { B_CHAT_VACIAR = 40, B_E_REINICIAR, B_E_GUARDAR, B_E_BORRAR_TODO, B_E_BORRAR0, B_E_MOVER0 = B_E_BORRAR0 + N2_TRAMOS,
        B_E_MAPA = B_E_MOVER0 + 4, B_E_TR_PAG };
-enum { B_N2_DS_CALIBRAR = 230, B_N2_DS_CANCELAR, B_N2_DS_CERO };   /* ★ 02-dic: el tiempo de respuesta */
 enum { L_TRAMO_VEL = 20 };
 /* ★ Entreno y Tramos (n2h_entreno.c): lo que muestra y guarda la ventana */
 enum { E_TK_VEL, E_TK_MENOS, E_TK_MAS, E_TK_BUCLE, E_TK_A, E_TK_B, E_TK_REIN, E_TK_TRAMOS, E_TK_MARCA, E_TK_MOVER0, E_TK_N = E_TK_MOVER0 + 4 };
@@ -407,16 +406,6 @@ static void n2_maquetar(void)
         }
     }
     n2_chk(8, 94, 270, 20, NULL, O_TECLADO, 0);
-    /* ★ 02-dic: el tiempo de respuesta (herramienta.c, ht_ds_*) */
-    n2_lienzo(1);
-    n2_grupo(L"Tiempo de respuesta", 350, 136);
-    n2_chk_b(8, 20, 274, 20, L"Ajustar el tiempo de respuesta", &g_ht_ds_activo);
-    n2_slider(6, 46, 210, 24, 7);
-    n2_lbl(220, 47, 62, 23, NULL, N2_TEXTO, N2_IZQ); g_n2l[g_n2nl - 1].dyn = g_ht_ds_txt;
-    n2_boton(8, 76, 128, 24, L"Calibrar solo", B_N2_DS_CALIBRAR);
-    n2_boton(142, 76, 66, 24, L"Cancelar", B_N2_DS_CANCELAR);
-    n2_boton(214, 76, 68, 24, L"En 0", B_N2_DS_CERO);
-    n2_lbl(8, 104, 274, 28, NULL, N2_SUAVE, N2_PARR); g_n2l[g_n2nl - 1].dyn = g_ht_ds_estado;
 
     /* ── ★ Entreno (n2h_entreno.c: el motor de práctica de Ñ2Hock, adentro) — Form1.Training.cs ── */
     n2_lienzo(2);
@@ -759,7 +748,6 @@ static void n2_slider_rango(int ref, int *mn, int *mx, int *v)
     else if (ref == 4) { *mn = 60; *mx = 100; *v = g_n2_opac; }
     else if (ref == 5) { *mn = 16; *mx = 120; *v = g_n2i.tam; }
     else if (ref == 6) { *mn = 3; *mx = 50; *v = g_n2i.dura / 100; }
-    else if (ref == 7) { *mn = -16; *mx = 16; *v = g_ht_desfase / 5; }   /* ★ 02-dic: tiempo de respuesta, de a 5 ms */
     else { *mn = 50; *mx = 150; *v = g_e.vel_pct; }
 }
 static void n2_fondo_componer(void);
@@ -780,7 +768,6 @@ static void n2_slider_poner(int ref, int v)
     else if (ref == 4) { g_n2_opac = v; n2_opacidad_aplicar(); }
     else if (ref == 5) { g_n2i.tam = v; }
     else if (ref == 6) { g_n2i.dura = v * 100; }
-    else if (ref == 7) { g_ht_desfase = v * 5; ht_ds_texto(); }
     else if (ref == 2) { g_e.vel_pct = (v + 2) / 5 * 5; ne_velocidad_poner(g_e.vel_pct); n2_e_textos(); }
     else return;
     ht_refrescar();
@@ -1042,17 +1029,10 @@ static LRESULT CALLBACK n2_wndproc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         break;
     case WM_TIMER:
         ht_tick();
-        {   /* ★ 02-dic: lo que avisa «Calibrar solo» desde el hilo del juego */
-            LONG c = InterlockedExchange(&g_ht_ds_cambio, 0);
-            if (c) { n2_sincronizar(); if (c == 2) ht_pedir_guardar(); }
-        }
         n2_apodo_tick();
         n2_chat_tick();
         n2_capa_tick();
         n2_e_tick();
-        return 0;
-    case WM_HT_TECLA:                                     /* ★ 02-dic: atajos al instante */
-        ht_atajos();
         return 0;
     case WM_HT_MOSTRAR:
         g_ht_apagada = 0;
@@ -2175,8 +2155,6 @@ static void n2_per_guardar(HT_BUF *x, const char *eol)
         wsprintfA(u, "%d", g_mra_dx); ht_buf_poner(x, "mira_x", u, eol);   /* ★ 29-nov */
         wsprintfA(u, "%d", g_mra_dy); ht_buf_poner(x, "mira_y", u, eol);
         wsprintfA(u, "%d", g_mra_auto); ht_buf_poner(x, "mira_auto", u, eol);
-        wsprintfA(u, "%d", g_ht_desfase); ht_buf_poner(x, "tiempo_respuesta", u, eol);   /* ★ 02-dic */
-        wsprintfA(u, "%d", g_ht_ds_activo); ht_buf_poner(x, "tiempo_respuesta_activo", u, eol);
         wsprintfA(u, "%d", g_bo_aura_pct); ht_buf_poner(x, "booster_aura", u, eol);   /* ★ 28-nov */
         wsprintfA(u, "%d", g_bo_anim_pct); ht_buf_poner(x, "booster_anim", u, eol);
         wsprintfA(u, "%d", g_bo_brillo); ht_buf_poner(x, "booster_brillo", u, eol);
@@ -2568,9 +2546,6 @@ static void n2_per_comando(int ref)
         nc_vaciar();
         break;
     case B_E_REINICIAR: ne_bucle_reiniciar(); break;
-    case B_N2_DS_CALIBRAR: ht_ds_calibrar(1); break;
-    case B_N2_DS_CANCELAR: ht_ds_calibrar(0); break;
-    case B_N2_DS_CERO: g_ht_desfase = 0; ht_ds_texto(); ht_refrescar(); ht_pedir_guardar(); break;
     case B_E_MAPA: n2m_abrir(); break;
     case B_E_GUARDAR:
         n2_e_leer_cajas();
