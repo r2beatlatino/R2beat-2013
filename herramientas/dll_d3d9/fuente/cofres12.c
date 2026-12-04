@@ -254,6 +254,7 @@ static float cf_zde(void *img, int n)          /* la profundidad (+0x10) que tie
     if (!img || n >= cf_ncuadros(img)) return 0.1f;
     return *(float *)(*(BYTE **)((BYTE *)img + 0x18) + n * 0x50 + 0x10);
 }
+static void cf_hoja(void);
 static void cf_registrar(BYTE *t)
 {
     F_CF_REC rec = (F_CF_REC)CFV(0x64EC40);
@@ -281,6 +282,12 @@ static void cf_registrar(BYTE *t)
         g_cf_reg_s3 = s3;
         g_cf_reg_n3 = cf_ncuadros(s3);
     }
+    cf_hoja();
+}
+static int g_cf_k_mg[2];
+static void cf_hoja(void)
+{
+    F_CF_REC rec = (F_CF_REC)CFV(0x64EC40);
     if (g_cf_hoja_ok == 0) {
         g_cf_hoja_ok = -1;
         ((F_CF_CREAR)CFV(0x64E560))(g_cf_hoja);
@@ -293,6 +300,8 @@ static void cf_registrar(BYTE *t)
             g_cf_k_insig[i] = rec(g_cf_hoja, 0, 0, CF12_INSIG[i][0], CF12_INSIG[i][1], CF12_INSIG[i][2], CF12_INSIG[i][3], 0.1f);
             g_cf_k_tecla[i] = rec(g_cf_hoja, 0, 0, CF12_TECLA[i][0], CF12_TECLA[i][1], CF12_TECLA[i][2], CF12_TECLA[i][3], 0.1f);
         }
+        for (int i = 0; i < 2; i++)
+            g_cf_k_mg[i] = rec(g_cf_hoja, 0, 0, CF12_MG[i][0], CF12_MG[i][1], CF12_MG[i][2], CF12_MG[i][3], 0.1f);
         g_cf_hoja_ok = 1;
     }
 }
@@ -648,6 +657,93 @@ static void cofres12_pantalla_iniciar(void)
             g_cf_tramp_elegir ? "sí" : "NO", g_cf_tramp_destinos ? "sí" : "NO");
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+ * ★ 04-dic · LOS DOS MINIJUEGOS DEL GORILA CON 12 (Eñeños: «el cartel 12 casillas» · «tiene que ser para ambos
+ *   minijuegos, son 2»). Los dos (cGroupMiniGameRepeatKey: apretar rápido · cGroupMiniGameTiming: la cuerda) ponen los
+ *   nombres en Text_name1..6 del .rui y dibujan la O / X de cada asiento en un bucle de 6 sobre una grilla de 3×2
+ *   (0x56FF03..0x57006D y 0x570CEE..0x570E3E: x = X0 + 0x4D + 123·(i%3), y por i/3). Con 12, del 7.º en adelante no
+ *   aparecía nadie. ⇒ En la sala de 12 el bucle es nuestro: la caja de nombres de 3×4 (de la hoja, hecha con las celdas
+ *   de fábrica comprimidas) encima de la de 3×2, los 12 nombres y, a la izquierda de cada uno, su O / X (los mismos
+ *   cuadros 0xC / 0xD, achicados). La lista de resultados es la de fábrica (un map asiento → puntaje; el asiento 6 llega
+ *   con la clave 0x7F: lobby_carrera.clave_ff10f). Lo que está antes y después del bucle (la barra, el tiempo) no cambia.
+ * ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════ */
+typedef BYTE *(TCK *F_MG_BUSCAR)(void *mapa, void *out, const BYTE *clave);              /* 0x4E67E0 */
+typedef BYTE  (TCK *F_MG_ACIERTO)(void *o, int valor);  /* vt+0x2C = 0x570680 (puntaje ≥ 70), ret 4 — ⛔ UN argumento: el
+                                                          *   `push 0` de fábrica de antes es el 4.º del dibujo de después */
+typedef const char *(TCK *F_MG_NOMBRE)(void *u, int slot);                               /* 0x44F070 */
+static int g_mg12 = 1;                                                                   /* [cofres12] minijuego12 */
+static int g_mg12_avisos = 0;
+static const short MG_CELDA_X[3] = { 8, 130, 253 };                                      /* en la caja: el borde izq. */
+#define MG_CELDA_W 117
+
+static int __cdecl mg12_dibujar(BYTE *o, int tipo)
+{
+    if (g_gr_sala != 12 || !g_mg12 || !o) return 0;
+    cf_hoja();
+    if (g_cf_hoja_ok != 1) return 0;
+    int X0 = *(int *)(o + (tipo ? 0x24 : 0xC0)), Y0 = *(int *)(o + (tipo ? 0x28 : 0xC4));
+    BYTE *mapa = o + (tipo ? 0x40 : 0xCC);
+    void *marcas = *(void **)(o + (tipo ? 0x1C : 0xB8));
+    void *cabeza = *(void **)(mapa + 0x18);
+    int bx = X0 + CF12_MG_EN[tipo][0], by = Y0 + CF12_MG_EN[tipo][1];
+    cf_dib(g_cf_hoja, g_cf_k_mg[tipo], bx, by, 0, 0, -1);
+    void *yo = *(void **)CF12V(0x931660);
+    int miasiento = cf_yo();
+    for (int s = 0; s < 12; s++) {
+        int x = bx + MG_CELDA_X[s % 3], y = by + 7 + (CF12_MG_FILA + CF12_MG_HUECO) * (s / 3);
+        const char *nombre = yo ? ((F_MG_NOMBRE)CFV(0x44F070))(yo, s) : NULL;
+        if (!nombre || !*nombre) continue;
+        BYTE clave = (BYTE)(s == 6 ? 0x7F : s), out[8];
+        ((F_MG_BUSCAR)CFV(0x4E67E0))(mapa, out, &clave);
+        BYTE *nodo = *(BYTE **)(out + 4);
+        if (nodo && nodo != cabeza) {
+            BYTE bien = ((F_MG_ACIERTO)(*(void ***)o)[0x2C / 4])(o, nodo[0xD]);
+            cf_dib(marcas, bien ? 0xC : 0xD, x + 3, y + 1, 19, 21, -1);
+        }
+        ((F_CF_TXT)CFV(0x63AA70))(*(void **)CF12V(0x93149C), x + MG_CELDA_W / 2 + 9, y + 4,
+                                  s == miasiento ? (int)0xFF0050C0 : (int)0xFF102030, 0, 0, 0, nombre);
+    }
+    if (g_mg12_avisos++ < 2) apuntar("  [cofres12] el minijuego %s con 12 (3×4)", tipo ? "de la cuerda" : "de apretar rápido");
+    return 1;
+}
+
+/* la cueva: [las instrucciones de antes del bucle (guardan locales que se usan después)] · pushad · push tipo · push esi
+ *   · call mg12_dibujar · add esp,8 · test eax,eax · popad · jnz DESPUÉS · jmp EL_BUCLE */
+static void mg12_cueva(DWORD va, const BYTE *fab, int n, DWORD bucle, DWORD despues, int tipo, const char *que)
+{
+    BYTE *p = CF12V(va);
+    if (memcmp(p, fab, n)) { apuntar("  [cofres12] ⛔ minijuego %s: 0x%06X no es la de fábrica", que, va); return; }
+    BYTE *k = (BYTE *)VirtualAlloc(NULL, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!k) return;
+    int i = 0;
+    CopyMemory(k, fab, n); i = n;
+    k[i++] = 0x60;
+    k[i++] = 0x6A; k[i++] = (BYTE)tipo;
+    k[i++] = 0x56;
+    k[i++] = 0xE8; *(int *)(k + i) = (int)((DWORD)mg12_dibujar - (DWORD)(k + i + 4)); i += 4;
+    k[i++] = 0x83; k[i++] = 0xC4; k[i++] = 0x08;
+    k[i++] = 0x85; k[i++] = 0xC0;
+    k[i++] = 0x61;
+    k[i++] = 0x0F; k[i++] = 0x85; *(int *)(k + i) = (int)((DWORD)CF12V(despues) - (DWORD)(k + i + 4)); i += 4;
+    k[i++] = 0xE9; *(int *)(k + i) = (int)((DWORD)CF12V(bucle) - (DWORD)(k + i + 4)); i += 4;
+    DWORD viejo;
+    VirtualProtect(p, n, PAGE_EXECUTE_READWRITE, &viejo);
+    p[0] = 0xE9;
+    *(int *)(p + 1) = (int)((DWORD)k - (DWORD)(p + 5));
+    for (int j = 5; j < n; j++) p[j] = 0x90;
+    VirtualProtect(p, n, viejo, &viejo);
+    FlushInstructionCache(GetCurrentProcess(), p, n);
+    apuntar("  [cofres12] ★ el minijuego %s: con 12, la grilla de 3×4", que);
+}
+static void minijuego12_iniciar(void)
+{
+    static const BYTE f_rep[20] = { 0x8B, 0x8E, 0xE4, 0x00, 0x00, 0x00, 0x8B, 0x96, 0xCC, 0x00, 0x00, 0x00,
+                                    0x89, 0x4C, 0x24, 0x24, 0x89, 0x54, 0x24, 0x20 };
+    static const BYTE f_tim[14] = { 0x8B, 0x56, 0x58, 0x8B, 0x46, 0x40, 0x89, 0x54, 0x24, 0x1C, 0x89, 0x44, 0x24, 0x18 };
+    mg12_cueva(0x56FF03, f_rep, 20, 0x56FF17, 0x57006D, 0, "de apretar rápido");
+    mg12_cueva(0x570CEE, f_tim, 14, 0x570CFC, 0x570E3E, 1, "de la cuerda");
+}
+
 static void cofres12_iniciar(void)
 {
     char ini[MAX_PATH], s[256];
@@ -661,6 +757,8 @@ static void cofres12_iniciar(void)
     g_cf12_cajas12 = GetPrivateProfileIntA("cofres12", "cajas12", 0, ini);
     gorila12_iniciar();
     g_cf12_doce12 = g_cf12_cajas12;
+    g_mg12 = GetPrivateProfileIntA("cofres12", "minijuego12", 1, ini);
+    if (g_mg12) minijuego12_iniciar();
     g_cf12_cara_zoom = GetPrivateProfileIntA("cofres12", "cara_zoom", 150, ini);
     if (g_cf12_cara_zoom < 50 || g_cf12_cara_zoom > 400) g_cf12_cara_zoom = 150;
     /* ★ 04-dic: la grilla de la pantalla de 12 (2×6): el centro de cada celda (cf_r_celdas) en coordenadas 3D */
