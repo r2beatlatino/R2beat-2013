@@ -1,0 +1,269 @@
+# -*- coding: utf-8 -*-
+"""horario_bonus — el «BONUS TIME» semanal: EXP x2 y RCoin x2 solos, por horario.
+
+★ 03-dic, anonimo03: «un horario automático para toda la semana de eventos x2 de exp y de rcoin», con su planilla
+  `Horario_Bonus_Nenos_Bit_final.xlsx` (39 h de EXP x2, 39 h de RCoin x2, 51 h con algún evento). El horario DE FÁBRICA
+  está en `ajustes.py` (`HORARIO_BONUS`), en hora de Perú (`HORARIO_BONUS_UTC` = −5, sin horario de verano).
+★ 03-dic, anonimo03: «que se cree una ventana para modificar los eventos» → la pestaña «Eventos x2» del tablero
+  (`tablero_antitrampa.py`). Lo que se guarda ahí va a la base (tabla `horario_bonus`, una fila) y MANDA sobre el de
+  fábrica; «Volver al de fábrica» borra la fila.
+
+CÓMO ANDA
+  · Mueve LAS MISMAS perillas que `.rate exp` / `.rate coin` (`ajustes.poner_rate`): nada nuevo en el cobro. Por eso el
+    x2 de una sala se sigue multiplicando encima (evento x2 × sala x2 = x4), como con el `.rate` a mano.
+  · Un reloj (cada `CADA_SEG`) mira qué franja toca. Sólo toca una perilla cuando LO DEL HORARIO cambia para esa
+    perilla: así, un GM que pone `.rate exp 3` en medio de una franja manda hasta que el horario cambie la EXP.
+  · Al arrancar el server pone lo que toca en ese momento: un reinicio en medio de una franja sigue con el bonus.
+  · Cuando algo cambia, se avisa a todos por el chat («Bonus Time: EXP x2 · RCoin x2» / «… terminó»).
+  · Apagado (`activo` = False, desde la ventana o `HORARIO_BONUS_ACTIVO`): el horario dice x1 todo el tiempo.
+"""
+import json
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+
+from . import almacen
+from .registro import log
+
+CADA_SEG = 20
+DIAS = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
+_QUE = {"exp": ("exp",), "rcoin": ("coin",), "coin": ("coin",), "ambos": ("exp", "coin")}
+_ULTIMO = {"exp": None, "coin": None}          # lo que el HORARIO puso la última vez (no lo que hay: el GM lo mueve)
+_CERROJO = threading.Lock()
+_CACHE = {}                                    # "h": el horario vigente ya leído de la base (o de ajustes)
+_hilo = {"vivo": False}
+
+TABLA = """CREATE TABLE IF NOT EXISTS horario_bonus (
+    id INTEGER PRIMARY KEY CHECK (id = 1), datos TEXT NOT NULL, por TEXT, cuando TEXT)"""
+
+
+def _minutos(h):
+    """12 → 720 · "12:30" → 750 · 24 / "24:00" → 1440 (la medianoche del final del día)."""
+    if isinstance(h, str):
+        hh, _, mm = h.partition(":")
+        return int(hh) * 60 + int(mm or 0)
+    return int(round(float(h) * 60))
+
+
+def hora_peru(ahora=None):
+    from .ajustes import HORARIO_BONUS_UTC
+    return datetime.fromtimestamp(time.time() if ahora is None else ahora, tz=timezone.utc) + timedelta(hours=HORARIO_BONUS_UTC)
+
+
+# ── el horario: el de fábrica (ajustes) o el de la ventana (la base) ──────────────────────────────────────────────────
+
+def de_fabrica():
+    from .ajustes import HORARIO_BONUS, HORARIO_BONUS_ACTIVO, HORARIO_BONUS_X
+    return {"activo": bool(HORARIO_BONUS_ACTIVO), "x": float(HORARIO_BONUS_X),
+            "dias": {d: [list(f[:3]) for f in fs] for d, fs in HORARIO_BONUS.items()}}
+
+
+def validar(h):
+    """Revisa un horario {activo, x, dias}. -> (horario limpio, None) o (None, "qué está mal")."""
+    from .ajustes import RATE_MAX
+    if not isinstance(h, dict):
+        return None, "el horario no es un objeto"
+    try:
+        x = float(h.get("x", 2.0))
+    except (TypeError, ValueError):
+        return None, "el multiplicador no es un número"
+    if not 1.0 <= x <= RATE_MAX:
+        return None, f"el multiplicador va de x1 a x{RATE_MAX:g}"
+    dias = h.get("dias")
+    if not isinstance(dias, dict):
+        return None, "faltan los días"
+    limpio = {}
+    for dia, franjas in dias.items():
+        if dia not in DIAS:
+            return None, f"día desconocido {dia!r} (van sin tilde: {', '.join(DIAS)})"
+        if not isinstance(franjas, (list, tuple)):
+            return None, f"{dia}: las franjas no son una lista"
+        fs = []
+        for f in franjas:
+            if not isinstance(f, (list, tuple)) or len(f) < 3:
+                return None, f"{dia}: una franja es (desde, hasta, qué)"
+            try:
+                a, b = _minutos(f[0]), _minutos(f[1])
+            except (TypeError, ValueError):
+                return None, f"{dia}: hora inválida en {list(f)!r}"
+            if not 0 <= a < b <= 1440:
+                return None, f"{dia}: la franja {f[0]}–{f[1]} no va de 0 a 24 o termina antes de empezar"
+            if f[2] not in ("exp", "rcoin", "ambos"):
+                return None, f"{dia}: {f[2]!r} no es exp / rcoin / ambos"
+            fs.append((a, b, f[2], [f[0], f[1], f[2]]))
+        fs.sort()
+        for p, q in zip(fs, fs[1:]):
+            if q[0] < p[1]:
+                return None, f"{dia}: las franjas {p[3][0]}–{p[3][1]} y {q[3][0]}–{q[3][1]} se pisan"
+        limpio[dia] = [f[3] for f in fs]
+    for d in DIAS:
+        limpio.setdefault(d, [])
+    return {"activo": bool(h.get("activo", True)), "x": x, "dias": limpio}, None
+
+
+def _leer_base():
+    with almacen._lock:
+        c = almacen.conectar()
+        c.execute(TABLA)
+        f = c.execute("SELECT datos, por, cuando FROM horario_bonus WHERE id = 1").fetchone()
+    if not f:
+        return None
+    try:
+        h, err = validar(json.loads(f["datos"]))
+    except ValueError:
+        h, err = None, "JSON roto"
+    if err:
+        log("LOBBY", f"  ⚠ horario bonus: el de la base no vale ({err}): uso el de fábrica")
+        return None
+    return {**h, "por": f["por"], "cuando": f["cuando"]}
+
+
+def horario():
+    """El horario vigente: {activo, x, dias, de_fabrica, por, cuando}."""
+    h = _CACHE.get("h")
+    if h is None:
+        b = _leer_base()
+        h = b if b else {**de_fabrica(), "por": None, "cuando": None}
+        h["de_fabrica"] = not b
+        _CACHE["h"] = h
+    return h
+
+
+def guardar(datos, admin):
+    """Lo que manda la ventana. -> (ok, mensaje). Guarda, lo anota en las acciones del tablero y lo aplica YA."""
+    h, err = validar(datos)
+    if err:
+        return False, err
+    with almacen._lock:
+        c = almacen.conectar()
+        c.execute(TABLA)
+        c.execute("INSERT OR REPLACE INTO horario_bonus (id, datos, por, cuando) "
+                  "VALUES (1, ?, ?, datetime('now', 'localtime'))", (json.dumps(h, ensure_ascii=False), str(admin)))
+        c.commit()
+    _CACHE.clear()
+    e, co, a = horas_semanales()
+    resumen_txt = (f"{'activo' if h['activo'] else 'APAGADO'} · x{h['x']:g} · EXP {e:g} h · RCoin {co:g} h · "
+                   f"con evento {a:g} h por semana")
+    almacen.at_accion(admin, "horario_bonus", detalle=resumen_txt)
+    log("LOBBY", f"  🎉 HORARIO BONUS guardado por {admin}: {resumen_txt}")
+    vuelta()
+    return True, "guardado: " + resumen_txt
+
+
+def restablecer(admin):
+    """«Volver al de fábrica»: borra lo de la ventana."""
+    with almacen._lock:
+        c = almacen.conectar()
+        c.execute(TABLA)
+        c.execute("DELETE FROM horario_bonus WHERE id = 1")
+        c.commit()
+    _CACHE.clear()
+    almacen.at_accion(admin, "horario_bonus", detalle="volvió al horario de fábrica (ajustes.py)")
+    log("LOBBY", f"  🎉 HORARIO BONUS: {admin} volvió al de fábrica")
+    vuelta()
+    return True, "volvió al horario de fábrica"
+
+
+# ── el reloj ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def que_toca(ahora=None):
+    """{"exp": x, "coin": x} según el horario, en este momento (1.0 = normal)."""
+    h = horario()
+    r = {"exp": 1.0, "coin": 1.0}
+    if not h["activo"]:
+        return r
+    t = hora_peru(ahora)
+    m = t.hour * 60 + t.minute
+    for desde, hasta, que in h["dias"].get(DIAS[t.weekday()], ()):
+        if _minutos(desde) <= m < _minutos(hasta):
+            for k in _QUE[que]:
+                r[k] = float(h["x"])
+    return r
+
+
+def texto(r):
+    """La línea del chat para lo que toca."""
+    if r["exp"] == 1.0 and r["coin"] == 1.0:
+        return "Bonus Time terminó: EXP y RCoin vuelven a lo normal"
+    if r["exp"] == r["coin"]:
+        return f"Bonus Time: EXP y RCoin x{r['exp']:g}"
+    return "Bonus Time: " + " · ".join(f"{n} x{r[k]:g}" if r[k] != 1.0 else f"{n} normal"
+                                       for k, n in (("exp", "EXP"), ("coin", "RCoin")))
+
+
+def vuelta(ahora=None, avisar=True):
+    """Una mirada del reloj. Devuelve las perillas que movió ({} si nada cambió)."""
+    from .ajustes import poner_rate
+    r = que_toca(ahora)
+    with _CERROJO:
+        movidas = {k: v for k, v in r.items() if _ULTIMO[k] != v}
+        primera = all(v is None for v in _ULTIMO.values())
+        for k, v in movidas.items():
+            poner_rate(k, v)
+            _ULTIMO[k] = v
+    if movidas:
+        log("LOBBY", f"  🎉 HORARIO BONUS: {texto(r)}  ({hora_peru(ahora):%a %H:%M} Perú)")
+        # al arrancar sin bonus no se dice nada: «terminó» sin haber empezado confunde
+        if avisar and not (primera and r["exp"] == 1.0 and r["coin"] == 1.0):
+            from .chat import avisar_a_todos
+            avisar_a_todos(texto(r))
+    return movidas
+
+
+def resumen(ahora=None):
+    """Para `.rate`: qué dice el horario ahora."""
+    if not horario()["activo"]:
+        return "horario bonus: apagado"
+    r = que_toca(ahora)
+    return f"horario bonus ({hora_peru(ahora):%H:%M} Peru): EXP x{r['exp']:g} · RCoin x{r['coin']:g}"
+
+
+def horas_semanales(h=None):
+    """(horas de EXP, horas de RCoin, horas con algo) por semana: para revisar la tabla contra la planilla."""
+    h = h or horario()
+    exp = coin = algo = 0
+    if h["x"] == 1.0:
+        return 0, 0, 0
+    for dia in DIAS:
+        for m in range(0, 1440, 15):
+            ks = set()
+            for desde, hasta, que in h["dias"].get(dia, ()):
+                if _minutos(desde) <= m < _minutos(hasta):
+                    ks.update(_QUE[que])
+            exp += "exp" in ks
+            coin += "coin" in ks
+            algo += bool(ks)
+    return exp / 4, coin / 4, algo / 4
+
+
+def estado(ahora=None):
+    """Lo que muestra la ventana."""
+    h = horario()
+    t = hora_peru(ahora)
+    e, c, a = horas_semanales(h)
+    return {"activo": h["activo"], "x": h["x"], "dias": h["dias"], "de_fabrica": h["de_fabrica"],
+            "por": h["por"], "cuando": h["cuando"], "ahora": que_toca(ahora),
+            "hora": f"{DIAS[t.weekday()]} {t:%H:%M}", "horas": {"exp": e, "rcoin": c, "evento": a}}
+
+
+def arrancar():
+    from .ajustes import HORARIO_BONUS_UTC
+    _h, err = validar(de_fabrica())                                       # un error de tipeo se ve al arrancar
+    assert not err, f"HORARIO_BONUS (ajustes.py): {err}"
+    vuelta()
+    if not _hilo["vivo"]:
+        _hilo["vivo"] = True
+
+        def _bucle():
+            while True:
+                time.sleep(CADA_SEG)
+                try:
+                    vuelta()
+                except Exception as e:                                     # noqa: BLE001
+                    log("LOBBY", f"  ⚠ horario bonus: {e!r}")
+
+        threading.Thread(target=_bucle, daemon=True, name="horario-bonus").start()
+    h = horario()
+    e, c, a = horas_semanales(h)
+    log("MAIN", f"horario bonus: {'activo' if h['activo'] else 'APAGADO'}{' (de fábrica)' if h['de_fabrica'] else ''} · "
+                f"UTC{HORARIO_BONUS_UTC:+d} · por semana EXP {e:g} h · RCoin {c:g} h · con evento {a:g} h")

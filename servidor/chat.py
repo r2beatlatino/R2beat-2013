@@ -1102,7 +1102,8 @@ def comando_chat(st, texto):
             for _k in _r:
                 _l.append(f"{_k}: server x{_r[_k]:g} · sala x{rate_sala_de(_rid, _k):g}"
                           f" -> x{rate_efectivo(_k, _rid):g}")
-            return _l + ["uso: .rate exp 2.0 (server) | .rate sala exp 2.0 | .rate off"]
+            from . import horario_bonus                              # ★ 03-dic: qué dice el horario ahora
+            return _l + [horario_bonus.resumen(), "uso: .rate exp 2.0 (server) | .rate sala exp 2.0 | .rate off"]
         _q = args[0].lower()
 
         # ── la variante POR SALA ───────────────────────────────────────────────────────────

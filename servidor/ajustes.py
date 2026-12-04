@@ -1561,6 +1561,28 @@ def rates():
     """Copia de todos los multiplicadores, para mostrar. ⚠ Copia: que nadie los mueva por afuera."""
     return dict(_RATES)
 
+
+# ★★★ 03-dic · EL HORARIO BONUS («Bonus Time»): EXP x2 y RCoin x2 SOLOS, toda la semana (`horario_bonus.py`).
+#   La planilla de anonimo03 `Horario_Bonus_Nenos_Bit_final.xlsx`: 39 h de EXP x2, 39 h de RCoin x2, 51 h con algún
+#   evento («probar durante dos semanas y ajustar según actividad y economía del servidor»).
+#   Hora de PERÚ (UTC−5). Cada franja: (desde, hasta, qué); `hasta` no entra (12, 14 = de 12:00 a 13:59) y 24 es la
+#   medianoche del final del día. Las horas pueden ser "12:30". qué: "exp" · "rcoin" · "ambos".
+#   Mueve las mismas perillas que `.rate`: un GM puede cambiarlo a mano y manda hasta que el horario cambie esa
+#   perilla. El x2 de una sala se multiplica encima (x4). Sobrevive a un reinicio porque ESTÁ ESCRITO ACÁ.
+#   False = apagado (vuelve a ser sólo `.rate` a mano).
+HORARIO_BONUS_ACTIVO = True
+HORARIO_BONUS_UTC = -5
+HORARIO_BONUS_X = 2.0
+HORARIO_BONUS = {
+    "lunes":     [(12, 14, "exp"),   (19, 21, "rcoin"), (21, 23, "ambos")],
+    "martes":    [(12, 14, "rcoin"), (19, 21, "exp"),   (21, 23, "ambos")],
+    "miercoles": [(12, 14, "exp"),   (19, 21, "rcoin"), (21, 23, "ambos")],
+    "jueves":    [(12, 14, "rcoin"), (19, 21, "exp"),   (21, 23, "ambos")],
+    "viernes":   [(12, 14, "ambos"), (19, 24, "ambos")],
+    "sabado":    [(10, 12, "ambos"), (16, 18, "exp"),   (18, 20, "rcoin"), (20, 24, "ambos")],
+    "domingo":   [(10, 12, "ambos"), (16, 18, "exp"),   (18, 20, "rcoin"), (20, 24, "ambos")],
+}
+
 NPC_IN_ROOM = False                   # ★★ 2026-08-05: las salas nacen VACIAS, como en el CBT. Estuvo en True
                                       #   mientras el NPC era la unica forma de tener un 2º ocupante para reversar
                                       #   el START; con dos jugadores de verdad ese relleno ESTORBA (el invitado
