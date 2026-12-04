@@ -1446,6 +1446,44 @@ def comando_chat(st, texto):
         poner_mapa_sala(_rid, _mp)
         return ["mapa oscuro" if _mp == MAPA_OSCURO else f"mapa {_mp}"]
 
+    if c == "refresh":
+        # ★★ 04-dic · LA SALA CON O SIN REFRESH (`mejoras.py`). Lo elige el ANFITRIÓN para TODOS, como `.oscuro`:
+        #   `off` = cada uno corre con las stats de fábrica del ítem (sin Refresh y SIN las joyas); `on` = con lo suyo.
+        #   La base no se toca: sólo cambia lo que se le manda a cada cliente (`0x14A`). La lista de salas marca las
+        #   que lo tienen prendido. ⚠ RESPUESTA CORTA: es el chat del juego.
+        from .mejoras import sincronizar_sala                              # noqa: PLC0415
+        from .salas import conexiones_en_sala, poner_refresh_sala, refresh_de_sala   # noqa: PLC0415
+        _rid = getattr(st, "room_id", None)
+        if not _rid:
+            return ["no estas en una sala"]
+        if not args:
+            return ["sala CON refresh" if refresh_de_sala(_rid) else "sala SIN refresh", "uso: .refresh on | .refresh off"]
+        _duenio = anfitrion_de(_rid)
+        if _duenio is not None and _duenio != getattr(st, "usn", None):
+            return ["solo el anfitrion"]
+        _a = args[0].lower()
+        if _a in ("on", "si", "sí", "1"):
+            _quiero = True
+        elif _a in ("off", "no", "0"):
+            _quiero = False
+        else:
+            return ["uso: .refresh on | .refresh off"]
+        # ⛔ No en plena carrera: cambiarle las stats a alguien a mitad de canción no es justo para nadie.
+        if any(getattr(_c, "en_carrera", False) for _c in conexiones_en_sala(_rid)):
+            return ["espera a que termine la carrera"]
+        poner_refresh_sala(_rid, _quiero)
+        sincronizar_sala(_rid, f"(.refresh {'on' if _quiero else 'off'} en la sala {_rid})")
+        try:
+            from .salas import difundir_roomlist                           # noqa: PLC0415
+            difundir_roomlist()
+        except Exception:                                                  # noqa: BLE001
+            pass
+        log("LOBBY", f"  ★ REFRESH: el anfitrión usn={getattr(st, 'usn', None)} dejó la sala {_rid} "
+                     f"{'CON' if _quiero else 'SIN'} refresh")
+        from .ajustes import REFRESH_AVISO_COLOR as _col_rf                   # noqa: PLC0415
+        avisar_a_la_sala(_rid, "sala CON refresh" if _quiero else "sala SIN refresh (ni joyas)", _col_rf)
+        return []
+
     if c in ("obstaculos", "obstaculo"):
         # ★★ LOS OBSTÁCULOS DE CADA UNO (2026-10-08): corre la pista de la sala con los obstáculos de OTRA.
         #   Lo elige CADA jugador para sí (no el anfitrión para todos): anonimo03, 08-oct. Si no elige, corre con

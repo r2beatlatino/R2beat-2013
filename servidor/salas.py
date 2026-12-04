@@ -175,6 +175,10 @@ DIFICULTAD_SALA = {}                   # roomid -> banda 1..8 elegida por el anf
 #     todos (`lobby_carrera`, el bucle de `_jug24`), así que un mapa por jugador obliga a armarlo
 #     por destinatario. Se puede, pero es otro cambio y el usuario prefirió la versión simple.
 MAPA_SALA = {}                         # roomid -> stage forzado por el anfitrión, para todos
+# ★★ 04-dic · EL REFRESH DE LA SALA (`.refresh on|off`, `mejoras.py`). Lo decide el ANFITRIÓN para TODOS: sin Refresh,
+#   a cada uno se le borran del cliente sus mejoras (Refresh y joyas) mientras está en la sala. Ausente = el default
+#   (`REFRESH_SALA_POR_DEFECTO`). Muere con la sala (`desregistrar_sala`), como el mapa.
+REFRESH_SALA = {}                      # roomid -> bool
 # ★★★ «PD VALOFE» — LA TABLA DE PUNTAJE DE LA SALA (2026-09-14).
 #   El R2Beat moderno (el que publica Valofe) puntúa cada nota un escalón más arriba que el de
 #   2013. La sala puede elegir con cuál de las dos juega: `.pd on` / `.pd off`, y lo decide el
@@ -272,6 +276,39 @@ def mesa_de(rid):
         return dict(OCUPACION.get(rid, {}))
 
 def sentar_jugador(st, rid, slot=None, ocupados_extra=()):
+    """Sienta al jugador (ver `_sentar_jugador`) y, si quedó sentado, le pone o le saca las mejoras según el
+    `.refresh` de la sala (★ 04-dic, `mejoras.sincronizar`). Va FUERA del candado de la mesa: manda paquetes."""
+    slot = _sentar_jugador(st, rid, slot, ocupados_extra)
+    if slot is not None:
+        try:
+            from .mejoras import sincronizar                                 # noqa: PLC0415
+            sincronizar(st, rid, f"(sentado en la sala {rid})")
+        except Exception:                                                    # noqa: BLE001
+            pass
+        _avisar_refresh_al_entrar(st, rid)
+    return slot
+
+
+def _avisar_refresh_al_entrar(st, rid):
+    """★ 04-dic (pedido del usuario): al ENTRAR a una sala con `.refresh on`, una línea de chat que lo dice. Una vez
+    por entrada (cambiar de asiento no la repite) y con un poco de espera: recién sentado, el cliente todavía arma la
+    pantalla de la sala y una línea de chat en ese momento se pierde."""
+    if getattr(st, "refresh_avisado_en", None) == rid:
+        return
+    st.refresh_avisado_en = rid
+    if not refresh_de_sala(rid):
+        return
+    from .ajustes import REFRESH_AVISO_COLOR, REFRESH_AVISO_ESPERA_S, REFRESH_AVISO_SALA   # noqa: PLC0415
+
+    def _decir():
+        if REFRESH_AVISO_SALA and getattr(st, "room_id", None) == rid and refresh_de_sala(rid):
+            avisar_a_uno(st, REFRESH_AVISO_SALA, REFRESH_AVISO_COLOR)
+    t = threading.Timer(REFRESH_AVISO_ESPERA_S, _decir)
+    t.daemon = True
+    t.start()
+
+
+def _sentar_jugador(st, rid, slot=None, ocupados_extra=()):
     """Sienta a este jugador en la sala. `slot=None` = el primero libre. Devuelve el slot o None.
 
     ★ `ocupados_extra` = los slots que ya tienen un NPC. En el CBT los NPC TAMBIÉN cuentan como
@@ -330,6 +367,14 @@ def levantar_jugador(st, olvidar_eleccion=True):
         if olvidar_eleccion:
             ELECCION_JUGADOR.get(rid, {}).pop(getattr(st, "usn", None), None)
     st.room_slot = None
+    # ★ 04-dic: si se va de la sala (no si pasa a mirar), recupera sus mejoras como en el lobby (`mejoras.py`)
+    if olvidar_eleccion:
+        st.refresh_avisado_en = None                                         # la próxima entrada vuelve a avisar
+        try:
+            from .mejoras import sincronizar                                 # noqa: PLC0415
+            sincronizar(st, None, f"(se fue de la sala {rid})")
+        except Exception:                                                    # noqa: BLE001
+            pass
     # ★ (142) se fue de la sala: se baja de la montura (y su pareja, si estaba en la suya), como el 2019
     try:
         from .monturas import al_salir                                     # noqa: PLC0415
@@ -839,6 +884,24 @@ def poner_mapa_sala(rid, mp):
         return MAPA_SALA.get(rid)
 
 
+def refresh_de_sala(rid):
+    """¿La sala corre CON las mejoras (Refresh y joyas)? `None` (no es una sala) = sí, como el lobby."""
+    if rid is None:
+        return True
+    from .ajustes import REFRESH_SALA_POR_DEFECTO                     # noqa: PLC0415
+    with _mesa_lock:
+        return bool(REFRESH_SALA.get(rid, REFRESH_SALA_POR_DEFECTO))
+
+
+def poner_refresh_sala(rid, prendido):
+    """El `.refresh on|off` del anfitrión. Sólo el estado: avisarle a cada cliente es de `mejoras.sincronizar_sala`."""
+    if rid is None:
+        return None
+    with _mesa_lock:
+        REFRESH_SALA[rid] = bool(prendido)
+        return REFRESH_SALA[rid]
+
+
 def pd_valofe_de(rid):
     """¿Esta sala juega con la tabla de puntaje del cliente moderno? Por defecto SÍ.
 
@@ -1072,7 +1135,7 @@ def cola_ff25_jugador(rid, usn):
     return struct.pack("<HB", (ob or 0) & 0xFFFF, grande_de(rid) & 0xFF)
 
 
-def avisar_a_uno(st, texto):
+def avisar_a_uno(st, texto, color=0):
     """Una línea de chat firmada SERVER, **sólo para esta conexión**.
 
     ★ Vive acá y no en `chat.py` porque la usan tres módulos distintos y ya había tres copias del
@@ -1087,7 +1150,10 @@ def avisar_a_uno(st, texto):
     _rb = str(texto).encode("cp1252", "replace")[:0xFF]
     _nk = b"SERVER"
     try:
-        st.send_ff55(0x08, bytes([len(_nk)]) + _nk + bytes([len(_rb)]) + _rb + bytes([2, 0]),
+        # ★ 04-dic: el 2.º byte del final es el COLOR de la línea (índice a la tabla 0x886290 del cliente, 0..8):
+        #   0 gris · 1 amarillo · 2 verde · 3 azul · 4 celeste · 5 gris claro · 6 rosa · 7 lila · 8 naranja.
+        _col = int(color) if 0 <= int(color) <= 8 else 0
+        st.send_ff55(0x08, bytes([len(_nk)]) + _nk + bytes([len(_rb)]) + _rb + bytes([2, _col]),
                      name=f"FF08 aviso {texto!r}")
         return True
     except Exception as e:                                   # noqa: BLE001
@@ -1095,13 +1161,13 @@ def avisar_a_uno(st, texto):
         return False
 
 
-def avisar_a_la_sala(rid, texto):
+def avisar_a_la_sala(rid, texto, color=0):
     """Una línea firmada SERVER a TODOS los de la sala. Devuelve a cuántos llegó.
 
     ★ Vive acá y no en `chat.py` porque ya la usan dos módulos: los comandos y el cambio de modo
       de sala. Cuando algo lo necesitan dos, se mueve; si no, aparece la tercera copia.
     """
-    return sum(bool(avisar_a_uno(CONEXIONES.get(u), texto)) for u in mesa_de(rid).values())
+    return sum(bool(avisar_a_uno(CONEXIONES.get(u), texto, color)) for u in mesa_de(rid).values())
 
 
 def contar_estado_de_sala(st, rid, es_anfitrion=False):
@@ -2734,7 +2800,26 @@ def salas_publicadas(canal=None):
     out += salas_falsas()
     _marcar_campana_en_la_lista(out)
     _marcar_canal_en_la_lista(out)
+    _marcar_refresh_en_la_lista(out)
     return out
+
+
+def _marcar_refresh_en_la_lista(filas):
+    """★ 04-dic: las salas que juegan CON Refresh llevan `REFRESH_MARCA_LISTA` delante del nombre (la lista y la
+    búsqueda son el mismo `FF6E`). Es el paso 1: el ícono de verdad lo va a dibujar la dll.
+    ⚠ Sólo en la COPIA que va al cable (`salas_publicadas` copia cada fila): el nombre guardado no se toca."""
+    from .ajustes import REFRESH_ACTIVO, REFRESH_MARCA_LISTA            # noqa: PLC0415
+    if not REFRESH_ACTIVO or not REFRESH_MARCA_LISTA:
+        return
+    for s in filas:
+        try:
+            _rid = s.get("roomid")
+            if _rid in SALAS_VIVAS and refresh_de_sala(_rid):
+                _n = str(s.get("nombre", "sala"))
+                if not _n.startswith(REFRESH_MARCA_LISTA):
+                    s["nombre"] = REFRESH_MARCA_LISTA + _n
+        except Exception:                                                # noqa: BLE001
+            pass
 
 
 def _marcar_canal_en_la_lista(filas):
@@ -3177,6 +3262,7 @@ def desregistrar_rid(rid):
         SELECCION_SALA.pop(rid, None)            # …y la pista/canción elegidas
         DIFICULTAD_SALA.pop(rid, None)           # …y la dificultad que eligió el anfitrión
         MAPA_SALA.pop(rid, None)                 # …y el mapa forzado con `.oscuro`
+        REFRESH_SALA.pop(rid, None)              # …y el `.refresh` del anfitrión (04-dic)
         PD_VALOFE_SALA.pop(rid, None)            # …y la tabla de puntaje elegida con `.pd`
         ELECCION_JUGADOR.pop(rid, None)          # …y lo que cada uno eligió para sí (pista, obstáculos)
         VICTORIA_SALA.pop(rid, None)             # …y la condición de victoria
