@@ -7,6 +7,9 @@
     R2_TABLERO_ADMINS="ana:clave-larga,beto:otra-clave"   quién entra (clave de 12 caracteres o más). Cada acción queda
                                                  en `antitrampa_acciones` con el nombre de quien la hizo.
 
+★ 03-dic: la pestaña «Eventos x2» edita el HORARIO BONUS (EXP x2 / RCoin x2 solos, `horario_bonus.py`): la grilla de
+la semana, el multiplicador y si está activo. Se guarda en la base y se aplica al instante (queda en «Acciones admin»).
+
 Lo que se ve: jugadores conectados y el estado del antitrampa de cada uno (activo, sin antitrampa, callado, apagado),
 las detecciones en vivo (cada 3 s, sólo lo nuevo), filtros por jugador / categoría / regla / fecha / riesgo / estado,
 el historial de cada cuenta (faltas, suspensión, baneo, eventos, acciones), estadísticas, alertas críticas, el detalle
@@ -242,6 +245,9 @@ class _Manejador(BaseHTTPRequestHandler):
             if url.path == "/api/acciones":
                 from . import almacen
                 return self._json(200, almacen.at_acciones(int(q.get("limite") or 200), cuenta=q.get("cuenta")))
+            if url.path == "/api/horario":                         # ★ 03-dic: la pestaña «Eventos x2»
+                from . import horario_bonus
+                return self._json(200, horario_bonus.estado())
             if url.path == "/api/catalogo":
                 from .ajustes import ANTITRAMPA_CATEGORIAS, ANTITRAMPA_CLASIFICACION, ANTITRAMPA_REGLAS
                 return self._json(200, {"categorias": ANTITRAMPA_CATEGORIAS, "reglas": {
@@ -283,6 +289,17 @@ class _Manejador(BaseHTTPRequestHandler):
             with _sesiones_lock:
                 _sesiones.pop(self._cookie(), None)
             return self._json(200, {"ok": True}, cookie="at_sesion=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")
+        if url.path == "/api/horario":                             # ★ 03-dic: guardar o volver al de fábrica
+            from . import horario_bonus
+            try:
+                if d.get("restablecer"):
+                    ok, msj = horario_bonus.restablecer(s["admin"])
+                else:
+                    ok, msj = horario_bonus.guardar({k: d.get(k) for k in ("activo", "x", "dias")}, s["admin"])
+            except Exception as e:                                     # noqa: BLE001
+                log("TRAMP", f"  ⚠ tablero horario: {e!r}")
+                return self._json(500, {"error": "error interno"})
+            return self._json(200 if ok else 400, {"ok": ok, "mensaje": msj})
         if url.path == "/api/accion":
             try:
                 ok, msj = accion(s["admin"], d)
@@ -349,7 +366,12 @@ dialog::backdrop{background:#000a}.acciones{display:flex;gap:6px;flex-wrap:wrap;
 .titulo{color:var(--a)}.usa{display:inline-block;padding:1px 8px;margin:1px 3px 1px 0;border-radius:6px;font-size:12px;font-weight:600;border:1px solid}
 .usa-trampa{background:#3b1114;border-color:var(--critico);color:#fecaca}.usa-sospecha{background:#33290b;border-color:var(--medio);color:#fde68a}
 .usa-permitido{background:#0f2a1a;border-color:var(--ok);color:#bbf7d0}.usa-info{background:var(--p2);border-color:var(--b);color:var(--s)}
-.usando{margin:8px 0}.usando b{margin-right:6px}#entrar{max-width:340px;margin:12vh auto;display:flex;flex-direction:column;gap:8px}
+.grilla{user-select:none;width:auto}.grilla td,.grilla th{text-align:center;padding:4px 6px;min-width:92px}
+.grilla td.h{color:var(--s);min-width:96px;font-size:12px}.grilla td.c{cursor:crosshair;font-size:12px;color:var(--s)}
+.c-exp{background:#1d4ed8!important;color:#fff!important}.c-rcoin{background:#a16207!important;color:#fff!important}
+.c-ambos{background:#be185d!important;color:#fff!important}.grilla td.ahora{outline:2px solid var(--ok);outline-offset:-2px}
+.pin.on{outline:2px solid var(--t)}.pin.p-exp{border-color:#1d4ed8}.pin.p-rcoin{border-color:#a16207}.pin.p-ambos{border-color:#be185d}
+#h-cambios{color:var(--medio)}.usando{margin:8px 0}.usando b{margin-right:6px}#entrar{max-width:340px;margin:12vh auto;display:flex;flex-direction:column;gap:8px}
 </style></head><body>
 <form id="entrar" class="panel"><h1 class="titulo">Tablero antitrampa</h1>
 <input id="u" placeholder="usuario" autocomplete="username" required>
@@ -359,7 +381,7 @@ dialog::backdrop{background:#000a}.acciones{display:flex;gap:6px;flex-wrap:wrap;
 <header><h1>Antitrampa</h1><nav id="nav">
 <button data-v="vivo" class="on">En vivo</button><button data-v="conectados">Conectados</button>
 <button data-v="eventos">Detecciones</button><button data-v="estad">Estadísticas</button>
-<button data-v="acciones">Acciones admin</button></nav>
+<button data-v="acciones">Acciones admin</button><button data-v="horario">Eventos x2</button></nav>
 <span class="est" id="yo"></span><button class="btn" id="salir">Salir</button><span id="msj"></span></header>
 <main>
 <section id="v-vivo"><div class="tarjetas" id="tarj"></div>
@@ -385,6 +407,16 @@ dialog::backdrop{background:#000a}.acciones{display:flex;gap:6px;flex-wrap:wrap;
 <div class="panel"><b>Por riesgo</b><div id="e-riesgo"></div></div><div class="panel"><b>Por regla</b><div id="e-regla"></div></div>
 <div class="panel"><b>Por día (30)</b><div id="e-dia"></div></div><div class="panel"><b>Por estado de revisión</b><div id="e-estado"></div></div>
 <div class="panel"><b>Por origen</b> <span class="est">servidor = comprobado por el server · cliente = lo declara la dll</span><div id="e-origen"></div></div></div></section>
+<section id="v-horario" class="oculto"><div class="panel"><b>Bonus Time</b> <span id="h-ahora"></span>
+<div class="est" id="h-origen"></div>
+<div class="filtros"><label><input type="checkbox" id="h-activo"> activo</label>
+<label>multiplicador <select id="h-x"></select></label><span class="est">pincel (clic o arrastrar):</span>
+<button class="btn pin p-exp" data-p="exp">EXP</button><button class="btn pin p-rcoin" data-p="rcoin">RCoin</button>
+<button class="btn pin p-ambos on" data-p="ambos">Ambos</button><button class="btn pin" data-p="">Nada</button></div>
+<div class="est" id="h-horas"></div><table class="grilla" id="h-grilla"></table>
+<div class="acciones"><button class="btn verde" id="h-guardar">Guardar</button><button class="btn" id="h-descartar">Descartar cambios</button>
+<button class="btn rojo" id="h-fabrica">Volver al de fábrica</button><span id="h-cambios"></span></div>
+<div class="est">Hora de Perú. Cada casilla es una hora (12:00 = de 12:00 a 12:59). Lo guardado se aplica al instante y se avisa por el chat.</div></div></section>
 <section id="v-acciones" class="oculto"><table><thead><tr><th>Cuándo</th><th>Admin</th><th>Acción</th><th>Cuenta</th><th>Detalle</th></tr></thead>
 <tbody id="acc"></tbody></table></section>
 </main></div>
@@ -425,6 +457,7 @@ async function cargar(){try{
    tr.addEventListener("click",()=>jugador(j.cuenta));t.appendChild(tr)}}
  else if(VISTA==="eventos")buscar();
  else if(VISTA==="estad"){const s=await api("/api/estadisticas");barras("e-cat",s.categoria,CAT);barras("e-riesgo",s.riesgo);barras("e-regla",s.regla);barras("e-dia",s.dia);barras("e-estado",s.estado);barras("e-origen",s.origen)}
+ else if(VISTA==="horario")horario(false);
  else if(VISTA==="acciones"){const d=await api("/api/acciones");const t=$("acc");t.textContent="";for(const a of d)t.appendChild(fila([a.cuando,a.admin,a.accion,a.cuenta,a.detalle]))}
 }catch(e){if(e.message!=="sin sesión")msj("error: "+e.message)}}
 function tarjetas(d){const t=$("tarj");t.textContent="";const c=d.conectados;
@@ -471,6 +504,38 @@ async function jugador(cuenta){if(!cuenta){msj("sin cuenta");return}const d=awai
  const a=el("table");for(const x of d.acciones)a.appendChild(fila([x.cuando,x.admin,x.accion,x.detalle]));c.appendChild(el("h4","Acciones sobre esta cuenta"));c.appendChild(a);
  if(!$("dlg").open)$("dlg").showModal()}
 $("dlg-x").addEventListener("click",()=>$("dlg").close());
+// ★ 03-dic · «Eventos x2»: la grilla de la semana (G[día][hora] = "exp" | "rcoin" | "ambos" | "")
+const DIAS=["lunes","martes","miercoles","jueves","viernes","sabado","domingo"],DNOM=["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"];
+const HNOM={exp:"EXP",rcoin:"RCoin",ambos:"Ambos"};let G=null,HE=null,PINCEL="ambos",PINTA=false,SUCIO=false;
+function hmin(h){if(typeof h==="string"){const p=h.split(":");return (+p[0])*60+(+(p[1]||0))}return Math.round(h*60)}
+function aGrilla(dias){const g={};let medias=false;for(const d of DIAS){g[d]=Array(24).fill("");for(const f of (dias[d]||[])){const a=hmin(f[0]),b=hmin(f[1]);
+ if(a%60||b%60)medias=true;for(let h=0;h<24;h++)if(a<=h*60&&h*60<b)g[d][h]=f[2]}}return [g,medias]}
+function aFranjas(){const out={};for(const d of DIAS){const fs=[];let h=0;while(h<24){const q=G[d][h];if(!q){h++;continue}let k=h;while(k<24&&G[d][k]===q)k++;fs.push([h,k,q]);h=k}out[d]=fs}return out}
+function marcar(s){SUCIO=s;$("h-cambios").textContent=s?"● cambios sin guardar":""}
+function totales(){let e=0,c=0,a=0;for(const d of DIAS)for(const q of G[d]){if(q==="exp"||q==="ambos")e++;if(q==="rcoin"||q==="ambos")c++;if(q)a++}
+ $("h-horas").textContent="Por semana: EXP x"+$("h-x").value+" "+e+" h · RCoin x"+$("h-x").value+" "+c+" h · con evento "+a+" h"}
+function celda(td,q){td.className="c"+(q?" c-"+q:"")+(td.dataset.ahora?" ahora":"");td.textContent=q?HNOM[q]+" x"+$("h-x").value:"—"}
+function pintar(td){const d=td.dataset.d,h=+td.dataset.h;if(G[d][h]===PINCEL)return;G[d][h]=PINCEL;celda(td,PINCEL);marcar(true);totales()}
+function dibujar(){const t=$("h-grilla");t.textContent="";const cab=el("tr");cab.appendChild(el("th","Horario"));for(const n of DNOM)cab.appendChild(el("th",n));t.appendChild(cab);
+ const [hd,hh]=(HE.hora||"").split(" "),hn=parseInt(hh,10);
+ for(let h=0;h<24;h++){const tr=el("tr");tr.appendChild(el("td",String(h).padStart(2,"0")+":00 – "+String((h+1)%24).padStart(2,"0")+":00","h"));
+  for(const d of DIAS){const td=el("td");td.dataset.d=d;td.dataset.h=h;if(d===hd&&h===hn)td.dataset.ahora="1";celda(td,G[d][h]);
+   td.addEventListener("mousedown",ev=>{ev.preventDefault();PINTA=true;pintar(td)});td.addEventListener("mouseover",()=>{if(PINTA)pintar(td)});tr.appendChild(td)}
+  t.appendChild(tr)}totales()}
+document.addEventListener("mouseup",()=>{PINTA=false});
+for(const b of document.querySelectorAll(".pin"))b.addEventListener("click",()=>{PINCEL=b.dataset.p;for(const x of document.querySelectorAll(".pin"))x.classList.toggle("on",x===b)});
+function ahoraTxt(e){const r=e.ahora;return "· Ahora (Perú, "+e.hora+"): "+(r.exp===1&&r.coin===1?"normal":"EXP x"+r.exp+" · RCoin x"+r.coin)+(e.activo?"":" — APAGADO")}
+async function horario(forzar){const e=await api("/api/horario");$("h-ahora").textContent=ahoraTxt(e);if(SUCIO&&!forzar){HE.hora=e.hora;return}HE=e;
+ const [g,medias]=aGrilla(e.dias);G=g;$("h-activo").checked=!!e.activo;const s=$("h-x");s.textContent="";
+ for(const v of [1.5,2,2.5,3,4,5])s.appendChild(new Option("x"+v,String(v)));if(![1.5,2,2.5,3,4,5].includes(e.x))s.appendChild(new Option("x"+e.x,String(e.x)));s.value=String(e.x);
+ $("h-origen").textContent=(e.de_fabrica?"Horario de fábrica (ajustes.py)":"Editado por "+e.por+" el "+e.cuando)+(medias?" · ⚠ tiene medias horas: al guardar se redondean a la hora":"");
+ marcar(false);dibujar()}
+$("h-x").addEventListener("change",()=>{marcar(true);dibujar()});$("h-activo").addEventListener("change",()=>marcar(true));
+$("h-descartar").addEventListener("click",()=>{marcar(false);horario(true)});
+$("h-guardar").addEventListener("click",async()=>{const d=await api("/api/horario",{activo:$("h-activo").checked,x:parseFloat($("h-x").value),dias:aFranjas()});
+ msj((d.ok?"✔ ":"✖ ")+(d.mensaje||d.error));if(d.ok){marcar(false);horario(true)}});
+$("h-fabrica").addEventListener("click",async()=>{if(!confirm("¿Volver al horario de fábrica? Se pierde lo editado en esta ventana."))return;
+ const d=await api("/api/horario",{restablecer:true});msj((d.ok?"✔ ":"✖ ")+(d.mensaje||d.error));if(d.ok){marcar(false);horario(true)}});
 async function iniciar(admin){$("entrar").classList.add("oculto");$("app").classList.remove("oculto");$("yo").textContent=admin;
  const cat=await api("/api/catalogo");CAT=cat.categorias;const s=$("f-categoria");for(const [k,v] of Object.entries(CAT))s.appendChild(new Option(v,k));
  cargar();setInterval(()=>{if(VISTA==="vivo"||VISTA==="conectados")cargar()},3000)}

@@ -48,6 +48,9 @@ jobs:
       - name: códigos de ítem que el cliente puede leer (los miles en 0)
         run: python pruebas/probar_codigos_rearmables.py
 
+      - name: horario bonus (EXP x2 / RCoin x2 solos, la planilla hora por hora)
+        run: python pruebas/probar_horario_bonus.py
+
   docker:
     runs-on: ubuntu-latest
     steps:

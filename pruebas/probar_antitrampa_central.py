@@ -410,6 +410,27 @@ def probar_tablero():
         ok(st == 200 and json.loads(txt)["ok"] and almacen.suspendida_hasta("registro"), "suspender desde el tablero")
         acc = json.loads(pedir("/api/acciones")[1])
         ok(any(a["accion"] == "suspender" and a["admin"] == "ana" for a in acc), "y queda en el registro de acciones")
+        # ★ 03-dic · la pestaña «Eventos x2» (el horario bonus, `horario_bonus.py`)
+        print("  · «Eventos x2» (03-dic):")
+        from servidor import horario_bonus
+        ok("Eventos x2" in pedir("/")[1] and "h-grilla" in pedir("/")[1], "la página tiene la pestaña «Eventos x2»")
+        st, txt, _ = pedir("/api/horario")
+        h = json.loads(txt)
+        ok(st == 200 and h["de_fabrica"] and h["horas"] == {"exp": 39, "rcoin": 39, "evento": 51} and "hora" in h,
+           "GET /api/horario: el de fábrica, con las horas por semana y la hora de Perú")
+        nuevo = {"activo": True, "x": 3, "dias": {"sabado": [[20, 24, "ambos"]]}}
+        ok(pedir("/api/horario", nuevo)[0] == 403 and json.loads(pedir("/api/horario")[1])["de_fabrica"],
+           "revés: guardar sin el token CSRF no se hace")
+        st, txt, _ = pedir("/api/horario", {"x": 2, "dias": {"lunes": [[12, 15, "exp"], [14, 16, "rcoin"]]}}, csrf)
+        ok(st == 400 and "pisan" in json.loads(txt)["mensaje"], "revés: un horario con franjas que se pisan se rechaza y dice por qué")
+        st, txt, _ = pedir("/api/horario", nuevo, csrf)
+        h = json.loads(pedir("/api/horario")[1])
+        ok(st == 200 and not h["de_fabrica"] and h["x"] == 3 and h["por"] == "ana" and h["horas"]["evento"] == 4,
+           "guardar desde el tablero: queda el nuevo y quién lo hizo")
+        ok(any(a["accion"] == "horario_bonus" for a in json.loads(pedir("/api/acciones")[1])), "y queda en «Acciones admin»")
+        st, txt, _ = pedir("/api/horario", {"restablecer": True}, csrf)
+        ok(st == 200 and json.loads(pedir("/api/horario")[1])["de_fabrica"], "«Volver al de fábrica»")
+        horario_bonus._ULTIMO.update({"exp": None, "coin": None})
         st, txt, _ = pedir("/api/estadisticas")
         s = json.loads(txt)
         ok(st == 200 and s["categoria"] and s["riesgo"] and s["dia"], "las estadísticas por categoría, riesgo y día")
