@@ -1759,6 +1759,21 @@ def donar_a_circulo(uid, cid, monto, tope_de, ahora, exp_bruta=None, dinero=None
         return ganada, dinero
 
 
+def sumar_exp_circulo(cid, exp, tope_de):
+    """★ 05-dic: EXP de círculo que NO sale de una donación (la ronda ganada). Con el mismo tope que `donar_a_circulo`:
+    min(exp, TOPE - EXP), 0 en el nivel 10. -> la EXP que entró."""
+    with _lock:
+        c = conectar()
+        c.execute("INSERT OR IGNORE INTO circulo_economia (circulo_id) VALUES (?)", (int(cid),))
+        r = c.execute("SELECT nivel, exp FROM circulo_economia WHERE circulo_id=?", (int(cid),)).fetchone()
+        nivel, actual = max(1, int(r["nivel"] or 1)), int(r["exp"] or 0)
+        ganada = 0 if nivel >= 10 else max(0, min(int(exp), int(tope_de(nivel)) - actual))
+        if ganada:
+            c.execute("UPDATE circulo_economia SET exp=exp+? WHERE circulo_id=?", (ganada, int(cid)))
+            c.commit()
+        return ganada
+
+
 ITEM_CAMPOS = ("clave", "circulo_id", "item", "vence", "estado", "x", "y", "z", "padre", "enganche")
 
 

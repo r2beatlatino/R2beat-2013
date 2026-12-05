@@ -1661,6 +1661,20 @@ def h_21_ff28(st, cmd, data):
                                               bool(_ctx_rec.get("gano_equipo")), _puestos28.get(_r["slot"], 7))
             except Exception as _e_mh:                               # noqa: BLE001
                 log("LOBBY", f"  ⚠ misión de hoy (carrera) usn={_r['usn']}: {_e_mh!r}")
+            # ★ 05-dic: la EXP de CÍRCULO por ronda ganada y la línea «Bonus Time: +… de más · tu círculo +…».
+            try:
+                from . import circulos as _circ_r, horario_bonus as _hb_r
+                from .ajustes import HORARIO_BONUS_COLOR as _col_hb
+                _k_r = _circ_r.ronda_ganada(_r["usn"], _puestos28.get(_r["slot"], 7),
+                                            _ctx_rec.get("gano_equipo") if _es_equipo28 else None,
+                                            len(_todos), bool(_ctx_prof.get("coop")), bool(_r.get("fallo")))
+                _lin_r = _hb_r.linea_de_carrera(_r, _k_r)
+                _cx_r = CONEXIONES.get(_r["usn"])
+                if _lin_r and _cx_r is not None and not getattr(_cx_r, "cerrado", False):
+                    from .salas import avisar_a_uno as _av_r
+                    _av_r(_cx_r, _lin_r, color=_col_hb)
+            except Exception as _e_cr:                               # noqa: BLE001
+                log("LOBBY", f"  ⚠ círculo / bonus (carrera) usn={_r['usn']}: {_e_cr!r}")
             # ★ 15-oct: las MISIONES PUZZLE verifican su FFB2 contra ESTA carrera (no le creen al cliente). `puzzle.py`.
             try:
                 from . import puzzle
@@ -2110,7 +2124,9 @@ def aplicar_rates_de_evento(filas, rid=None):
     rexp = rate_efectivo("exp", rid)
     if rexp != 1.0:
         for r in filas:
-            r["exp"] = max(0, int(int(r.get("exp") or 0) * rexp))
+            _antes = int(r.get("exp") or 0)
+            r["exp"] = max(0, int(_antes * rexp))
+            r.setdefault("bonus_ev", {})["exp"] = r["exp"] - _antes   # ★ 05-dic: lo DE MÁS, para la línea del chat
         log("LOBBY", f"  🎉 RATE: exp x{rexp:g}  (server x{rate_de('exp'):g}"
                      f" · sala x{rate_sala_de(rid, 'exp'):g})")
     rcoin = rate_efectivo("coin", rid)
@@ -2123,7 +2139,9 @@ def aplicar_rates_de_evento(filas, rid=None):
         #   para que el día que alguien pruebe `.rate coin 0.1` y vea 35, sepa por qué.
         for r in filas:
             total = int(r.get("coin") or 0) + FF28_BASECOIN
+            _antes = int(r.get("coin") or 0)
             r["coin"] = max(0, int(total * rcoin) - FF28_BASECOIN)
+            r.setdefault("bonus_ev", {})["coin"] = r["coin"] - _antes   # ★ 05-dic: lo DE MÁS
         log("LOBBY", f"  🎉 RATE: monedas x{rcoin:g}  (server x{rate_de('coin'):g}"
                      f" · sala x{rate_sala_de(rid, 'coin'):g})")
     return filas
