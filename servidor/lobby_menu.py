@@ -176,6 +176,12 @@ def h_00_ff03(st, cmd, data):
         mision_hoy.al_entrar(st)
     except Exception as _e_mh:                                       # noqa: BLE001
         log("LOBBY", f"  ⚠ misión de hoy al entrar: {_e_mh!r}")
+    # ★ 05-dic: si hay un x2 del horario bonus andando, se le dice al que entra. Ver `horario_bonus.py`.
+    try:
+        from . import horario_bonus
+        horario_bonus.al_entrar(st)
+    except Exception as _e_hb:                                       # noqa: BLE001
+        log("LOBBY", f"  ⚠ horario bonus al entrar: {_e_hb!r}")
 
 
 

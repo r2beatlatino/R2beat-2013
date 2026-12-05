@@ -9,6 +9,8 @@ r"""probar_horario_bonus — el «Bonus Time» semanal (`servidor/horario_bonus.
     §5 un reinicio en medio de una franja sigue con el bonus             ⟲ arrancar sin bonus no avisa «terminó»
     §6 el cobro: el x2 del horario dobla la fila y con la sala en x2 da x4
     §7 un error de tipeo (en ajustes o en la ventana) no pasa: días, horas, solapes, multiplicador
+    §9 el aviso al EMPEZAR (05-dic): cartel de sistema del server + línea en color, «hasta las…», y al que entra con el x2 andando
+                                                                 ⟲ al terminar, sin cartel · ⟲ al entrar sin x2, nada
     §8 la ventana: guardar (manda sobre ajustes, queda en la base y en «Acciones admin»), apagar, volver al de fábrica
 
     python pruebas/probar_horario_bonus.py
@@ -75,8 +77,18 @@ def reiniciar():
     ajustes.poner_rate("coin", 1.0)
 
 
-AVISOS = []
-chat.avisar_a_todos = lambda t: AVISOS.append(t) or 3
+AVISOS, CARTELES = [], []
+
+
+def _atrapar(texto_chat, cartel=None):
+    AVISOS.append(texto_chat)
+    if cartel:
+        CARTELES.append(cartel)
+    return 3
+
+
+H_DIFUNDIR = H._difundir
+H._difundir = _atrapar
 
 
 def main():
@@ -101,12 +113,12 @@ def main():
     m = H.vuelta(en(0, 19, 10))
     ok(m.get("coin") == 2.0 and ajustes.rate_de("coin") == 2.0 and ajustes.rate_de("exp") == 1.0,
        "lunes 19:10: RCoin x2 (la perilla del .rate)")
-    ok(AVISOS == ["Bonus Time: EXP normal · RCoin x2"], f"y se avisa a todos ({AVISOS})")
+    ok(AVISOS == ["Bonus Time: EXP normal · RCoin x2 (hasta las 21:00)"], f"y se avisa a todos, con hasta cuándo ({AVISOS})")
     AVISOS.clear()
     ok(H.vuelta(en(0, 20, 50)) == {} and not AVISOS, "revés: dentro de la misma franja no toca nada ni avisa")
     m = H.vuelta(en(0, 21, 0))
     ok(m == {"exp": 2.0} and ajustes.rate_de("exp") == 2.0, "lunes 21:00: se suma la EXP (sólo esa perilla se mueve)")
-    ok(AVISOS == ["Bonus Time: EXP y RCoin x2"], f"«EXP y RCoin x2» ({AVISOS})")
+    ok(AVISOS == ["Bonus Time: EXP y RCoin x2 (hasta las 23:00)"], f"«EXP y RCoin x2 (hasta las 23:00)» ({AVISOS})")
     ok(all(len(t.encode("cp1252")) < 0xFF for t in (H.texto({"exp": 1.0, "coin": 1.0}), H.texto({"exp": 2.0, "coin": 1.0}))),
        "los avisos entran en una línea de chat (cp1252, < 255)")
 
@@ -207,6 +219,62 @@ def main():
     ok(e["ahora"] == {"exp": 2.0, "coin": 2.0} and e["hora"] == "lunes 21:30" and e["horas"]["evento"] == 51,
        f"lo que muestra la ventana ({e['hora']}, {e['horas']})")
     reiniciar()
+
+    print("§9 el aviso al empezar el x2")
+    reiniciar()
+    AVISOS.clear()
+    CARTELES.clear()
+    H.vuelta(en(0, 19, 10))
+    ok(CARTELES == ["¡Empezó el Bonus Time! RCoin x2 hasta las 21:00"], f"empieza: el cartel del server ({CARTELES})")
+    CARTELES.clear()
+    H.vuelta(en(0, 21, 0))
+    ok(CARTELES == ["¡Empezó el Bonus Time! EXP y RCoin x2 hasta las 23:00"], f"se suma la EXP: otro cartel ({CARTELES})")
+    CARTELES.clear()
+    AVISOS.clear()
+    H.vuelta(en(0, 23, 0))
+    ok(not CARTELES and AVISOS == ["Bonus Time terminó: EXP y RCoin vuelven a lo normal"],
+       "revés: al terminar, sólo la línea del chat (sin cartel)")
+    ajustes.HORARIO_BONUS_CARTEL = False
+    H.vuelta(en(1, 12, 0))
+    ok(not CARTELES and AVISOS[-1].startswith("Bonus Time: EXP normal · RCoin x2"), "revés: con el cartel apagado, sólo el chat")
+    ajustes.HORARIO_BONUS_CARTEL = True
+    ok(H.hasta(en(4, 19, 30)) == "00:00" and H.hasta(en(6, 23, 59)) == "00:00", "el viernes de 19 a 24: «hasta las 00:00»")
+    # lo de verdad: la línea en color y el cartel por la red, a cada conectado
+    from servidor import salas
+
+    class Falsa:
+        cerrado = False
+
+        def __init__(self):
+            self.env = []
+
+        def send_ff55(self, cmd, payload, name=None):
+            self.env.append((cmd, bytes(payload)))
+
+    a, b = Falsa(), Falsa()
+    b.cerrado = True
+    antes_con = dict(salas.CONEXIONES)
+    salas.CONEXIONES.clear()
+    salas.CONEXIONES.update({901: a, 902: b})
+    try:
+        n = H_DIFUNDIR("Bonus Time: EXP y RCoin x2 (hasta las 23:00)", "¡Empezó el Bonus Time! EXP y RCoin x2 hasta las 23:00")
+        chat_ = [p for c, p in a.env if c == 0x08]
+        cartel_ = [p for c, p in a.env if c == 0x40]
+        ok(n == 1 and chat_ and chat_[0][-1] == ajustes.HORARIO_BONUS_COLOR, "la línea del chat sale en color (amarillo)")
+        ok(cartel_ and cartel_[0][0] == 0x12 and cartel_[0][1:5] == b"\xff\xff\xff\xff" and cartel_[0][5:14] == b"\x08SERVIDOR"
+           and "¡Empezó".encode("cp1252") in cartel_[0],
+           "y el cartel de SISTEMA del server (FF40 0x12, u32 FFFFFFFF, «SERVIDOR»), no un megáfono del juego")
+        ok(not b.env, "revés: a una conexión cerrada no se le manda nada")
+        a.env.clear()
+        reiniciar()
+        ok(H.al_entrar(a, en(5, 21, 0)) and a.env and b"en curso" in a.env[0][1] and b"23:59" not in a.env[0][1]
+           and b"00:00" in a.env[0][1], "al entrar con el x2 andando: «Bonus Time en curso… (hasta las 00:00)»")
+        a.env.clear()
+        ok(not H.al_entrar(a, en(0, 15, 0)) and not a.env, "revés: al entrar sin x2, nada")
+    finally:
+        salas.CONEXIONES.clear()
+        salas.CONEXIONES.update(antes_con)
+        reiniciar()
 
     print("\ntodo bien" if not FALLAS else f"\n⛔ {len(FALLAS)} fallas")
     return 1 if FALLAS else 0

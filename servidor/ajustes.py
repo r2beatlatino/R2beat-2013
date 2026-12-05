@@ -1575,6 +1575,15 @@ def rates():
 HORARIO_BONUS_ACTIVO = True
 HORARIO_BONUS_UTC = -5
 HORARIO_BONUS_X = 2.0
+#   ★ 05-dic (anonimo03: «que el servidor dé aviso cuando empiece el x2» · «no el megáfono del juego: uno del servidor
+#   propio o de GM»): al EMPEZAR un x2, el CARTEL DE SISTEMA del server arriba de la pantalla de todos: `FF40 [0x12]`
+#   con el u32 en 0xFFFFFFFF (sin ítem: dibuja el título y el texto que mandamos; el mismo de `.cartelgm`, visto en
+#   pantalla el 15-sep). False = sólo el chat.
+#   Y la línea del chat va en color: 0 gris · 1 amarillo · 2 verde · 3 azul · 4 celeste · 6 rosa · 7 lila · 8 naranja.
+HORARIO_BONUS_CARTEL = True
+HORARIO_BONUS_CARTEL_ITEM = 0xFFFFFFFF           # el cartel de sistema (un id de megáfono, 1/2/200, sería el del juego)
+HORARIO_BONUS_CARTEL_TITULO = "SERVIDOR"
+HORARIO_BONUS_COLOR = 1
 HORARIO_BONUS = {
     "lunes":     [(12, 14, "exp"),   (19, 21, "rcoin"), (21, 23, "ambos")],
     "martes":    [(12, 14, "rcoin"), (19, 21, "exp"),   (21, 23, "ambos")],

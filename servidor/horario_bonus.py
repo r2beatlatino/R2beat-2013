@@ -16,6 +16,12 @@ CÓMO ANDA
   · Al arrancar el server pone lo que toca en ese momento: un reinicio en medio de una franja sigue con el bonus.
   · Cuando algo cambia, se avisa a todos por el chat («Bonus Time: EXP x2 · RCoin x2» / «… terminó»).
   · Apagado (`activo` = False, desde la ventana o `HORARIO_BONUS_ACTIVO`): el horario dice x1 todo el tiempo.
+★ 05-dic, anonimo03: «que el servidor dé aviso cuando empiece el x2». La línea gris del chat se perdía. Ahora:
+  · al EMPEZAR (o subir) un x2: el CARTEL DE SISTEMA del server («SERVIDOR», no un megáfono del juego), a todos
+    (`HORARIO_BONUS_CARTEL`),
+    y la línea del chat en color (`HORARIO_BONUS_COLOR`), las dos con hasta qué hora dura;
+  · al cambiar o terminar: sólo la línea en color;
+  · al ENTRAR al juego con un x2 andando: una línea sólo para ése («Bonus Time en curso…»).
 """
 import json
 import threading
@@ -191,11 +197,58 @@ def texto(r):
                                        for k, n in (("exp", "EXP"), ("coin", "RCoin")))
 
 
+def hasta(ahora=None):
+    """«HH:MM» (Perú) en que cambia lo que toca ahora, o None si no cambia en 2 días."""
+    t0 = time.time() if ahora is None else ahora
+    r = que_toca(t0)
+    base = t0 - hora_peru(t0).second                                     # al minuto justo
+    for m in range(1, 2 * 1440 + 1):
+        if que_toca(base + 60 * m) != r:
+            return f"{hora_peru(base + 60 * m):%H:%M}"
+    return None
+
+
+def lo_que_hay(r):
+    """Sólo lo que está en x: «EXP y RCoin x2» · «RCoin x2» · «EXP x3 y RCoin x2»."""
+    act = [(n, r[k]) for k, n in (("exp", "EXP"), ("coin", "RCoin")) if r[k] != 1.0]
+    if len(act) == 2 and act[0][1] == act[1][1]:
+        return f"EXP y RCoin x{act[0][1]:g}"
+    return " y ".join(f"{n} x{v:g}" for n, v in act)
+
+
+def linea(r, ahora=None):
+    """La línea del chat: `texto` y, si hay bonus, hasta cuándo."""
+    h = hasta(ahora) if (r["exp"] != 1.0 or r["coin"] != 1.0) else None
+    return texto(r) + (f" (hasta las {h})" if h else "")
+
+
+def _difundir(texto_chat, cartel=None):
+    """La línea en color a todos y, si `cartel`, el cartel de sistema del server. -> a cuántos llegó."""
+    from .ajustes import HORARIO_BONUS_CARTEL_ITEM, HORARIO_BONUS_CARTEL_TITULO, HORARIO_BONUS_COLOR
+    from .salas import CONEXIONES, avisar_a_uno
+    pk = None
+    if cartel:
+        from .lobby_social import _s2c_cartel_megafono
+        pk = _s2c_cartel_megafono(HORARIO_BONUS_CARTEL_ITEM, HORARIO_BONUS_CARTEL_TITULO, cartel)   # mismo molde
+    n = 0
+    for c in list(CONEXIONES.values()):
+        if c is None or getattr(c, "cerrado", False):
+            continue
+        n += bool(avisar_a_uno(c, texto_chat, color=HORARIO_BONUS_COLOR))
+        if pk is not None:
+            try:
+                c.send_ff55(0x40, pk, name=f"FF40/0x12 cartel de sistema (Bonus Time): {cartel[:40]!r}")
+            except Exception as e:                                         # noqa: BLE001
+                log("LOBBY", f"  ⚠ horario bonus, cartel: {e!r}")
+    return n
+
+
 def vuelta(ahora=None, avisar=True):
     """Una mirada del reloj. Devuelve las perillas que movió ({} si nada cambió)."""
-    from .ajustes import poner_rate
+    from .ajustes import HORARIO_BONUS_CARTEL, poner_rate
     r = que_toca(ahora)
     with _CERROJO:
+        antes = {k: (1.0 if v is None else v) for k, v in _ULTIMO.items()}
         movidas = {k: v for k, v in r.items() if _ULTIMO[k] != v}
         primera = all(v is None for v in _ULTIMO.values())
         for k, v in movidas.items():
@@ -205,9 +258,23 @@ def vuelta(ahora=None, avisar=True):
         log("LOBBY", f"  🎉 HORARIO BONUS: {texto(r)}  ({hora_peru(ahora):%a %H:%M} Perú)")
         # al arrancar sin bonus no se dice nada: «terminó» sin haber empezado confunde
         if avisar and not (primera and r["exp"] == 1.0 and r["coin"] == 1.0):
-            from .chat import avisar_a_todos
-            avisar_a_todos(texto(r))
+            sube = any(r[k] > antes[k] for k in r)                         # empieza (o sube) un x2: el cartel
+            cartel = None
+            if sube and HORARIO_BONUS_CARTEL:
+                h = hasta(ahora)
+                cartel = f"¡Empezó el Bonus Time! {lo_que_hay(r)}" + (f" hasta las {h}" if h else "")
+            _difundir(linea(r, ahora), cartel)
     return movidas
+
+
+def al_entrar(st, ahora=None):
+    """Al entrar al juego (`FF03`) con un x2 andando: se lo dice sólo a ése."""
+    from .ajustes import HORARIO_BONUS_COLOR
+    from .salas import avisar_a_uno
+    r = que_toca(ahora)
+    if r["exp"] == 1.0 and r["coin"] == 1.0:
+        return False
+    return avisar_a_uno(st, linea(r, ahora).replace("Bonus Time:", "Bonus Time en curso:", 1), color=HORARIO_BONUS_COLOR)
 
 
 def resumen(ahora=None):
