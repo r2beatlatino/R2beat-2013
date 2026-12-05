@@ -43,7 +43,7 @@ static void sonido_iniciar(void)
  *   Se anota CADA vez que el juego mueve la música (AIL_set_stream/sample_ms_position) o le cambia la
  *   velocidad (…_playback_rate): de qué ms a qué ms y desde dónde lo llama (las direcciones de código que hay
  *   en la pila). Se engancha en el IAT del exe (0x873510 / 0x873518 / 0x873550 / 0x873554): no toca código.
- *   [sonido] sonda=0 la apaga. */
+ *   [sonido] apagada de fábrica: [sonido] sonda=1 la prende. */
 typedef void (__stdcall *sn_fn2)(void *, int);
 typedef void (__stdcall *sn_fnpos)(void *, int *, int *);
 static sn_fn2 sn_set_stream_pos, sn_set_stream_rate, sn_set_sample_pos, sn_set_sample_rate;
@@ -107,7 +107,7 @@ static void sonido_sonda_iniciar(void)
 {
     char ini[MAX_PATH];
     lstrcpyA(ini, g_carpeta); lstrcatA(ini, "d3d9_proxy.ini");
-    if (!GetPrivateProfileIntA("sonido", "sonda", 1, ini)) return;
+    if (!GetPrivateProfileIntA("sonido", "sonda", 0, ini)) return;
     HMODULE mss = GetModuleHandleA("mss32.dll");
     if (!mss) { apuntar("  [musica] ⛔ sonda: mss32.dll no está cargada"); return; }
     int ok = sn_iat(0x873510, (void *)sn_mi_stream_pos,  (void **)&sn_set_stream_pos, mss)

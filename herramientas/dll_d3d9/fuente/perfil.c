@@ -3,7 +3,7 @@
  *   ¿En qué? Un hilo mira cada ~1 ms dónde está el hilo del juego (Suspend + GetThreadContext + Resume) y cada 10 s de
  *   carrera anota: el reparto por MÓDULO (exe, driver de video, d3d9 de sistema, nuestro dll, Miles…) y las 12 zonas
  *   de 256 bytes más visitadas del exe y de nuestro dll (para ubicar la función). Va hasta 6 informes por partida.
- *   [perfil] activo=0 lo apaga. Incluido después de fluidez.c (usa f_carrera). */
+ *   Apagado de fábrica: [perfil] activo=1 lo prende (sólo para diagnosticar). Incluido después de fluidez.c (usa f_carrera). */
 /* g_pf_hilo (el hilo del juego) lo declara y anota fluidez.c, en la compuerta */
 static HMODULE g_pf_yo = NULL;
 
@@ -139,7 +139,12 @@ static DWORD WINAPI pf_bucle(LPVOID nada)
 {
     (void)nada;
     HANDLE h = NULL; DWORD hid = 0, t0 = 0; int informes = 0;
-    timeBeginPeriod(1);
+    {   /* winmm a mano: la receta de compilar.py no enlaza -lwinmm */
+        typedef UINT (WINAPI *PF_TBP)(UINT);
+        HMODULE w = LoadLibraryA("winmm.dll");
+        PF_TBP tbp = w ? (PF_TBP)(void *)GetProcAddress(w, "timeBeginPeriod") : NULL;
+        if (tbp) tbp(1);
+    }
     for (;;) {
         Sleep(1);
         if (!f_carrera || !g_pf_hilo) { if (pf_total) pf_total = pf_otros = 0, pf_nz = 0; t0 = 0; continue; }
@@ -167,7 +172,7 @@ static void perfil_iniciar(void)
 {
     char ini[MAX_PATH];
     lstrcpyA(ini, g_carpeta); lstrcatA(ini, "d3d9_proxy.ini");
-    if (!GetPrivateProfileIntA("perfil", "activo", 1, ini)) return;
+    if (!GetPrivateProfileIntA("perfil", "activo", 0, ini)) return;
     GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                        (LPCSTR)perfil_iniciar, &g_pf_yo);
     pf_ntdll = GetModuleHandleA("ntdll.dll"); pf_exe = GetModuleHandleA(NULL);

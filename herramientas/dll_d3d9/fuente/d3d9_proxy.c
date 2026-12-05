@@ -2575,7 +2575,7 @@ static int escribir_bytes(DWORD va, const BYTE *espera, const BYTE *nuevo, int n
 /* ★★★ LA FLUIDEZ A CUALQUIER Hz (03-oct-2026): la carrera a la frecuencia del monitor
  *   con la logica en 60. La llama `aplicar_decouple`. Ver fluidez.c. */
 #include "fluidez.c"
-#include "perfil.c"                /* ★ 04-dic: el perfilador de la carrera ([perfil] activo=0) */
+#include "perfil.c"                /* ★ 04-dic: el perfilador de la carrera (apagado; [perfil] activo=1) */
 /* ★★ «R2beat tool» (03-oct-2026): la herramienta del jugador que reemplaza a ToolBit,
  *   con su ventana (F12) y sus opciones en [herramienta]. Ver herramienta.c y
  *   documentacion/R2BEAT_TOOL.md. Va DESPUES de la calculadora: usa `calc_escribiendo`. */
@@ -2912,7 +2912,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD razon, LPVOID reservado)
     /* ★ (98) los canales de Miles: ANTES de que el juego abra el sonido. [sonido] canales=0 lo deja de fábrica. */
     sonido_iniciar();
     sonido_sonda_iniciar();
-    perfil_iniciar();           /* ★ 04-dic: el perfilador de la carrera ([perfil] activo=0) */
+    perfil_iniciar();           /* ★ 04-dic: el perfilador de la carrera (apagado; [perfil] activo=1) */
     /* ★ (99) la caja negra 0x6584E1: «Crear Sala» antes de que el lobby arme su ventana. [ventana_nula] activo=0 lo apaga. */
     ventana_nula_iniciar();
     /* ★ (100) la caja negra 0x684107: la tabla de cuadros de un dibujo sin cargar. [cuadros_nulos] activo=0 lo apaga. */
