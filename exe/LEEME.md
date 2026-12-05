@@ -16,8 +16,8 @@ picker, estilos de texto…). Para sacarla, se borra.
 | `d3d9_caras.ini` | las caras por sexo (sólo sirve si tu cliente tiene esas carpetas de caras) |
 | `antitrampa_pantalla.bmp` | la imagen de la pantalla «Ñ2-AntiCheat» al abrir el juego. Va al lado de la dll (sin ella se dibuja una propia) |
 | `n2hock_piedras/` | ★ 28-nov: 39 piedras para Ñ2Hock · Personalización · Piedras (PNG 256×256, las del ToolBit). La carpeta va **al lado de la dll**, tal cual: Ñ2Hock la lee sola |
-| `rnr_ui_lt_mision_nueva.pak` | ★ 05-dic: las imágenes de la misión 20 «¡Reto de Navidad!»: la tarjeta (`rnr_mission/64.bmp`), la hecha (`64_done.bmp`), la del candado con el temporizador (`64_candado.bmp`) y la intro de Navidad del cooperativo. Va **al lado de `R2Beat.exe`** |
-| `rnr_script_mision_nueva.pak` | ★ 05-dic: el texto de la misión 20 (`rnr_script/mission/64.txt`). Va **al lado de `R2Beat.exe`**. Sin los dos paks la misión sale en la lista pero la tarjeta va sin imagen |
+| `rnr_ui_lt_mision_nueva.pak` | ★ 05-dic: las imágenes de la misión 20 «¡Reto de Navidad!»: la tarjeta (`rnr_mission/64.bmp`), la hecha (`64_done.bmp`), la del candado con el temporizador (`64_candado.bmp`) y la intro de Navidad del cooperativo. ⛔ NO va al repo (los paks del juego no se publican): llega por la LISTA del launcher (la de prueba) |
+| `rnr_script_mision_nueva.pak` | ★ 05-dic: el texto de la misión 20 (`rnr_script/mission/64.txt`). ⛔ NO va al repo: llega por la LISTA del launcher. Sin los dos paks la misión sale en la lista pero la tarjeta va sin imagen |
 
 ⚠ Algunas partes de la dll dibujan cosas que sólo existen en un cliente con contenido agregado (caras,
 monturas, auras). En un cliente de fábrica esas partes no encuentran nada y no hacen nada; lo demás anda.

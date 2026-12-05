@@ -38,7 +38,6 @@ herramientas/importador2013/config.json
 *.dll
 # ★ la única excepción: NUESTRA dll (el fuente está en herramientas/dll_d3d9/)
 !exe/d3d9.dll
-!exe/*_mision_nueva.pak
 
 # Lo que extraer_datos.py saca de TU cliente.
 servidor/shop_lt.txt
