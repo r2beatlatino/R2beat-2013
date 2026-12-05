@@ -549,6 +549,16 @@ static HRESULT WINAPI mi_reset(void *dev, PRESENT_PARAMS *pp)
     *pp = copia;
     hr = g_reset_real(dev, pp);
     marcar_titulo(g_ventana);
+    /* ★ 05-dic (Eñeños, full HD en la pista 87: «el fondo sale cortado»): este camino de vuelta TAMBIÉN cambia la
+     *   resolución (la que pedía el juego) y no recalculaba nada: el cielo se quedaba a la medida del arranque
+     *   (1024x768 → ±16320) y en 1920x1080 salían los bordes negros en TODAS las pistas. */
+    if (hr == 0) {
+        apuntar("  Reset OK (lo que pedía el juego): %dx%d  %s", (int)pp->BackBufferWidth, (int)pp->BackBufferHeight,
+                pp->Windowed ? "en ventana" : "PANTALLA COMPLETA");
+        g_ancho = pp->BackBufferWidth;
+        g_alto = pp->BackBufferHeight;
+        cielo_ajustar(g_ancho, g_alto);
+    }
     return hr;
 }
 
