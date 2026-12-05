@@ -1590,6 +1590,8 @@ HORARIO_BONUS_COLOR = 1
 HORARIO_BONUS_AVISO_ANTES_MIN = 10
 HORARIO_BONUS_RECORDAR_MIN = 10                 # ★ anonimo03: mientras dura un x2, «¡Seguimos en evento x2!…» cada 10 min (0 = nunca)
 HORARIO_BONUS_RECORDAR_CARTEL = False           # el recordatorio también con el cartel «SERVIDOR» (si no, sólo el chat)
+HORARIO_BONUS_RECORDAR_COLOR = 8                # ★ anonimo03: «un color bonito para que sea visible»: naranja, distinto
+#   del amarillo del anuncio. Colores del chat: 1 amarillo · 2 verde · 3 azul · 4 celeste · 6 rosa · 7 lila · 8 naranja
 
 # ★ 05-dic · LA EXP DE CÍRCULO POR RONDA GANADA (anonimo03: «dar un poco más de exp por ronda ganada a los círculos
 #   para que puedan subir… 2000 por círculo, aparte de que donen» · del 1.º al 3.º · con el x2 de la EXP).

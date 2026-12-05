@@ -81,11 +81,12 @@ def reiniciar():
     ajustes.poner_rate("coin", 1.0)
 
 
-AVISOS, CARTELES = [], []
+AVISOS, CARTELES, COLORES = [], [], []
 
 
-def _atrapar(texto_chat, cartel=None):
+def _atrapar(texto_chat, cartel=None, color=None):
     AVISOS.append(texto_chat)
+    COLORES.append(ajustes.HORARIO_BONUS_COLOR if color is None else color)
     if cartel:
         CARTELES.append(cartel)
     return 3
@@ -277,6 +278,9 @@ def main():
            "y el cartel de SISTEMA del server (FF40 0x12, u32 FFFFFFFF, «SERVIDOR»), no un megáfono del juego")
         ok(not b.env, "revés: a una conexión cerrada no se le manda nada")
         a.env.clear()
+        H_DIFUNDIR("¡Seguimos en evento x2! …", None, color=ajustes.HORARIO_BONUS_RECORDAR_COLOR)
+        ok([p[-1] for c, p in a.env] == [8], "★ el paquete del recordatorio lleva el naranja (8) y nada de cartel")
+        a.env.clear()
         reiniciar()
         ok(H.al_entrar(a, en(5, 21, 0)) and a.env and b"en curso" in a.env[0][1] and b"23:59" not in a.env[0][1]
            and b"00:00" in a.env[0][1], "al entrar con el x2 andando: «Bonus Time en curso… (hasta las 00:00)»")
@@ -362,6 +366,8 @@ def main():
     ok(AVISOS[-1] == "¡Seguimos en evento x2! EXP y RCoin x2 · faltan 1 h 50 min para que termine (23:00)",
        f"a los 10 minutos: «¡Seguimos en evento x2! …» ({AVISOS[-1]})")
     ok(len(CARTELES) == 1, "el recordatorio va sólo al chat (sin cartel)")
+    ok(COLORES[-1] == ajustes.HORARIO_BONUS_RECORDAR_COLOR == 8 and COLORES[0] == ajustes.HORARIO_BONUS_COLOR == 1,
+       f"★ el recordatorio en NARANJA (8), el anuncio en amarillo (1) ({COLORES})")
     H.vuelta(en(0, 21, 10, ) + 20)
     H.vuelta(en(0, 21, 15))
     ok(len(AVISOS) == 2, "no se repite antes de otros 10 minutos")
