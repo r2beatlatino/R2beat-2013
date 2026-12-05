@@ -5600,7 +5600,7 @@ ANTITRAMPA_DLL_MD5 = {
     "01088ae98649", "103a74499923", "121850491df7", "162ace604e77", "1c240bb9af3d", "224e0db0d85c", "27fe1389a467",
     "28bf5b3c9329", "2bb451650232", "2f8e5aa4e7fc", "35eb1203bdee", "47083b640a6f", "47981edde78c", "4ab20e47f050",
     "52bffd24bbbe", "5e04c574ffc2", "5f50f055dfeb", "622f817e7398", "8597545c85bb", "916babe83573", "95e11e31304c",
-    "aa6838ceed5b", "c1d6fc43daa2", "cdc93f9cfa97", "f1199558a3f7", "f2f7b4ad3bce", "3538477ed424", "7e60e3e2e1b0", "6392d5936070", "4af5c2e4efbc", "2df15a9f0dfa", "8f72462ab49f", "1b53081a58ca", "faf6646f6e7d", "8e182b97c7ad", "eee7a8d5b5b1", "a410c12e0817", "a29b6b94b64f", "529d9e3593a7", "a38ec4cd8968", "fad942d3a595", "80225d14ca2c", "138db97c1138", "b447f6aecaaf", "be19b3c7e2b4", "b676c85c7973",
+    "aa6838ceed5b", "c1d6fc43daa2", "cdc93f9cfa97", "f1199558a3f7", "f2f7b4ad3bce", "3538477ed424", "7e60e3e2e1b0", "6392d5936070", "4af5c2e4efbc", "2df15a9f0dfa", "8f72462ab49f", "1b53081a58ca", "faf6646f6e7d", "8e182b97c7ad", "eee7a8d5b5b1", "a410c12e0817", "a29b6b94b64f", "529d9e3593a7", "a38ec4cd8968", "fad942d3a595", "80225d14ca2c", "138db97c1138", "b447f6aecaaf", "be19b3c7e2b4", "b676c85c7973", "5bbbe5543a44",
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.
@@ -5970,7 +5970,8 @@ MISION_COOP = {
     # ★ el PERSONAJE de cada ayudante (hero.txt: modelos propios rnr_char/SP/…, como en «Carrera de picnic»,
     #   add_8.txt). Van sin ropa (parts []), igual que un personaje del gacha. None = el del anfitrión.
     "personajes": [130904, 130902, 130906, 130905, 130903],
-    "largada_s": 4,                # ★ casi directo: la sala sólo se ve unos segundos
+    "largada_s": 0.5,              # ★ directo: el START sale a esto de que el cliente YA entró (su FF13); antes 4 s fijos
+    "largada_reserva_s": 8,        # por si el FF13 nunca llega: el START sale igual a los tantos segundos del FF11
     # ★ las canciones: banda de la sala (notas.NOMBRE_BANDA): 5 = Luna (si no alcanza, amplía a Novato Luna).
     #   Sin esto mandaba la licencia del anfitrión (nivel 99 = Sol, muy difícil para la misión).
     "banda": 5,
