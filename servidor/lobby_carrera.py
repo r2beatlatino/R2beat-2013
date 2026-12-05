@@ -20,6 +20,8 @@ from .ajustes import (
     CAMPANA_MONEDA,
     CHASE_CAJA_PREMIOS,
     CHASE_GORILA_CAJAS,
+    COOP_DOCE,
+    COOP_DOCE_CAJAS,
     CHASE_EXPERIMENTAL,
     CHASE_EXP_ACERCA_AL_MEJOR,
     CHASE_EXP_DERROTA,
@@ -84,6 +86,8 @@ from .ajustes import (
     MODE_EQUIPO,
     MODE_RELEVO,
     DOCE_GANA_CON,
+    DUO_GANA_CON,
+    EQUIPO_NOMBRES,
     FF36_COMPOSICION,
     FF36_FALTAN_USUARIOS,
     FF36_RELEVO_1V1,
@@ -1070,20 +1074,24 @@ def h_21_ff28(st, cmd, data):
         _winteam28 = equipo_de(_rid28, _todos[0]["slot"])
     # ★★★ 14-oct · LA SALA DE 12 POR EQUIPOS: gana el PRIMER equipo que mete 3 en la meta (`DOCE_GANA_CON`, anonimo03).
     #   No el del 1.º: «sería injusto sin tomar en cuenta el esfuerzo de los demás». El jefe sigue con la suya (abajo).
-    if (_es_equipo28 and DOCE_GANA_CON and _rid28 is not None and _todos and grande_de(_rid28) == 12
+    # ★ 03-dic · el DÚO (sala de 6 o de 12): gana el 1.º equipo que mete a sus 2 (`DUO_GANA_CON`).
+    from .salas import es_duo as _es_duo28
+    _duo28 = _rid28 is not None and _es_duo28(_rid28)
+    _gana_con28 = DUO_GANA_CON if _duo28 else DOCE_GANA_CON
+    if (_es_equipo28 and _gana_con28 and _rid28 is not None and _todos and (grande_de(_rid28) == 12 or _duo28)
             and not _es_jefe28 and not (getattr(st, "room_mode", 0) & MODE_RELEVO)):
-        _g3, _en3, _meta3 = ganador_por_llegada(_todos, lambda s: equipo_de(_rid28, s), DOCE_GANA_CON)
-        _nom3 = {1: "ROJO", 2: "AZUL", 3: "VERDE", 4: "NARANJA"}     # ★ 15-oct: y los 4 equipos
-        _lleg3 = " ".join({1: "R", 2: "A", 3: "V", 4: "N"}.get(equipo_de(_rid28, _r["slot"]), "?") + str(_r["slot"])
+        _g3, _en3, _meta3 = ganador_por_llegada(_todos, lambda s: equipo_de(_rid28, s), _gana_con28)
+        _nom3 = dict(EQUIPO_NOMBRES)                                 # ★ 15-oct: y los 4 equipos · ★ 03-dic: y los 6
+        _lleg3 = " ".join(EQUIPO_NOMBRES.get(equipo_de(_rid28, _r["slot"]), "?")[0] + str(_r["slot"])
                           for _r in _todos if not _r.get("fallo"))
-        log("LOBBY", f"  ★★★ 12 POR EQUIPOS — la llegada (equipo+asiento): {_lleg3}")
+        log("LOBBY", f"  ★★★ {'DÚO' if _duo28 else '12 POR EQUIPOS'} — la llegada (equipo+asiento): {_lleg3}")
         for _e3 in sorted({equipo_de(_rid28, _r["slot"]) for _r in _todos}):   # todos los que llegaron (asiento + 1 «P»)
             _sl3 = [_r["slot"] for _r in _todos if not _r.get("fallo") and equipo_de(_rid28, _r["slot"]) == _e3]
             log("LOBBY", f"  ★★★   team {_nom3[_e3]} slots {' '.join(str(x) for x in _sl3)} "
                          f"(cartel {' '.join(f'{x + 1}P' for x in _sl3)}) {'WIN' if _e3 == _g3 else 'LOSS'}")
         log("LOBBY", f"  ★★★   gana {_nom3.get(_g3, 'nadie')}"
-                     + (f": metió su {DOCE_GANA_CON}.º en el puesto {_en3}" if _en3 else " (ninguno juntó "
-                        f"{DOCE_GANA_CON}: el que metió más)") + f" · antes habría ganado el del 1.º: {_nom3.get(_winteam28, 'nadie')}")
+                     + (f": metió su {_gana_con28}.º en el puesto {_en3}" if _en3 else " (ninguno juntó "
+                        f"{_gana_con28}: el que metió más)") + f" · antes habría ganado el del 1.º: {_nom3.get(_winteam28, 'nadie')}")
         _winteam28 = _g3
     # ★★★★★ EN EL MODO JEFE NO GANA EL PUESTO 1: GANA EL CAPITÁN QUE CRUZA PRIMERO (2026-09-07).
     #   Es la regla del modo, y el cliente la tiene de su lado: en `0x4FA6A0`, dentro del mismo
@@ -1104,7 +1112,7 @@ def h_21_ff28(st, cmd, data):
             if _prim28 is not None:
                 _winteam28 = equipo_de(_rid28, _prim28["slot"])
                 log("LOBBY", f"  ★★★ JEFE: gana el equipo {_winteam28} — su capitán (slot "
-                             f"{_prim28['slot']}) cruzó primero de los dos. Capitanes: {_caps28}")
+                             f"{_prim28['slot']}) cruzó primero de los {len(_caps28)}. Capitanes: {_caps28}")
             else:
                 log("LOBBY", f"  ⚠ JEFE: ningún capitán terminó ({_caps28}) -> el cartel usa el "
                              f"puesto 1 como en equipo normal (b0={_winteam28})")
@@ -1338,17 +1346,20 @@ def h_21_ff28(st, cmd, data):
     #   a todos", que es exactamente el bug que ya arreglamos para el modo equipo.
     _m1 = _m2 = 0
     _cuatro = None                                   # ★ 14-oct: el marcador de los 4 equipos del relevo de 12
+    _tam28 = 3                                       # ★ 03-dic: el tamaño de los equipos fijos (3, o 2 en el dúo)
     if _es_equipo28 and _rid28 is not None:
-        from .salas import es_cuatro12
+        from .salas import equipos_fijos
+        _f28 = equipos_fijos(_rid28)
         with _mesa_lock:
             _marc = MARCADOR.setdefault(_rid28, {1: 0, 2: 0})
-            for _e4 in (3, 4):
+            for _e4 in range(3, 7):
                 _marc.setdefault(_e4, 0)
-            if _winteam28 in (1, 2, 3, 4):
+            if _winteam28 in range(1, 7):
                 _marc[_winteam28] = min(0xFF, _marc[_winteam28] + 1)
             _m1, _m2 = _marc[1], _marc[2]
-            if es_cuatro12(_rid28):                  # ★ 15-oct: también el equipo de 4
-                _cuatro = [_marc[1], _marc[2], _marc[3], _marc[4]]
+            if _f28:                                 # ★ 15-oct: también el equipo de 4 · ★ 03-dic: y el dúo (3 / 6)
+                _cuatro = [_marc[e] for e in range(1, _f28[0] + 1)]
+                _tam28 = _f28[1]
     body = build_ff28_multi(_filas, _grado, winteam=_winteam28, b1=_m1, b2=_m2)
     _reto28 = False
     # ★★ EL CARTEL DE 12 (11-oct): sus datos van PEGADOS detrás del grado (lo último que lee el juego) y los
@@ -1375,7 +1386,7 @@ def h_21_ff28(st, cmd, data):
                 _ord4 = sorted(_lleg4, key=lambda e: (e != _winteam28, -len(_lleg4[e]), _lleg4[e][-1][0]))
                 for _rk4, _e4 in enumerate(_ord4):
                     for _j4, (_k4, _sl4) in enumerate(_lleg4[_e4]):
-                        _pu4[_sl4] = 3 * _rk4 + _j4 + 1
+                        _pu4[_sl4] = _tam28 * _rk4 + _j4 + 1
                 log("LOBBY", "  ★ EQUIPO DE 4 — el cartel por equipos: " + " · ".join(
                     f"{_e4}:{[_s for _, _s in _lleg4[_e4]]}" for _e4 in _ord4))
             for _r, _pu, _rk in _c12:
@@ -2188,7 +2199,9 @@ def relevo_puede_arrancar(st):
         _por_equipo.setdefault(equipo_de(rid, _s), []).append(_s)
     # ★ 14-oct · EL RELEVO DE 12 (RELEVO_12.md): 4 equipos de 3. anonimo03: «cada equipo debe tener sus 3 jugadores
     #   completos para empezar» y «la partida empieza con al menos 3 o 4 equipos».
-    from .salas import es_relevo12
+    from .salas import es_duo, es_relevo12
+    if es_duo(rid):                                         # ★ 03-dic: el dúo (3 o 6 equipos de 2)
+        return _cuatro_equipos_listos(rid, _por_equipo, "Dúo relevo")
     if es_relevo12(rid):
         return _cuatro_equipos_listos(rid, _por_equipo, "Relevo de 12")
     _e1, _e2 = _por_equipo.get(1, []), _por_equipo.get(2, [])
@@ -2216,9 +2229,15 @@ def relevo_puede_arrancar(st):
 
 def _cuatro_equipos_listos(rid, por_equipo, que):
     """★ 14-oct (relevo de 12) · ★ 15-oct (y el equipo de 4, EQUIPOS_4.md): 4 equipos de 3. anonimo03: «cada equipo debe
-    tener sus 3 jugadores completos para empezar» y «la partida empieza con al menos 3 o 4 equipos». `None` = se puede."""
-    from .ajustes import RELEVO12_EQUIPOS, RELEVO12_POR_EQUIPO, RELEVO12_MIN_EQUIPOS
-    _nom = {1: "rojo", 2: "azul", 3: "verde", 4: "naranja"}
+    tener sus 3 jugadores completos para empezar» y «la partida empieza con al menos 3 o 4 equipos». `None` = se puede.
+    ★ 03-dic · y el DÚO (docs/MODO_DUO.md): n equipos de 2 (3 en la sala de 6, 6 en la de 12); cada equipo con gente,
+    completo (`DUO_POR_EQUIPO`), y al menos `DUO_MIN_EQUIPOS` completos."""
+    from .ajustes import RELEVO12_EQUIPOS, RELEVO12_POR_EQUIPO, RELEVO12_MIN_EQUIPOS, DUO_POR_EQUIPO, DUO_MIN_EQUIPOS
+    from .salas import equipos_fijos
+    _f = equipos_fijos(rid)
+    if _f and _f[1] == DUO_POR_EQUIPO:
+        RELEVO12_EQUIPOS, RELEVO12_POR_EQUIPO, RELEVO12_MIN_EQUIPOS = _f[0], DUO_POR_EQUIPO, DUO_MIN_EQUIPOS
+    _nom = {e: n.lower() for e, n in EQUIPO_NOMBRES.items()}
     _cuantos = {e: len(por_equipo.get(e, [])) for e in range(1, RELEVO12_EQUIPOS + 1)}
     _incompletos = [e for e, n in _cuantos.items() if 0 < n < RELEVO12_POR_EQUIPO]
     _completos = [e for e, n in _cuantos.items() if n == RELEVO12_POR_EQUIPO]
@@ -2239,8 +2258,9 @@ def cuatro_puede_arrancar(st):
     rid = getattr(st, "room_id", None)
     if rid is None or (getattr(st, "room_mode", 0) & MODE_RELEVO) or getattr(st, "room_colab", False):
         return None
-    from .salas import es_cuatro12
-    if not es_cuatro12(rid):
+    from .salas import es_cuatro12, es_duo
+    _duo = es_duo(rid)                                      # ★ 03-dic: el dúo en batalla en equipo (velocidad o ítem)
+    if not (es_cuatro12(rid) or _duo):
         return None
     _mesa = set(mesa_de(rid))
     if CHASE_NPC_REALISTA:
@@ -2248,7 +2268,7 @@ def cuatro_puede_arrancar(st):
     _por_equipo = {}
     for _s in sorted(_mesa):
         _por_equipo.setdefault(equipo_de(rid, _s), []).append(_s)
-    return _cuatro_equipos_listos(rid, _por_equipo, "Equipo de 4")
+    return _cuatro_equipos_listos(rid, _por_equipo, "Dúo" if _duo else "Equipo de 4")
 
 
 def jefe_puede_arrancar(st):
@@ -2285,7 +2305,11 @@ def jefe_puede_arrancar(st):
     rid = getattr(st, "room_id", None)
     if rid is None or not getattr(st, "room_boss", False):
         return None
-    _mesa = mesa_de(rid)
+    _mesa = set(mesa_de(rid))
+    # ★ 03-dic · LOCAL: los NPC que juegan también cuentan (como en `relevo_puede_arrancar`): probando la Batalla de
+    #   Jefes de 12 con `.npc full` el START salía «hay 1 y 1». En prod no hay NPC: cuentan sólo los de verdad.
+    if CHASE_NPC_REALISTA:
+        _mesa |= set(npcs_de(rid) or ())
     _por_equipo = {1: [], 2: []}
     for _s in sorted(_mesa):
         _por_equipo.setdefault(equipo_de(rid, _s), []).append(_s)
@@ -2294,6 +2318,15 @@ def jefe_puede_arrancar(st):
     #   en el disasm (`0x5CE82B cmp al,4 / push 0xCF`). Es el más honesto de los siete que hay: en
     #   la tabla del cliente no existe ningún texto con la palabra "capitán" (en este juego el
     #   capitán se comunica por ÍCONO). El detalle con los números va por chat, aparte.
+    from .salas import equipos_fijos
+    if equipos_fijos(rid):
+        # ★ 03-dic · EL JEFE DE 12 = 4 equipos de 3: como el equipo de 4 (cada equipo completo, 3 o 4 equipos) y ⛔ además
+        #   el rojo y el azul con gente: el init de la carrera (0x4FAB9B) pide SIEMPRE el capitán del 1 y del 2, y un
+        #   equipo sin capitán es el 0xFF que tumba a todos (arriba).
+        if not _e1 or not _e2:
+            return (f"La Batalla de Jefes de 12 necesita al rojo y al azul con gente. Ahora: rojo {len(_e1)}, "
+                    f"azul {len(_e2)}.", FF36_COMPOSICION)
+        return _cuatro_equipos_listos(rid, _por_equipo, "Batalla de Jefes de 12")
     if len(_e1) < JEFE_MIN_POR_EQUIPO or len(_e2) < JEFE_MIN_POR_EQUIPO:
         return (f"La Batalla de Jefes necesita al menos {JEFE_MIN_POR_EQUIPO} por equipo "
                 f"({JEFE_MIN_POR_EQUIPO * 2} en total). Ahora hay {len(_e1)} y {len(_e2)}.",
@@ -2363,6 +2396,21 @@ def coop_puede_arrancar(st):
             FF36_COMPOSICION)
 
 
+FF10F_CLAVE_ASIENTO_6 = 0x7F
+
+
+def clave_ff10f(slot):
+    """La clave del puntaje de un asiento en el FF10F S→C `[clave][puntaje]`.
+
+    ★ 03-dic · EL COOPERATIVO DE 12: el cliente (0x56B590) lee `[06]` como el DISPARADOR («resolver ya», 0x569A40), no
+    como el asiento 6. Con 12, el puntaje del asiento 6 arrancaba la resolución antes de tiempo y nunca entraba a su
+    mapa (el server contaba N puntajes y los clientes N−1: veredictos distintos, como la «ronda fantasma»). La regla del
+    cliente es `aciertos × 2 >= tamaño del mapa` (0x56FA30 / 0x5708C0): cuenta CLAVES, no asientos ⇒ al 6 se lo manda con
+    otra clave (0x7F, fuera de 0..11) y cuenta igual. Lo único que se pierde: el del asiento 6 no ve la animación de su
+    propio resultado (el cliente la prende si la clave == su asiento). El disparador `[06][00]` no se toca."""
+    return FF10F_CLAVE_ASIENTO_6 if slot == 6 else slot & 0xFF
+
+
 def h_30_ff24(st, cmd, data):
     # rama original:  cmd == 36
     antitrampa.al_listo(st)                   # ★ 18-nov: el «iniciar» del anfitrión (auto inicio = siempre igual)
@@ -2400,7 +2448,10 @@ def h_30_ff24(st, cmd, data):
         if _rid_cap is not None:
             reparar_capitanes(_rid_cap)
             _caps24 = capitanes_de(_rid_cap)
-            if len(_caps24) < 2:
+            # ★ 03-dic · con 4 equipos (el jefe de 12): el rojo y el azul SIEMPRE (los pide el init) y cada equipo con gente
+            from .salas import _con_npc_local, equipos_del_jefe
+            _con_gente24 = {equipo_de(_rid_cap, _s) for _s in _con_npc_local(_rid_cap)} & set(equipos_del_jefe(_rid_cap))
+            if 1 not in _caps24 or 2 not in _caps24 or not _con_gente24 <= set(_caps24):
                 # No debería pasar (el guard de arriba ya pidió gente en los dos equipos), pero si
                 # pasa NO se arranca: un equipo sin capitán es exactamente el 0xFF que crashea.
                 rechazar_arranque(st, FF36_COMPOSICION)
@@ -3025,7 +3076,7 @@ def h_38_ff10f(st, cmd, data):
     #   seguí corriendo; la otra instancia dejó de correr pero no recibió cartel" — el
     #   cartel esperaba al que nunca terminaba.
     for _c in _dest10f:
-        _c.send_ff55(0x10F, bytes([_mislot & 0xFF, _score & 0xFF]),
+        _c.send_ff55(0x10F, bytes([clave_ff10f(_mislot), _score & 0xFF]),
                      name=f"FF10F slot={_mislot} score={_score}")
     # ★★★ EL TOKEN DE RONDA — arreglo del 2026-09-02.
     #   ⛔ El guard de antes (`any(chase_disparado)`) NO servía para nada: la misma función
@@ -3114,7 +3165,7 @@ def h_38_ff10f(st, cmd, data):
                     _pt = CHASE_RELLENO_PUNTAJE
                 _pt &= 0xFF
                 for _d in vivos:
-                    _d.send_ff55(0x10F, bytes([_sl & 0xFF, _pt]),
+                    _d.send_ff55(0x10F, bytes([clave_ff10f(_sl), _pt]),
                                  name=f"FF10F slot={_sl} score={_pt} (RELLENO)")
                 if _c is not None:
                     _c.chase_score = _pt
@@ -3395,6 +3446,113 @@ def _revelar_las_cajas(rid, dest, premios, abiertas):
                  f"({len(_rev)} B) a los {len(dest)} de la sala. Cierran solos en ~8 s.")
 
 
+def cajas_doce(rid):
+    """¿Esta sala juega la ronda de cajas de 12? (cooperativo de 12 con `COOP_DOCE_CAJAS`; la d3d9 dibuja los 12)."""
+    return bool(COOP_DOCE and COOP_DOCE_CAJAS and rid is not None and grande_de(rid) == 12)
+
+
+def pares_de_la_fila(fila):
+    """★ 04-dic · LOS DOS TURNOS A LA VEZ del cooperativo de 12 (Eñeños: «1 de cada fila a la vez, los primeros de
+    izquierda de arriba, y abajo, y así barrer hacia la derecha»).
+
+    La pantalla de 12 pone los retratos en el orden de la fila: arriba los 6 primeros, abajo los otros 6. Eligen
+    juntos los de la MISMA COLUMNA: (1.º, 7.º), (2.º, 8.º)… Con menos de 12, la de abajo queda corta y el que no
+    tiene pareja elige solo. Devuelve `[[(slot, conn), …], …]`, una lista por columna."""
+    arriba, abajo = fila[:6], fila[6:]
+    return [[arriba[c]] + ([abajo[c]] if c < len(abajo) else []) for c in range(len(arriba))]
+
+
+def _abrir_npcs(rid, vivos, sls, premios, abiertas):
+    """Los NPC de `sls` eligen su caja (se reserva YA) y la abren JUNTOS, ahora o a `CHASE_NPC_RITMO` segundos.
+
+    ⚠ Juntos y con UN solo `_avanzar_turno` al final: si cada NPC de la pareja tuviera su temporizador, el primero
+      vería la pareja completa (la caja del otro ya está reservada) y pasaría de turno —o revelaría— antes de que
+      saliera el `sub 5` del segundo."""
+    _hechos = []
+    for sl in sls:
+        _libres = [i for i in range(len(premios)) if i not in abiertas.values()]
+        if not _libres:
+            break
+        _bnpc = CHASE_NPC_CAJAS.get(sl) if CHASE_NPC_REALISTA else None
+        if _bnpc is None:
+            _bnpc = _libres[0]
+        elif _bnpc not in _libres:
+            log("LOBBY", f"  ⚠ GORILA: el NPC del slot {sl} tenía pedido el cofre {_bnpc} "
+                         f"(CHASE_NPC_CAJAS) pero ya lo agarraron -> le doy el {_libres[0]}")
+            _bnpc = _libres[0]
+        abiertas[sl] = _bnpc                     # se reserva YA, aunque el `sub 5` salga después
+        _hechos.append((sl, _bnpc))
+    if not _hechos:
+        return
+    # ⛔ 04-dic, medido en el espejo: reservada no es ABIERTA. Mientras su `sub 5` no salió, el NPC queda «pendiente» y su
+    #   pareja no se da por terminada (si no, el otro hilo pasaba de turno y el revelado salía antes de su `sub 5`).
+    with _mesa_lock:
+        CARRERAS.setdefault(rid, {}).setdefault("npc_pendientes", set()).update(sl for sl, _b in _hechos)
+
+    def _abrir():
+        _v = [c for c in vivos if not getattr(c, "cerrado", False)]
+        for sl, bnpc in _hechos:
+            for _d in _v:
+                _d.send_ff55(0x10E, bytes([5, sl & 0xFF, bnpc & 0xFF]),
+                             name=f"FF10E sub=5 el NPC {sl} abre la caja {bnpc}")
+            log("LOBBY", f"  ★ GORILA: el NPC del slot {sl} abre la caja {bnpc}")
+        with _mesa_lock:                         # (recién ahora: ya salieron sus `sub 5`)
+            (CARRERAS.get(rid) or {}).get("npc_pendientes", set()).difference_update(sl for sl, _b in _hechos)
+        _avanzar_turno(rid, _v, premios, abiertas)
+
+    if CHASE_NPC_RITMO and CHASE_NPC_RITMO > 0:
+        _t = threading.Timer(CHASE_NPC_RITMO, _abrir)
+        _t.daemon = True                         # que no impida cerrar el server
+        _t.start()
+    else:
+        _abrir()
+
+
+def _avanzar_par(rid, vivos, premios, abiertas):
+    """`_avanzar_turno` del cooperativo de 12: de a DOS (ver `pares_de_la_fila`). Devuelve False si ya abrieron todos.
+
+    ★ A cada uno de los dos que eligen se le manda el `sub 3` con SU slot (su pantalla le habilita elegir y arranca
+      su auto-elección de 6 s); a los demás, el del de arriba (miran; la d3d9 resalta la columna entera).
+    ⚠ El `sub 3` del par se manda UNA vez (`turno_par` en la sala): si al abrir el NPC de la pareja se lo
+      repitiéramos al humano, le reiniciaría la cuenta de 6 s."""
+    # ⛔ 04-dic, medido: los dos de la pareja abren en el MISMO segundo (dos hilos) ⇒ la decisión entera va bajo el candado
+    with _mesa_lock:
+        _car = CARRERAS.setdefault(rid, {})
+        _pend = _car.setdefault("npc_pendientes", set())
+        _elegido = None
+        for _par in pares_de_la_fila(_orden_de_la_sala(rid, vivos)):
+            _faltan = [(sl, c) for sl, c in _par if sl not in abiertas]
+            if not _faltan:
+                if any(sl in _pend for sl, _c in _par):
+                    return True                  # su NPC ya eligió pero su `sub 5` todavía no salió: se espera
+                continue
+            _clave = tuple(sl for sl, _c in _par)
+            if _car.get("turno_par") == _clave:
+                return True                      # el par sigue eligiendo: se espera, sin repetir nada
+            _car["turno_par"] = _clave
+            _car["turno_caja"] = _faltan[0][0]
+            _elegido = (_clave, _faltan)
+            break
+    if _elegido is None:
+        return False
+    _clave, _faltan = _elegido
+    _mios = {sl for sl, c in _faltan if c is not None}
+    for _d in vivos:
+        _yo = _slot_de(_d)
+        _sl3 = _yo if _yo in _mios else _faltan[0][0]
+        _d.send_ff55(0x10E, bytes([3, _sl3 & 0xFF]),
+                     name=f"FF10E sub=3 turno del par {list(_clave)} ({'el suyo' if _sl3 == _yo else 'mira'})")
+    log("LOBBY", f"  ★ GORILA 12: abrieron {sorted(abiertas)}; eligen juntos {list(_clave)} "
+                 f"(tope {GORILA_TOPE_APERTURA}s).")
+    for sl, c in _faltan:
+        if c is not None:
+            _tope_apertura(rid, sl, c)
+    _npcs = [sl for sl, c in _faltan if c is None]
+    if _npcs:
+        _abrir_npcs(rid, vivos, _npcs, premios, abiertas)
+    return True
+
+
 def _avanzar_turno(rid, dest, premios, abiertas):
     """Le da el turno al siguiente de la fila; si es un NPC lo juega; si no queda nadie, REVELA.
 
@@ -3408,6 +3566,17 @@ def _avanzar_turno(rid, dest, premios, abiertas):
     """
     vivos = [c for c in dest if c is not None and not getattr(c, "cerrado", False)]
     if not vivos:
+        return
+    if cajas_doce(rid):                          # ★ 04-dic: el cooperativo de 12 elige de a dos
+        if not _avanzar_par(rid, vivos, premios, abiertas):
+            # ⛔ Los dos de la pareja pueden abrir en el MISMO instante (dos hilos): los dos verían la fila
+            #   terminada. Revelar dos veces = PAGAR DOS VECES (`0x57D140` acredita cada vez) ⇒ uno solo.
+            with _mesa_lock:
+                _car = CARRERAS.setdefault(rid, {})
+                _otro = _car.get("revelando12")
+                _car["revelando12"] = True
+            if not _otro:
+                _revelar_las_cajas(rid, vivos, premios, abiertas)
         return
     for _sl, _c in _orden_de_la_sala(rid, vivos):
         if _sl in abiertas:
@@ -3507,8 +3676,12 @@ def _tope_apertura(rid, slot, conn):
     _t.start()
 
 
-def _tablero_de_la_sala(car):
-    """El tablero de 6 cajas de ESTA corrida. Se sortea UNA vez y lo comparten todos.
+def _tablero_de_la_sala(car, rid=None):
+    """El tablero de 6 cajas de ESTA corrida (★ 12 en el cooperativo de 12). Se sortea UNA vez y lo comparten todos.
+
+    ★ 03-dic · EL COOPERATIVO DE 12 (Eñeños: «solamente no pagaba el cofre»): el cliente paga una caja sólo si es SUYA
+      y su pantalla tenía 6 ⇒ del 7.º en adelante no cobraba. La d3d9 (cofres12.c) arma 12 cajas en la sala de 12; acá
+      el tablero tiene 12: cada premio dos veces, y el doble de monedas gorila (`COOP_DOCE_CAJAS`).
 
     ⚠ Llamar SIEMPRE con `_mesa_lock` tomado: `car` es la entrada viva de `CARRERAS`.
 
@@ -3523,9 +3696,10 @@ def _tablero_de_la_sala(car):
     _prem = car.get("cajas")
     if _prem:
         return _prem
-    _pares = list(CHASE_CAJA_PREMIOS)
+    _doce = cajas_doce(rid)
+    _pares = list(CHASE_CAJA_PREMIOS) * (2 if _doce else 1)
     random.shuffle(_pares)
-    _cuantas = random.randint(*CHASE_GORILA_CAJAS)
+    _cuantas = random.randint(*CHASE_GORILA_CAJAS) * (2 if _doce else 1)
     _con = set(random.sample(range(len(_pares)), min(_cuantas, len(_pares))))
     _prem = [(_rc, _xp, 1 if _i in _con else 0)
              for _i, (_rc, _xp) in enumerate(_pares)]
@@ -3670,7 +3844,7 @@ def h_39_ff10e(st, cmd, data):
         with _mesa_lock:
             if _rid04 is not None:
                 _car04 = CARRERAS.setdefault(_rid04, {})
-                _premios = _tablero_de_la_sala(_car04)
+                _premios = _tablero_de_la_sala(_car04, _rid04)
                 _abiertas = _car04.setdefault("cajas_abiertas", {})
             else:
                 # Sin sala (un jugador suelto) el estado vive en la conexión, que acá SÍ es la
@@ -3695,15 +3869,20 @@ def h_39_ff10e(st, cmd, data):
         #   nadie queda trabado. (Lo prolijo sería que el tablero tenga tantas cajas como
         #   dibuja la pantalla; eso pide RE de cuántas celdas arma, y hasta saberlo esto es la
         #   red de seguridad.)
-        if _mislot04 not in _abiertas:
-            _libres04 = [i for i in range(len(_premios)) if i not in _abiertas.values()]
-            if _libres04 and (_caja >= len(_premios) or _caja in _abiertas.values()):
-                log("LOBBY", f"  ⚠ FF10E sub=4: el slot {_mislot04} eligió la caja {_caja}, que no "
-                             f"está en el tablero de {len(_premios)} (o ya la abrieron) -> se le "
-                             f"asigna la primera libre ({_libres04[0]}) en vez de dejarlo colgado")
-                _caja = _libres04[0]
-        if _caja < len(_premios) and _mislot04 not in _abiertas:
-            _abiertas[_mislot04] = _caja
+        # ★ 04-dic: elegir y reservar, BAJO EL CANDADO. En el cooperativo de 12 eligen DOS a la vez: sin el candado
+        #   los dos pueden tocar el mismo cofre en el mismo instante y llevárselo los dos.
+        with _mesa_lock:
+            if _mislot04 not in _abiertas:
+                _libres04 = [i for i in range(len(_premios)) if i not in _abiertas.values()]
+                if _libres04 and (_caja >= len(_premios) or _caja in _abiertas.values()):
+                    log("LOBBY", f"  ⚠ FF10E sub=4: el slot {_mislot04} eligió la caja {_caja}, que no "
+                                 f"está en el tablero de {len(_premios)} (o ya la abrieron) -> se le "
+                                 f"asigna la primera libre ({_libres04[0]}) en vez de dejarlo colgado")
+                    _caja = _libres04[0]
+            _toma04 = _caja < len(_premios) and _mislot04 not in _abiertas
+            if _toma04:
+                _abiertas[_mislot04] = _caja
+        if _toma04:
             _rc, _xp, _mg = _premios[_caja]
             # ★ El cliente sólo lo SUMA EN PANTALLA (`0x57D174` hace `[player+0x2D8] = ((v^0x1FEF)
             #   + value) ^ 0x1FEF`). Persistirlo es NUESTRO, o al relogear no existió.
@@ -3824,7 +4003,7 @@ def h_39_ff10e(st, cmd, data):
         _rid10e = getattr(st, "room_id", None)
         with _mesa_lock:
             _car10e = CARRERAS.setdefault(_rid10e, {}) if _rid10e is not None else {}
-            _premios = _tablero_de_la_sala(_car10e) if _rid10e is not None else None
+            _premios = _tablero_de_la_sala(_car10e, _rid10e) if _rid10e is not None else None
             if _premios is None:                      # sin sala: el tablero vive en la conexión
                 _premios = getattr(st, "chase_premios", None)
                 if not _premios:
@@ -3913,6 +4092,12 @@ def h_39_ff10e(st, cmd, data):
                 _tv = (CARRERAS.get(_rid10e) or {}).get("turno_caja") if _rid10e is not None else None
             if _tv is None:
                 _tv = _slot_del_que_mas_aporto(_rid10e, st)
+            if cajas_doce(_rid10e):              # ★ 12: si él es de la pareja que elige, SU turno
+                with _mesa_lock:
+                    _par_v = (CARRERAS.get(_rid10e) or {}).get("turno_par") or ()
+                    _ab_v = (CARRERAS.get(_rid10e) or {}).get("cajas_abiertas") or {}
+                if _slot_de(st) in _par_v and _slot_de(st) not in _ab_v:
+                    _tv = _slot_de(st)
             st.send_ff55(0x10E, bytes([3, _tv & 0xFF]),
                          name=f"FF10E sub=3 turno vigente del slot {_tv} (sólo a él, para su FSM)")
             log("LOBBY", f"  · GORILA: el slot {_slot_de(st)} pidió el tablero con la fila ya en "

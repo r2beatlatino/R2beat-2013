@@ -30,7 +30,23 @@ static int    g_gr_activo = 0;
 static BYTE   g_gr_n = 0;                  /* el campo 3 del FF25 de ESTA carrera (0 = normal) */
 static volatile DWORD g_gr_carreras = 0;   /* sube con cada FF25: el cartel de 12 sabe de qué carrera son sus datos */
 static volatile BYTE g_gr_sala = 0;        /* el 4.º campo de la cola del FF13 (panel_sala.c): 12 = la sala de 12 */
-static volatile BYTE g_gr_equipos = 0;     /* ★ 15-oct: el 5.º campo (panel_sala.c): 4 = la sala de 12 es de 4 EQUIPOS */
+static volatile BYTE g_gr_equipos = 0;     /* ★ 15-oct: el 5.º campo (panel_sala.c): 4 = la sala de 12 es de 4 EQUIPOS
+                                            * ★ 03-dic: 3 / 6 = el DÚO (equipos de 2: la sala de 6 en 3, la de 12 en 6) */
+
+/* ★ 03-dic · LOS EQUIPOS FIJOS (docs/MODO_DUO.md): cuántos equipos tiene la sala que dice el server (3, 4 o 6; 0 = la
+ *   regla de siempre) y de cuántos es cada uno (los asientos / los equipos). El equipo de un asiento = asiento / tamaño. */
+static int gr_equipos_fijos(void)
+{
+    BYTE e = g_gr_equipos;
+    return (e == 3 || e == 4 || e == 6) ? e : 0;
+}
+static int gr_tam_equipo(void)
+{
+    int e = gr_equipos_fijos();
+    if (!e) return 3;
+    return (g_gr_sala == 12 ? 12 : 6) / e;
+}
+static int gr_es_duo(void) { int e = gr_equipos_fijos(); return e == 3 || e == 6; }
 static int    g_gr_forzar = 0;
 static int    g_gr_puesto = 6;             /* lo que está escrito ahora en el exe */
 static double g_gr_mitad = 3.0;            /* los f-op del reparto leen ESTOS (redirigidos al iniciar) */

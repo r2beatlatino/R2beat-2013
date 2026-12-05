@@ -74,14 +74,29 @@ static F_K12_TABLERO g_k12_real[3];
 typedef struct { BYTE slot, puesto, equipo; char apodo[25]; DWORD frame, exp; WORD rank; DWORD pd; BYTE star;
                  WORD combo; DWORD rcoin; } K12_FILA;
 static int      g_k12_modo = 0, g_k12_gana = 0, g_k12_m1 = 0, g_k12_m2 = 0, g_k12_nivel = 0, g_k12_pista = 0;
-static int      g_k12_cuatro = 0, g_k12_m4[4];       /* ★ 14-oct: el relevo de 12 (la cola E4: el marcador de 4) */
+/* ★ 14-oct: el relevo de 12 (la cola E4: el marcador de 4) · ★ 03-dic: g_k12_cuatro = CUÁNTOS equipos (4, o el dúo: 3 / 6
+ *   con la cola «EN»), 0 = la de 2; g_k12_tam = de cuántos es cada uno (3, o 2 en el dúo) */
+static int      g_k12_cuatro = 0, g_k12_m4[6], g_k12_tam = 3;
 #define K12_VERDE 0xFF52CC5C
 #define K12_NARANJA 0xFFFF9A33
-static DWORD k12_color(int e) { return e == 2 ? K12_AZUL : e == 3 ? K12_VERDE : e == 4 ? K12_NARANJA : K12_ROJO; }
-static const char *k12_nombre(int e) { return e == 1 ? "ROJO" : e == 2 ? "AZUL" : e == 3 ? "VERDE" : e == 4 ? "NARANJA" : "-"; }
+#define K12_VIOLETA 0xFFB070F0
+#define K12_AMARILLO_EQ 0xFFFFD83A
+static DWORD k12_color(int e)
+{
+    return e == 2 ? K12_AZUL : e == 3 ? K12_VERDE : e == 4 ? K12_NARANJA : e == 5 ? K12_VIOLETA : e == 6 ? K12_AMARILLO_EQ
+         : K12_ROJO;
+}
+static const char *k12_nombre(int e)
+{
+    return e == 1 ? "ROJO" : e == 2 ? "AZUL" : e == 3 ? "VERDE" : e == 4 ? "NARANJA" : e == 5 ? "VIOLETA"
+         : e == 6 ? "AMARILLO" : "-";
+}
 static WORD     g_k12_cancion = 0;
 static char     g_k12_titulo[64];
 static int      g_k12_n = 0;
+/* ★ 03-dic · el cooperativo de 12: la pantalla de COFRES (0x57DFC0) la dibuja el tablero de fábrica; cuando se arma
+ *   (cofres12.c la anota con la carrera), el nuestro se corre (Eñeños: «la selección de cofres no empezó, sólo el cartel»). */
+static volatile DWORD g_k12_cofres_de = (DWORD)-1;
 static K12_FILA g_k12_f[12];
 static DWORD    g_k12_serie = 0;               /* sube con cada cola leída */
 static DWORD    g_k12_de_carrera = 0xFFFFFFFF; /* el g_gr_carreras de esa cola */
@@ -173,12 +188,21 @@ static void k12_cola(void *flujo)
     for (int i = 0; i < n; i++)
         if (!k12_fila(b, largo, &p, &f[i])) { apuntar("  [cartel12] ⚠ la fila %d no cierra: descarto la cola", i); return; }
     g_k12_cuatro = 0;                                    /* ★ 14-oct: detrás de las filas, opcional, E4 + 4 victorias */
+    g_k12_tam = 3;
+    int salto = 0;
     if (p + 6 <= largo && b[p] == 'E' && b[p + 1] == '4') {
         for (int e = 0; e < 4; e++) g_k12_m4[e] = b[p + 2 + e];
-        g_k12_cuatro = 1;
+        g_k12_cuatro = 4;
+        salto = 6;
+    } else if (p + 3 <= largo && b[p] == 'E' && b[p + 1] == 'N' && (b[p + 2] == 3 || b[p + 2] == 6)
+               && p + 3 + b[p + 2] <= largo) {           /* ★ 03-dic: el DÚO — «EN» · n · n victorias */
+        g_k12_cuatro = b[p + 2];
+        for (int e = 0; e < g_k12_cuatro; e++) g_k12_m4[e] = b[p + 3 + e];
+        g_k12_tam = 2;
+        salto = 3 + g_k12_cuatro;
     }
     {   /* ★ 29-nov: detrás (y del E4, si vino), opcional, «CT» + u16 = el combo total de la canción (el AC del resumen) */
-        int q = p + (g_k12_cuatro ? 6 : 0);
+        int q = p + salto;
         int ct = q + 4 <= largo && b[q] == 'C' && b[q + 1] == 'T';
         g_k12_ctotal = ct ? *(const WORD *)(b + q + 2) : 0;
         /* ★ 03-dic: detrás (de lo que haya venido), opcional, «RM» + u32 = el número del RETO DE MEMORIA (antitrampa.c).
@@ -563,10 +587,11 @@ static void k12_armar(int yo)
         }
     if (g_k12_cuatro) {                                  /* ★ 14-oct · relevo de 12: el MEJOR de cada equipo, 1..4 */
         int k = 0;
-        for (int i = 0; i < n && k < 4; i++) {
+        int paso = g_k12_cuatro > 4 ? 52 : 64;                          /* ★ 03-dic: con 6 equipos, más juntos */
+        for (int i = 0; i < n && k < g_k12_cuatro; i++) {
             const K12_FILA *f = &g_k12_f[ord[i]];
-            if (!f->puesto || (f->puesto - 1) % 3 != 0) continue;           /* el 1.º de su equipo (puestos 1, 4, 7, 10) */
-            double y = 287 + k * 64;
+            if (!f->puesto || (f->puesto - 1) % g_k12_tam != 0) continue;   /* el 1.º de su equipo (puestos 1, 4, 7, 10 · dúo 1, 3, 5…) */
+            double y = 287 + k * paso;
             k12_pegar(K12_PUESTO[k], 18, y);
             k12_texto(K12_PODIO_X, y + 46, 0, g_k12_l16, f->apodo, 118, k12_color(f->equipo), K12_NEGRO, 2);
             k++;
@@ -578,10 +603,12 @@ static void k12_armar(int yo)
         k12_texto(K12_PODIO_X, K12_PODIO_CY[i], 0, g_k12_l16, f->apodo, 118, col, K12_NEGRO, 2);
     }
     if (g_k12_modo && g_k12_cuatro) {                     /* ★ 14-oct · relevo de 12: el ganador y el SCORE de los 4 */
-        for (int e = 0; e < 4; e++) {
+        int ancho = g_k12_cuatro > 4 ? 64 : 92;                         /* ★ 03-dic: 6 equipos en el mismo lugar */
+        for (int e = 0; e < g_k12_cuatro; e++) {
             char s[24];
-            wsprintfA(s, "%s %d", k12_nombre(e + 1), g_k12_m4[e]);
-            k12_texto(K12_MARC_X[0] - 12 + e * 92, K12_MARC_CY, 1, g_k12_l16, s, 0, k12_color(e + 1), K12_NEGRO, 2);
+            if (g_k12_cuatro > 4) wsprintfA(s, "%.3s %d", k12_nombre(e + 1), g_k12_m4[e]);   /* ROJ 1 · AZU 0 … */
+            else wsprintfA(s, "%s %d", k12_nombre(e + 1), g_k12_m4[e]);
+            k12_texto(K12_MARC_X[0] - 12 + e * ancho, K12_MARC_CY, 1, g_k12_l16, s, 0, k12_color(e + 1), K12_NEGRO, 2);
         }
         k12_texto(K12_LEYENDA_X, K12_LEYENDA_CY, 1, g_k12_l10, "SCORE \xB7 victorias de la serie", 0, 0xFFDCE6DC,
                   K12_NEGRO, 1);
@@ -614,6 +641,7 @@ static void k12_armar(int yo)
         const K12_FILA *f = &g_k12_f[ord[k]];
         int y = K12_FILA_Y[k];
         if (!g_k12_modo) K12_PEGAR(K12_P_FILA_GRIS, K12_FILA_X0, y);
+        else if (f->equipo >= 5 && f->equipo <= 6) k12_pegar(K12_FILA_EQ[f->equipo - 1], K12_FILA_X0, y);   /* ★ 03-dic */
         else if (f->equipo == 2) K12_PEGAR(K12_P_FILA_AZUL, K12_FILA_X0, y);
         else if (f->equipo == 3) K12_PEGAR(K12_P_FILA_VERDE, K12_FILA_X0, y);         /* ★ 14-oct: relevo de 12 */
         else if (f->equipo == 4) K12_PEGAR(K12_P_FILA_NARANJA, K12_FILA_X0, y);
@@ -622,10 +650,12 @@ static void k12_armar(int yo)
         if (f->puesto >= 1 && f->puesto <= 12) {
             /* ★ 14-oct · relevo de 12: el puesto DEL EQUIPO — los 3 del que ganó 1ST, los del 2.º 2ND… (anonimo03). El server
              *   manda 1-2-3, 4-5-6… (dentro del equipo, por su precisión: así queda el orden de las filas) */
-            const int *pu = K12_PUESTO[g_k12_cuatro ? (f->puesto - 1) / 3 : f->puesto - 1];
+            const int *pu = K12_PUESTO[g_k12_cuatro ? (f->puesto - 1) / g_k12_tam : f->puesto - 1];
             k12_pegar(pu, K12_FILA_X0 - (double)pu[2] / K12_ESC - 2, y + 4);
         }
-        if (f->slot >= 6 && f->slot < 12 && f->equipo == 3) k12_pegar(K12_INSIG_V[f->slot - 6], K12_FILA_X0 + 4, y + 5);
+        if (g_k12_tam == 2 && g_k12_modo && f->slot < 12 && f->equipo >= 1 && f->equipo <= 6)     /* ★ 03-dic: el dúo */
+            k12_pegar(K12_INSIG_EQ[f->equipo - 1][f->slot], K12_FILA_X0 + 4, y + 5);
+        else if (f->slot >= 6 && f->slot < 12 && f->equipo == 3) k12_pegar(K12_INSIG_V[f->slot - 6], K12_FILA_X0 + 4, y + 5);
         else if (f->slot >= 6 && f->slot < 12 && f->equipo == 4) k12_pegar(K12_INSIG_N[f->slot - 6], K12_FILA_X0 + 4, y + 5);
         else if (f->slot < 6 && f->equipo == 2 && g_k12_cuatro) k12_pegar(K12_INSIG_A[f->slot], K12_FILA_X0 + 4, y + 5);
         else k12_pegar(K12_INSIG[f->slot], K12_FILA_X0 + 4, y + 5);          /* ★ 15-oct: arriba, 4P..6P azules (4 equipos) */
@@ -708,7 +738,10 @@ static void k12_dibujar(BYTE *t, int cual)
 
 static void k12_tras(BYTE *t, int cual)
 {
-    int nuestro = g_k12_activo && g_gr_puesto > 6 && g_k12_n > 0 && g_k12_de_carrera == g_gr_carreras;
+    /* ★ 03-dic: y el DÚO DE 6 (la cola «EN» con equipos de 2): el cartel de fábrica es de 2 equipos («RED TEAM VS BLUE
+     *   TEAM», filas rojo / azul) — medido en pantalla con 3 equipos: el verde salía rosa y el marcador de 2 */
+    int nuestro = g_k12_activo && (g_gr_puesto > 6 || (g_k12_tam == 2 && g_k12_cuatro == 3)) && g_k12_n > 0
+                  && g_k12_de_carrera == g_gr_carreras && g_k12_cofres_de != g_gr_carreras;
     if (nuestro && g_k12_tapar && g_k12_img != -1) {          /* ★ el nuestro REEMPLAZA al de fábrica */
         k12_dibujar(t, cual);
         if (g_k12_img == 1) return;

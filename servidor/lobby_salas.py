@@ -78,7 +78,7 @@ from .paquetes import (
     build_ff0c_2013_real,
     build_ff6e_roomlist,
 )
-from .ajustes import DOCE_CON_ITEM, DOCE_CUATRO, DOCE_RELEVO
+from .ajustes import COOP_DOCE, DOCE_CON_ITEM, DOCE_CUATRO, DOCE_RELEVO, DUO_ACTIVO, JEFE_DOCE
 from .salas import (
     GRANDE_TOPE,
     grande_de,
@@ -419,8 +419,9 @@ def pedido_de_sala(data):
     ★ 10-oct: el bit 0x80 de los flags es NUESTRO — «Modo de 12 jugadores» de la ventana de crear sala (la d3d9,
       `sala12.c`). El juego no lo usa (`0x46BC60`: 0x01 velocidad, 0x02 equipo, 0x10 relevo): se saca acá, para que
       no viaje a ningún otro lado, y se lee con `pide_doce(data)`.
-    ★ 15-oct: y el 0x40 también — «4 equipos» (con el 0x80: la sala de 12 de 4 equipos, EQUIPOS_4.md), `pide_cuatro`."""
-    flags = (data[0] if data else 0) & 0x3F
+    ★ 15-oct: y el 0x40 también — «4 equipos» (con el 0x80: la sala de 12 de 4 equipos, EQUIPOS_4.md), `pide_cuatro`.
+    ★ 03-dic: y el 0x20 — «DÚO» (equipos de 2, docs/MODO_DUO.md), `pide_duo`."""
+    flags = (data[0] if data else 0) & 0x1F
     nlen = data[1] if len(data) > 1 else 0
     nombre = data[2:2 + nlen].decode("cp1252", "replace") if nlen else ""
     cola = data[2 + nlen:]
@@ -435,6 +436,11 @@ def pedido_de_sala(data):
 def pide_doce(data):
     """¿El FF10 trae «Modo de 12 jugadores»? (el bit 0x80 de los flags, ver `pedido_de_sala`)"""
     return bool(data) and bool(data[0] & 0x80)
+
+
+def pide_duo(data):
+    """★ 03-dic: ¿el FF10 / FF4B trae «DÚO»? (el bit 0x20 — la ventana de crear sala; con 0x80 es el dúo de 12)"""
+    return bool(data) and bool(data[0] & 0x20)
 
 
 def pide_cuatro(data):
@@ -533,15 +539,30 @@ def h_09_ff10(st, cmd, data):
         # ★ 15-oct: y EQUIPO DE 4 (`DOCE_CUATRO`, EQUIPOS_4.md): la casilla «4 equipos» (bit 0x40) con batalla en equipo
         _relevo12 = bool(mode & MODE_RELEVO) and DOCE_RELEVO
         _cuatro12 = (_relevo12 or (pide_cuatro(data) and DOCE_CUATRO and bool(mode & MODE_EQUIPO)
-                                   and not (mode & MODE_RELEVO)))
+                                   and not (mode & MODE_RELEVO))
+                     or (st.room_boss and JEFE_DOCE and pide_doce(data)))    # ★ 03-dic: el jefe de 12 = 4 equipos de 3
+        # ★ 03-dic: y el DÚO (`DUO_ACTIVO`, bit 0x20, docs/MODO_DUO.md): equipos de 2 en lugares fijos, con batalla en
+        #   equipo o relevo. Sin el 0x80 es la sala de 6 de siempre con 3 equipos; con el 0x80, la de 12 con 6.
+        from .salas import poner_duo
+        _duo = (pide_duo(data) and DUO_ACTIVO and bool(mode & (MODE_EQUIPO | MODE_RELEVO))
+                and not st.room_colab and not st.room_boss)
+        poner_duo(st.room_id, _duo)
+        if _duo:
+            _cuatro12 = False
+            _relevo12 = bool(mode & MODE_RELEVO) and DOCE_RELEVO and pide_doce(data)
         if (pide_doce(data) and (_relevo12 or not (mode & MODE_RELEVO))
-                and ((mode & MODE_VELOCIDAD) or DOCE_CON_ITEM) and not st.room_colab and not st.room_boss):
+                and ((mode & MODE_VELOCIDAD) or DOCE_CON_ITEM or st.room_colab)
+                and (not st.room_colab or COOP_DOCE)                # ★ 03-dic: y el COOPERATIVO de 12
+                and (not st.room_boss or JEFE_DOCE)):           # ★ 03-dic: y la BATALLA DE JEFES de 12 (6 contra 6)
             poner_grande(st.room_id, GRANDE_TOPE)
             from .salas import poner_cuatro12, poner_relevo12
             poner_cuatro12(st.room_id, _cuatro12)
             poner_relevo12(st.room_id, _relevo12)
             log("LOBBY", f"  ⚔️ CREATEROOM: sala {st.room_id} de 12 JUGADORES "
-                         f"({'RELEVO de 4 equipos de 3' if _relevo12 else 'EQUIPO de 4 equipos de 3' if _cuatro12 else '6 contra 6' if mode & MODE_EQUIPO else '12 todos contra todos'})")
+                         f"({'COOPERATIVO de 12' if st.room_colab else 'BATALLA DE JEFES, 4 equipos de 3' if st.room_boss else 'DÚO: 6 equipos de 2' + (' (relevo)' if _relevo12 else '') if _duo else 'RELEVO de 4 equipos de 3' if _relevo12 else 'EQUIPO de 4 equipos de 3' if _cuatro12 else '6 contra 6' if mode & MODE_EQUIPO else '12 todos contra todos'})")
+        if _duo and not grande_de(st.room_id):
+            log("LOBBY", f"  ⚔️ CREATEROOM: sala {st.room_id} DÚO de 6: 3 equipos de 2 "
+                         f"({'relevo' if mode & MODE_RELEVO else 'equipo'})")
         registrar_sala(st)                   # ★★ MATCHER: la sala pasa a existir en la lista del lobby
         # ★★★ Y AL QUE ACABA DE CREARLA, LAS REGLAS + CÓMO CAMBIARLAS — 2026-09-14, idea de anonimo03.
         #   ⛔ El agujero original: el que ENTRA recibía la línea (por `FF11`), pero el que CREA
@@ -2052,9 +2073,22 @@ def h_25_ff4b(st, cmd, data):
     # ★ 15-oct · los 4 equipos de la sala de 12 siguen al MODO al editarla (EQUIPOS_4.md): a relevo = el relevo de 12
     #   (siempre de 4), de relevo a equipo = el equipo de 4, a personal = sin equipos.
     _rid4b = getattr(st, "room_id", None)
+    # ★ 03-dic · el DÚO se queda mientras la sala siga por equipos o relevo (a personal, colaboración o jefe, se va); el
+    #   bit 0x20 lo prende. ⚠ El FF4B lo arma el juego: hasta que la ventana nueva mande el bit también al editar, un
+    #   «Cambiar Config.» sin el bit NO apaga el dúo (si no, cualquier cambio de canción lo borraba).
+    if _rid4b is not None:
+        from .salas import es_duo, poner_duo
+        _duo4b = ((bool(pide_duo(data)) or es_duo(_rid4b)) and DUO_ACTIVO and bool(flags & (MODE_EQUIPO | MODE_RELEVO))
+                  and not colab and not boss)
+        if _duo4b != es_duo(_rid4b):
+            log("LOBBY", f"  ✏ sala {_rid4b}: dúo {'PRENDIDO' if _duo4b else 'apagado'} (FF4B)")
+        poner_duo(_rid4b, _duo4b)
     if _rid4b is not None and grande_de(_rid4b) == 12:
         from .salas import es_cuatro12, poner_cuatro12, poner_relevo12
-        if flags & MODE_RELEVO and DOCE_RELEVO:
+        if boss and JEFE_DOCE:                              # ★ 03-dic: el jefe de 12 = 4 equipos de 3
+            poner_relevo12(_rid4b, False)
+            poner_cuatro12(_rid4b, True)
+        elif flags & MODE_RELEVO and DOCE_RELEVO:
             poner_relevo12(_rid4b, True)
         elif flags & MODE_EQUIPO:
             _c4b = es_cuatro12(_rid4b)
@@ -3474,8 +3508,8 @@ def h_47_ff18(st, cmd, data):
     _otro = next((s for s in lado if s in _mesa18 and s not in _cerr18), None)
     # ★ 14-oct · EL RELEVO DE 12 (anonimo03): «que las banderitas sirvan si hay slot libre; si no hay, tendrán que hacerlo
     #   con la flechita» — la del `FF6B`, que LE PREGUNTA al otro (`FF6C`). Acá no se permuta.
-    from .salas import es_cuatro12
-    if _otro is not None and es_cuatro12(rid):                # ★ 15-oct: también el equipo de 4
+    from .salas import equipos_fijos
+    if _otro is not None and equipos_fijos(rid):              # ★ 15-oct: también el equipo de 4 · ★ 03-dic: y el dúo
         log("LOBBY", f"  · FF18 equipo={equipo} (4 equipos de 12): el lado {lado} está lleno -> no se permuta; "
                      f"el cambio va por la flechita (FF6B, con pregunta)")
         try:
