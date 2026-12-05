@@ -2878,7 +2878,11 @@ FF1C_NO_AL_QUE_CARGA = os.environ.get("R2_FF1C_AL_QUE_CARGA") != "1"
 #   Oeste» (`back09/zoo_town.bin`, el zoológico de donde se escapa el gorila). Para volver: 9.
 #   ⚠ Tiene que estar en `OWNED_STAGES_2013` (el 10 está).
 # ★ 2026-11-06 — terminó Halloween: vuelve a 9, «PARQUE WEIMAR - Oeste» (anonimo03: «devolverle su número de pista correcta»).
-CHASE_MAP_FIJO = 9
+# ★ 04-dic · NAVIDAD: con la temporada prendida (`R2_NAVIDAD=1`) el cooperativo arranca en «LA SUBIDA DE NAVIDAD - NOCHE»
+#   (87), como en Halloween con la 10 (Eñeños: «que el mapa por defecto para cooperativo sea navidad noche y que se pueda
+#   cambiar con la opción de seleccionar pista»: la del mini-panel le sigue ganando, ver `salas.pista_coop_de_sala`).
+#   Sin la temporada, la 9 de siempre (prod no tiene los paks de la 86/87: ofrecerla lo hace cerrar).
+CHASE_MAP_FIJO = 87 if NAVIDAD else 9
 CHASE_USAR_MAP_FIJO = True
 
 
@@ -3266,6 +3270,10 @@ CHASE_RELLENO_ACIERTOS = None
 #   ⚠ Los NPC del cartel van con `usn = None`, así que **no cobran nada**: el pago de exp y rcoin
 #     saltea las filas sin `usn`. Son decorado, no cuentas.
 CHASE_NPC_REALISTA = bool(CONSOLA_GM_TODOS or CONSOLA_GM_USNS)
+# ★ 04-dic · Y EN EL SERVER DE PRUEBA, con `R2_NPC_REALISTA=1` (Eñeños: «los NPC no están jugando el minijuego»): allá no
+#   hay consola (`R2_CONSOLA_GM`) y con `.npc full` los 11 NPC sacaban 0 ⇒ el gorila se escapaba SIEMPRE. Sólo eso: no abre
+#   la consola. ⛔ Prod no lo pone (allá no hay NPC en cooperativo).
+CHASE_NPC_REALISTA = CHASE_NPC_REALISTA or (os.environ.get("R2_NPC_REALISTA") or "").strip() == "1"
 
 # Los tramos medidos: (desde, hasta, cuántos de 173 cayeron ahí). Se sortea el tramo con ese peso
 # y después un número uniforme adentro. No es una gaussiana inventada: es la forma real.
