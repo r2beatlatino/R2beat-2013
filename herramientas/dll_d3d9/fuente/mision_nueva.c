@@ -280,13 +280,23 @@ static DWORD g_mn_tapa_desde = 0;
 static BYTE *g_mn_tapa_sala = NULL;
 static DWORD g_mn_tapa_max = 12000;
 static int g_mn_tapa_visto = 0;
+static int g_mn_tras_carrera = 0;   /* 1 = vi la carrera · 2 = estoy en la sala de la vuelta */
 static int g_mn_intro_nav;
 
 static int mn_tapar_ahora(void)
 {
     if (!g_mn_sala_n || !g_mn_base) return 0;
     BYTE **pe = (BYTE **)MNV(0x9314CC), *sala = *(BYTE **)MNV(0x9314C0);
-    if (!*pe || !sala || *(BYTE **)(*pe + 0xAFFC) != sala) { g_mn_tapa_sala = NULL; g_mn_tapa_visto = 0; return 0; }
+    BYTE *act = *pe ? *(BYTE **)(*pe + 0xAFFC) : NULL;
+    /* ★ 05-dic (test server: «se traba ahí»): sólo ANTES de la carrera. Al volver de ella el cliente pasa por la sala
+     *   (FF13) y, tapada, quedaba congelado el último cuadro de la carrera. Vista la carrera -> esa vuelta a la sala no
+     *   se tapa; al salir de esa sala (al lobby o a otra carga) se olvida. */
+    if (act && act == *(BYTE **)MNV(0x9314C8)) { g_mn_tras_carrera = 1; g_mn_tapa_sala = NULL; return 0; }
+    if (!act || !sala || act != sala) {
+        if (g_mn_tras_carrera == 2) g_mn_tras_carrera = 0;
+        g_mn_tapa_sala = NULL; g_mn_tapa_visto = 0; return 0;
+    }
+    if (g_mn_tras_carrera) { g_mn_tras_carrera = 2; return 0; }
     if (!g_mn_tapa_visto) {                       /* diagnóstico: una vez por visita a la sala, qué nombre hay */
         g_mn_tapa_visto = 1;
         static int n_diag = 0;
