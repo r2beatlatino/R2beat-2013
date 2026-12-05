@@ -51,6 +51,9 @@ jobs:
       - name: horario bonus (EXP x2 / RCoin x2 solos, la planilla hora por hora)
         run: python pruebas/probar_horario_bonus.py
 
+      - name: bono soplón y bono sapo (al azar, con horario desde el panel)
+        run: python pruebas/probar_bonos_azar.py
+
       - name: el Refresh (mejoras de los patines, .refresh de la sala, stats en el GO)
         run: python pruebas/probar_refresh.py
 
