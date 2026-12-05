@@ -982,6 +982,16 @@ def handle_login(conn, addr):
                     #   nuestro byte del Wing Id. Ver `monturas.py` y documentacion/MONTURAS.md.
                     from . import monturas
                     conn.sendall(monturas.responder(payload))
+                elif magic == 0xFF and cmd == 0xFC:
+                    # ═══ ★ (04-dic) LAS MISIONES PROPIAS: la dll pregunta cuáles hizo (con la SESIÓN) ═══
+                    #   FFFC [usn][vcode] -> [st][n][u16 máscara]*n. Ver `misiones.responder_propias`.
+                    from .misiones import responder_propias
+                    conn.sendall(responder_propias(payload))
+                elif magic == 0xFF and cmd == 0xFD:
+                    # ═══ ★ (04-dic) FIN DE LA MISIÓN COOP: la dll pregunta si hay un «¡Misión cumplida!» pendiente ═══
+                    #   FFFD [usn][vcode] -> [st][pendiente][rcoin u32][exp u32]. Ver `mision_coop.responder_fin`.
+                    from .mision_coop import responder_fin
+                    conn.sendall(responder_fin(payload))
                 elif magic == 0xFF and cmd == 0x01:
                     # CmdLogin req: [usn:u32][vcode:u64].
                     usn = struct.unpack("<I", payload[:4])[0] if len(payload) >= 4 else 0

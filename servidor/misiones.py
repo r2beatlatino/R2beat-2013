@@ -24,6 +24,7 @@ from .ajustes import (
     CUENTA_NUEVA,
     LECCIONES,
     MASCARA_DE_MISION,
+    MISIONES_PROPIAS,
     ORDEN_GRADOS,
     PREMIOS_MISION,
     PREMIO_SET_DIAS,
@@ -69,7 +70,9 @@ def db_create_char(usn, char):
                   f"licencia {char.get('licencia')} (banda {licencia_actual(usn)[0]!r})")
 def grupo_y_peso(mask):
     """(índice de grupo 0..2, valor que debe alcanzar ese nibble) para una máscara, o None si esa
-    máscara NO se otorga por nibbles (licencias, tutoriales 0xF00X, lecciones 6-8, y la huérfana 5)."""
+    máscara NO se otorga por nibbles (licencias, tutoriales 0xF00X, lecciones 6-8, la huérfana 5 y las PROPIAS)."""
+    if mask in MISIONES_PROPIAS:          # ★ 04-dic: las propias se guardan en `misiones_mascaras` y la dll las pide con FFFC, nunca por nibble
+        return None
     if not mask or (mask & 0x0F00) == 0x0F00 or mask >= 0xF000 or mask in LECCIONES or mask == 5:
         return None
     if mask >= 0x100:
@@ -284,3 +287,54 @@ def item_para_el_cartel(items):
         except Exception:
             pass
     return int(items[-1]) if items else None
+
+
+# ═══ ★★ MISIONES PROPIAS (04-dic) — ver `MISIONES_PROPIAS` en ajustes.py ═════════════════════════════════════════
+def es_mision_propia(mask):
+    return int(mask or 0) in MISIONES_PROPIAS
+
+
+def misiones_propias_de(usn):
+    """Las máscaras propias que `usn` ya completó. Se guardan en la tabla `misiones_mascaras` (la de las misiones
+    registradas por máscara): como `grupo_y_peso` devuelve None para ellas, no tocan ningún nibble."""
+    return [int(m) for m in ((db_get_char(usn) or {}).get("misiones_mascaras") or []) if int(m) in MISIONES_PROPIAS]
+
+
+def db_mision_propia_hecha(usn, mask):
+    """Marca la misión propia `mask` como hecha. -> (primera_vez, premio_rcoin, premio_exp). El premio sólo la
+    primera vez; lo cobra quien llama (el FF3A de fin: el saldo y la exp viajan en su respuesta)."""
+    mask = int(mask or 0)
+    ch = db_get_char(usn)
+    if not ch or mask not in MISIONES_PROPIAS:
+        return False, 0, 0
+    hechas = ch.setdefault("misiones_mascaras", [])
+    if mask in hechas:
+        return False, 0, 0
+    hechas.append(mask)
+    db_save_uno(usn, ch)
+    p = MISIONES_PROPIAS[mask]
+    return True, int(p.get("rcoin", 0) or 0), int(p.get("exp", 0) or 0)
+
+
+def responder_propias(payload):
+    """FFFC `[usn:u32][vcode:u64]` -> `FFFC [st][n][u16 máscara]*n` (st 0 = bien, 1 = sesión inválida)."""
+    import struct                                                          # noqa: PLC0415
+    from .basedatos import sesion_valida                                   # noqa: PLC0415
+    from .cifrado import frame                                             # noqa: PLC0415
+    if len(payload) < 12:
+        return frame(0xFC, b"\x01\x00")
+    usn, vcode = struct.unpack_from("<IQ", payload)
+    if not sesion_valida(usn, vcode):
+        log("LOBBY", f"  ⛔ FFFC misiones propias: sesión inválida usn={usn}")
+        return frame(0xFC, b"\x01\x00")
+    ms = misiones_propias_de(usn)[:255]
+    log("LOBBY", f"  ★ FFFC misiones propias usn={usn} -> {[hex(m) for m in ms]}")
+    # ★ 04-dic: al final, los segundos que faltan para volver a jugar la misión cooperativa (u32; 0 = puede).
+    #   La dll pone el CANDADO en la tarjeta mientras tanto (las viejas leen sólo las máscaras).
+    try:
+        from .ajustes import MISION_COOP                                     # noqa: PLC0415
+        from .mision_coop import falta_para_jugar                            # noqa: PLC0415
+        _falta = falta_para_jugar(usn, int(MISION_COOP.get("mascara", 0x40)))
+    except Exception:                                                        # noqa: BLE001
+        _falta = 0
+    return frame(0xFC, bytes([0, len(ms)]) + b"".join(struct.pack("<H", m) for m in ms) + struct.pack("<I", _falta))

@@ -187,6 +187,16 @@ _BONUSTYPES_CAMPANA_RCOIN = {int(_t) for _m, _t in CAMPANA_BONUSTYPE.items()
                              if _t and CAMPANA_MONEDA.get(_m) == "rcoin"}
 
 
+def _npc_juegan(rid):
+    """¿Los NPC de esta sala JUEGAN (rellenan rondas del gorila, salen en el cartel, abren cofres)? En LOCAL siempre
+    (`CHASE_NPC_REALISTA`, atado a `R2_CONSOLA_GM`); en PROD sólo en la sala de la misión cooperativa (04-dic), cuyos
+    GM ayudantes tienen que jugar también allá."""
+    if CHASE_NPC_REALISTA:
+        return True
+    from .mision_coop import SALAS_MISION
+    return rid is not None and rid in SALAS_MISION
+
+
 def _bono_heroe(fila):
     """Los renglones del MODO HÉROE de esa fila: uno por modo activado. Ver `BONO_HEROE`.
 
@@ -782,6 +792,13 @@ def h_21_ff28(st, cmd, data):
     _retener28 = antitrampa.juzgar_cartel(st, frame, combo, pd, star, _cancion_at,
                                           relevo=bool(getattr(st, "room_mode", 0) & MODE_RELEVO),
                                           coop=bool(getattr(st, "room_colab", False)), milesimas=_ms_crudas28)
+    try:                                 # ★ 04-dic: la misión coop paga SU premio (mision_coop), no el de la carrera
+        from .mision_coop import SALAS_MISION as _SM28
+        if _rid_at in _SM28 and not _retener28:
+            _retener28 = True
+            log("LOBBY", f"  🦍 MISIÓN COOP: sala {_rid_at} -> la carrera no paga exp ni Rcoin (sólo la misión)")
+    except Exception:                    # noqa: BLE001
+        pass
     # plausibilidad (guía CBT anti-cheat capa 1): pd y star son PORCENTAJES -> tope 100.
     if pd > 100:   pd = 100
     if star > 100: star = 100
@@ -844,6 +861,11 @@ def h_21_ff28(st, cmd, data):
     #     lo contrario Y ADEMÁS sumamos 35, así que pagaríamos ~35 de más.
     #   ⇒ Se contesta con UNA carrera terminada: si acá llegan valores de 25..40, la hipótesis vale
     #     y hay que decidir si el 35 fijo se saca. Si llega 0 siempre, el 35 es lo único que hay.
+    try:                                            # ★ 04-dic: misión 20 -> PD para el ítem raro
+        from .mision_coop import al_reportar
+        al_reportar(st, pd, milesimas)
+    except Exception as _e_mr:                      # noqa: BLE001
+        log("LOBBY", f"  ⚠ misión coop (PD): {_e_mr!r}")
     log("LOBBY", f"  🪙 RCOIN del reporte: coin={coin} (lo que juntó en la pista) "
                  f"+ basecoin={FF28_BASECOIN} (fijo nuestro) -> el cartel mostrará "
                  f"{(coin + FF28_BASECOIN) & 0xFFFF}")
@@ -962,7 +984,7 @@ def h_21_ff28(st, cmd, data):
     #     son decorado y no tocan ninguna cuenta.
     #   ⚠ Su exp NO se inventa: se copia la MEDIANA de la que cobraron los jugadores de verdad en
     #     ESTE mismo cartel, para que la columna se vea coherente con la partida recién jugada.
-    if (CHASE_NPC_REALISTA and CHASE_NPC_CARTEL and _es_chase
+    if (_npc_juegan(_rid28) and CHASE_NPC_CARTEL and _es_chase
             and _rid28 is not None and _todos):
         _ya28 = {r["slot"] for r in _todos}
         _ord28 = sorted(_todos, key=lambda r: r["exp"])
@@ -1228,7 +1250,7 @@ def h_21_ff28(st, cmd, data):
         # ★ (11-oct) UN NPC NO TIENE CONEXIÓN y nunca se le mandó el `FF0E` que vacía su asiento: su fila es
         #   segura. Sin esto las filas de los NPC que juegan (`npc_carrera`) salían todas «⛔SACADA (se
         #   desconectó)» y el cartel quedaba con una sola fila. Sólo hay NPC en LOCAL.
-        if CHASE_NPC_REALISTA:
+        if _npc_juegan(_rid28):
             _vivos28 |= set(npcs_de(_rid28) or ())
     _mostrar28 = [r for r in _todos if _vivos28 is None or r["slot"] in _vivos28]
     _sacadas28 = [r["slot"] for r in _todos if _vivos28 is not None and r["slot"] not in _vivos28]
@@ -1299,9 +1321,12 @@ def h_21_ff28(st, cmd, data):
                                     + _bono_del_alma(r, _mostrar28) + _bono_camp
                                     + _bono_heroe(r) + _bono_profecia(r, _puesto, _ctx_prof)
                                     + _bono_cupon(r, _ctx_prof) + _bono_circulo(r))
+        from .mision_coop import SALAS_MISION as _SMf
+        _mis28 = _rid28 in _SMf                       # ★ misión coop: el cartel muestra 0 RCoin (no se paga)
         _filas.append(build_ff28_fila(0xFFFFFFFF if r.get("fallo") else r["frame"],
-                                      r["combo"], r["pd"], r["star"], r["coin"], r["exp"],
+                                      r["combo"], r["pd"], r["star"], 0 if _mis28 else r["coin"], r["exp"],
                                       r["perdio"], slot=r["slot"], puesto=_puesto,
+                                      basecoin=0 if _mis28 else None,
                                       rank_bonus=_rb, cuentas=_cuentas, bonus=_bono,
                                       # ★ Las milésimas son DE ESE JUGADOR, no del que pide el
                                       #   cartel: cada fila lleva las suyas y así todos ven los
@@ -1459,7 +1484,7 @@ def h_21_ff28(st, cmd, data):
         _ahora28 = {_s for _s, _u in mesa_de(_rid28).items()
                     if (CONEXIONES.get(_u) is not None
                         and not getattr(CONEXIONES.get(_u), "cerrado", False))}
-        if CHASE_NPC_REALISTA:                     # (11-oct) el NPC tampoco tiene conexión acá: ver `_vivos28`
+        if _npc_juegan(_rid28):                    # (11-oct) el NPC tampoco tiene conexión acá: ver `_vivos28`
             _ahora28 |= set(npcs_de(_rid28) or ())
         _tarde28 = [r["slot"] for r in _mostrar28 if r["slot"] not in _ahora28]
         if _tarde28:
@@ -1468,6 +1493,17 @@ def h_21_ff28(st, cmd, data):
                          f"Mandarlo mata a la sala entera (medido 2026-09-10: dos salas, nueve "
                          f"muertos). Se cae el cartel; el cobro de exp/rcoin sigue igual.")
             _dest28 = []
+    # ★ 04-dic: MISIÓN COOP con el gorila atrapado -> SIN cartel (ni tabla ni cofres): queda «Misión Cumplida» sola, y
+    #   su «Salir» lo lleva al lobby (la dll avisa y `mision_coop._vio_lobby` lo levanta). `sin_cartel: False` = como antes.
+    try:
+        from .mision_coop import SALAS_MISION as _SMc
+        from .ajustes import MISION_COOP as _MCc
+        if (_rid28 in _SMc and _MCc.get("sin_cartel", True) and _MCc.get("popup_en_carrera", True)
+                and (CARRERAS.get(_rid28) or {}).get("mision_capturado")):
+            log("LOBBY", f"  🦍 MISIÓN COOP: sala {_rid28} -> NO mando el cartel (ni tabla ni cofres): queda «Misión Cumplida»")
+            _dest28 = []
+    except Exception as _e_mc:                                         # noqa: BLE001
+        log("LOBBY", f"  ⚠ misión coop sin cartel: {_e_mc!r}")
     for _c in _dest28:
         try:
             _body_c = body
@@ -3156,7 +3192,7 @@ def h_38_ff10f(st, cmd, data):
                 elif _n_ok is not None:                        # (b) ★ por CANTIDAD
                     _pt = CHASE_RELLENO_PUNTAJE_OK if _hechos < _n_ok else CHASE_RELLENO_PUNTAJE
                     _hechos += 1 if _hechos < _n_ok else 0
-                elif CHASE_NPC_REALISTA:                       # (b-bis) ★★ COMO EN PROD
+                elif _npc_juegan(_rid10f):                     # (b-bis) ★★ COMO EN PROD
                     #   Sólo en local (va atado a `R2_CONSOLA_GM`). Sin esto todos los NPC sacan
                     #   el mismo número y el gorila se escapa SIEMPRE: no se puede probar la
                     #   captura. Ver `CHASE_NPC_PUNTAJES` en `ajustes.py`.
@@ -3222,7 +3258,7 @@ def h_38_ff10f(st, cmd, data):
             #     NPC en cooperativo y este bloque no corre.
             #   ⚠ Lo que se inventa NO es el activador: es el avance. Quién activó lo sigue
             #     decidiendo el mismo `max()` para todos.
-            if CHASE_NPC_REALISTA and _av:
+            if _npc_juegan(_rid_act) and _av:
                 _base_av = max(_av.values())
                 _ocup_av = {getattr(c, "room_slot", None) for c in vivos}
                 for _sl_av in (npcs_de(_rid_act) or []):
@@ -3243,6 +3279,21 @@ def h_38_ff10f(st, cmd, data):
                              "el orden lo decide el esfuerzo (ver CHASE_PRIMERO_EL_QUE_ACTIVA)")
         for c in _sin_reporte:
             c.chase_tarde_hasta = time.time() + CHASE_TARDE_S   # (175) su reporte tardío se descarta
+        # ★ 04-dic · MISIÓN COOP: una vez atrapado, queda atrapado. El cliente a veces juega una ronda MÁS tras la
+        #   captura (manda 0) y esa «se escapó» pisaba la victoria -> «No hay premio» y la pantalla de cofres trabada.
+        try:
+            from .mision_coop import SALAS_MISION as _SMg
+            _rid_g = getattr(vivos[0], "room_id", None) if vivos else None
+            if _rid_g in _SMg:
+                with _mesa_lock:
+                    _car_g = CARRERAS.setdefault(_rid_g, {})
+                    if _car_g.get("mision_capturado") and not _gano:
+                        _gano = True
+                        log("LOBBY", "  🦍 MISIÓN COOP: ronda de más tras la captura -> sigue ATRAPADO")
+                    if _gano:
+                        _car_g["mision_capturado"] = True
+        except Exception as _e_g:                   # noqa: BLE001
+            log("LOBBY", f"  ⚠ misión coop (captura fija): {_e_g!r}")
         for c in vivos:
             c.chase_token = token + 1              # cierra la ronda: los timers viejos mueren
             c.chase_gano = _gano
@@ -3259,6 +3310,13 @@ def h_38_ff10f(st, cmd, data):
         log("LOBBY", f"  ★★ GORILA ronda {token}: scores {_reportados} -> {_aciertos} "
                      f"acierto(s) de {len(_reportados)} ⇒ {'CAPTURA' if _gano else 'se escapó'} "
                      f"(la misma cuenta que hace el cliente)")
+        if _gano:                                   # ★ 04-dic: la misión 20 cooperativa (`mision_coop.py`)
+            try:
+                from .mision_coop import al_atrapar
+                for c in vivos:
+                    al_atrapar(c)
+            except Exception as _e_mc:              # noqa: BLE001
+                log("LOBBY", f"  ⚠ misión coop: {_e_mc!r}")
         for c in vivos:
             # ★ Se ACUMULA lo que aportó cada uno en el minijuego, ronda a ronda. Es la
             #   medida de "quién atrapó al gorila": con eso se ordena el cartel y, por lo
@@ -3597,7 +3655,7 @@ def _avanzar_turno(rid, dest, premios, abiertas):
         _libres = [i for i in range(len(premios)) if i not in abiertas.values()]
         if not _libres:
             break
-        _bnpc = CHASE_NPC_CAJAS.get(_sl) if CHASE_NPC_REALISTA else None
+        _bnpc = CHASE_NPC_CAJAS.get(_sl) if _npc_juegan(rid) else None
         if _bnpc is None:
             _bnpc = _libres[0]
         elif _bnpc not in _libres:

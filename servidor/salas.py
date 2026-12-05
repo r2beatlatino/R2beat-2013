@@ -1871,10 +1871,14 @@ def armar_ocupantes(st):
     for i, sl in enumerate(slots_npc(st)):
         if sl in mesa:
             continue
-        ocupantes.append({"char_id": _cid, "parts": list(_parts_npc), "nick": f"NPC{i+1}",
+        _nk_mision = _nicks_mision(getattr(st, "room_id", None))       # ★ 04-dic: los GM ayudantes de la misión coop
+        _pj_mision = _personajes_mision(getattr(st, "room_id", None))  # ★ 04-dic: King / Marie / Naree
+        _cid_i = _pj_mision[i] if _pj_mision and i < len(_pj_mision) and _pj_mision[i] else None
+        ocupantes.append({"char_id": _cid_i or _cid, "parts": [] if _cid_i else list(_parts_npc),
+                          "nick": (_nk_mision[i] if _nk_mision and i < len(_nk_mision) else f"NPC{i+1}"),
                           # ★ los NPC reusan el char del anfitrión, así que también les toca
                           #   `gacha.sexo` y no el último dígito (2026-09-09). Sexto sitio.
-                          "identity": sl, "slot": sl, "exp": _exp, "gender": sexo(_cid),
+                          "identity": sl, "slot": sl, "exp": _exp, "gender": sexo(_cid_i or _cid),
                           "equipo": equipo_para_ff0c(st, sl)})
     return ocupantes
 
@@ -2861,7 +2865,8 @@ def salas_publicadas(canal=None):
       antes de esto) se muestran en todos lados **a propósito**: son de prueba y no tienen dueño
       ni puerto. Si algún día molestan, se les pone `canal` y caen solas en el filtro.
     """
-    out = [dict(s) for s in SALAS_VIVAS.values()]
+    from .mision_coop import SALAS_MISION              # ★ la sala de la misión cooperativa es privada: no se lista
+    out = [dict(s) for _r, s in SALAS_VIVAS.items() if _r not in SALAS_MISION]
     if SALAS_POR_CANAL and canal is not None:
         out = [s for s in out if s.get("canal") in (None, canal)]
     if MOSTRAR_SALAS_DEMO:
@@ -3355,3 +3360,24 @@ def desregistrar_rid(rid):
     if SALAS_VIVAS.pop(rid, None) is not None:
         log("LOBBY", f"  ★★ MATCHER: sala {rid} SACADA de la lista — quedan {len(SALAS_VIVAS)}")
                                       #   El slot_mask 0x3F abre los 0-5 y el host se queda con el 2.
+
+
+def _nicks_mision(rid):
+    """★ 04-dic: los nombres de los ayudantes si `rid` es una sala de misión cooperativa (`mision_coop.py`)."""
+    try:
+        from .mision_coop import nicks_npc
+        return nicks_npc(rid)
+    except Exception:                               # noqa: BLE001
+        return None
+
+
+def _personajes_mision(rid):
+    """Los char_id de los ayudantes de una sala de misión coop (`MISION_COOP["personajes"]`), o None."""
+    try:
+        from .mision_coop import SALAS_MISION
+        if rid not in SALAS_MISION:
+            return None
+        from .ajustes import MISION_COOP
+        return list(MISION_COOP.get("personajes") or []) or None
+    except Exception:                                                # noqa: BLE001
+        return None

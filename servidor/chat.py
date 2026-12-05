@@ -449,6 +449,11 @@ def comando_chat(st, texto):
         n = poner_grande(_rid, 0 if a in ("off", "no", "0") else (int(a) if a.isdigit() else 12))
         return [f"carrera grande -> {n} corredores (la próxima carrera)" if n else "carrera grande APAGADA (6)"]
 
+    if c in ("mision20", "m20"):
+        # ★ 04-dic: la MISIÓN Nº 20 COOPERATIVA (prototipo): sala coop + GM ayudantes + START solo. Ver `mision_coop.py`.
+        from . import mision_coop
+        return mision_coop.llevar(st)
+
     if c in ("npc", "npcs"):
         actual = slots_npc(st)
         if not args:

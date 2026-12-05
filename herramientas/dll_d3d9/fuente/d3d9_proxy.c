@@ -776,6 +776,8 @@ static int fj_quiere_ventana(void);
 static int calc_raton(HWND h, UINT msg, WPARAM wp, LPARAM lp);   /* ★ 26-nov: mover el PD con el mouse */
 static int ng_mensaje(HWND h, UINT msg, WPARAM wp, LPARAM lp);    /* ★ 29-nov: el clic en los NPC de la sala de Navidad (npc_globos.c) */
 static int ng_quiere_ventana(void);
+static int mn_mensaje(HWND h, UINT msg, WPARAM wp, LPARAM lp);    /* 04-dic: la pantalla de Mision Cumplida (mision_nueva.c) */
+static int mn_quiere_ventana(void);
 
 static LRESULT CALLBACK mi_wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -806,13 +808,14 @@ static LRESULT CALLBACK mi_wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     if (fj_mensaje(h, msg, wp, lp)) return 0;
     if (calc_raton(h, msg, wp, lp)) return 0;
     if (ng_mensaje(h, msg, wp, lp)) return 0;
+    if (mn_mensaje(h, msg, wp, lp)) return 0;
 
     return CallWindowProcA(g_wndproc_viejo, h, msg, wp, lp);
 }
 
 static void enganchar_ventana(HWND h)
 {
-    if ((!g_altenter && !top5_quiere_ventana() && !selector_quiere_ventana() && !tienda_quiere_ventana() && !pb_quiere_ventana() && !fj_quiere_ventana() && !ng_quiere_ventana())
+    if ((!g_altenter && !top5_quiere_ventana() && !selector_quiere_ventana() && !tienda_quiere_ventana() && !pb_quiere_ventana() && !fj_quiere_ventana() && !ng_quiere_ventana() && !mn_quiere_ventana())
         || !h || g_wndproc_viejo || !IsWindow(h)) return;
     g_ventana = h;
     g_wndproc_viejo = (WNDPROC)SetWindowLongPtrA(h, GWLP_WNDPROC,
@@ -2572,6 +2575,7 @@ static int escribir_bytes(DWORD va, const BYTE *espera, const BYTE *nuevo, int n
 /* ★★★ LA FLUIDEZ A CUALQUIER Hz (03-oct-2026): la carrera a la frecuencia del monitor
  *   con la logica en 60. La llama `aplicar_decouple`. Ver fluidez.c. */
 #include "fluidez.c"
+#include "perfil.c"                /* ★ 04-dic: el perfilador de la carrera (apagado; [perfil] activo=1) */
 /* ★★ «R2beat tool» (03-oct-2026): la herramienta del jugador que reemplaza a ToolBit,
  *   con su ventana (F12) y sus opciones en [herramienta]. Ver herramienta.c y
  *   documentacion/R2BEAT_TOOL.md. Va DESPUES de la calculadora: usa `calc_escribiendo`. */
@@ -2652,6 +2656,7 @@ static int escribir_bytes(DWORD va, const BYTE *espera, const BYTE *nuevo, int n
 #include "sala_alfa.c"            /* ★ 02-nov: las piezas con alfa de las escenas traídas se ven (la sala Parque 2026) */
 #include "estrellas.c"            /* ★ 05-nov: (157) más de 10★: la 2.ª fila, «x 10.5 … x 13» en el picker, el sorteo como 10★ (ESTRELLAS_EXTRA.md) */
 #include "campanas.c"             /* ★ 06-nov: (160) 778/783 entran a la lista de campanas del exe + su cartel (CAMPANAS_PLUS_NUEVAS.md) */
+#include "mision_nueva.c"          /* ★ 04-dic: PROTOTIPO — una misión nº 20 en la lista de misiones (MISSIONS.md) */
 #include "isla_hora.c"            /* ★ 17-nov: la isla de DÍA o de NOCHE según la hora de la PC (ISLA_DIA_Y_NOCHE.md) */
 #include "isla_fx.c"               /* ★ 17-nov: la capa 4 de la isla: nuestros sombreadores (APAGADA de fábrica; después de sala_alfa.c e isla_hora.c) */
 #include "npc_globos.c"          /* ★ 29-nov: los globos de los NPC de la sala de Navidad (después de isla_fx.c: usa sus typedefs; los llama fx_present) */
@@ -2906,6 +2911,8 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD razon, LPVOID reservado)
     cielo_ancho_iniciar();
     /* ★ (98) los canales de Miles: ANTES de que el juego abra el sonido. [sonido] canales=0 lo deja de fábrica. */
     sonido_iniciar();
+    sonido_sonda_iniciar();
+    perfil_iniciar();           /* ★ 04-dic: el perfilador de la carrera (apagado; [perfil] activo=1) */
     /* ★ (99) la caja negra 0x6584E1: «Crear Sala» antes de que el lobby arme su ventana. [ventana_nula] activo=0 lo apaga. */
     ventana_nula_iniciar();
     /* ★ (100) la caja negra 0x684107: la tabla de cuadros de un dibujo sin cargar. [cuadros_nulos] activo=0 lo apaga. */
@@ -2930,6 +2937,8 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD razon, LPVOID reservado)
     estrellas_iniciar();
     /* ★ 06-nov: (160) las campanas nuevas 778/783 funcionan como campanas. [campanas] activo=0 lo apaga. */
     campanas_iniciar();
+    /* ★ 04-dic: PROTOTIPO — la misión nº 20. [mision_nueva] activo=0 lo apaga. */
+    mision_nueva_iniciar();
     /* ★ 06-nov: (161) el chart del FF57 en una caja de 64 KB: entran los de más de 4096 B. [chart_grande] activo=0 lo apaga. */
     chart_grande_iniciar();
     /* ★ 17-nov: la isla del lobby de día o de noche por la hora de la PC (FindFirst/NextFileA por la IAT).
