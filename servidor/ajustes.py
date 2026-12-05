@@ -1588,6 +1588,8 @@ HORARIO_BONUS_CARTEL_TITULO = "SERVIDOR"
 HORARIO_BONUS_COLOR = 1
 #   ★ 05-dic: «En 10 minutos empieza el Bonus Time…» (chat en color + el cartel si `HORARIO_BONUS_CARTEL`). 0 = sin aviso.
 HORARIO_BONUS_AVISO_ANTES_MIN = 10
+HORARIO_BONUS_RECORDAR_MIN = 10                 # ★ anonimo03: mientras dura un x2, «¡Seguimos en evento x2!…» cada 10 min (0 = nunca)
+HORARIO_BONUS_RECORDAR_CARTEL = False           # el recordatorio también con el cartel «SERVIDOR» (si no, sólo el chat)
 
 # ★ 05-dic · LA EXP DE CÍRCULO POR RONDA GANADA (anonimo03: «dar un poco más de exp por ronda ganada a los círculos
 #   para que puedan subir… 2000 por círculo, aparte de que donen» · del 1.º al 3.º · con el x2 de la EXP).

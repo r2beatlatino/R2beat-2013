@@ -11,6 +11,7 @@ r"""probar_horario_bonus — el «Bonus Time» semanal (`servidor/horario_bonus.
     §7 un error de tipeo (en ajustes o en la ventana) no pasa: días, horas, solapes, multiplicador
     §9 el aviso al EMPEZAR (05-dic): cartel de sistema del server + línea en color, «hasta las…», y al que entra con el x2 andando
                                                                  ⟲ al terminar, sin cartel · ⟲ al entrar sin x2, nada
+    §11 el recordatorio cada 10 minutos mientras dura el x2 («¡Seguimos en evento x2!…»)
     §10 «.bonus» (ahora / el próximo / hoy), la línea «Bonus Time: +… de más» y la EXP de CÍRCULO por ronda ganada
         (1.º 2.000 · 2.º 1.000 · 3.º 500 · equipo ganador 2.000 · x2 en el Bonus Time · el tope del nivel)
     §8 la ventana: guardar (manda sobre ajustes, queda en la base y en «Acciones admin»), apagar, volver al de fábrica
@@ -75,6 +76,7 @@ def esperado(celda):
 
 def reiniciar():
     H._ULTIMO.update({"exp": None, "coin": None})
+    H._RECORDAR["ts"] = None
     ajustes.poner_rate("exp", 1.0)
     ajustes.poner_rate("coin", 1.0)
 
@@ -110,6 +112,7 @@ def main():
     ok(H.que_toca(utc) == {"exp": 2.0, "coin": 2.0}, "martes 02:30 UTC es lunes 21:30 en Perú: Ambos x2")
 
     print("§3 el reloj")
+    ajustes.HORARIO_BONUS_RECORDAR_MIN = 0                     # el recordatorio tiene su §11
     reiniciar()
     AVISOS.clear()
     m = H.vuelta(en(0, 19, 10))
@@ -129,6 +132,7 @@ def main():
     ok(all(len(t.encode("cp1252")) < 0xFF for t in (H.texto({"exp": 1.0, "coin": 1.0}), H.texto({"exp": 2.0, "coin": 1.0}))),
        "los avisos entran en una línea de chat (cp1252, < 255)")
 
+    ajustes.HORARIO_BONUS_RECORDAR_MIN = 10
     print("§4 el .rate a mano")
     ajustes.poner_rate("exp", 3.0)                               # un GM: `.rate exp 3`
     ajustes.poner_rate("coin", 1.0)                              # y `.rate coin 1`
@@ -344,6 +348,50 @@ def main():
     ok(circulos.ronda_ganada(lider, 1, None, 4) == ("ZeRo", 0), "revés: en el nivel 10 no suma")
     ok(H.linea_de_carrera({}, ("ZeRo", 0)) is None, "y con 0 no se dice nada del círculo")
     reiniciar()
+
+    print("§11 el recordatorio mientras dura el x2 (cada 10 minutos)")
+    reiniciar()
+    H._PREVIO["ts"] = None
+    AVISOS.clear()
+    CARTELES.clear()
+    H.vuelta(en(0, 21, 0))
+    ok(len(AVISOS) == 1, f"al empezar, el anuncio de siempre ({AVISOS})")
+    H.vuelta(en(0, 21, 5))
+    ok(len(AVISOS) == 1, "a los 5 minutos todavía nada")
+    H.vuelta(en(0, 21, 10))
+    ok(AVISOS[-1] == "¡Seguimos en evento x2! EXP y RCoin x2 · faltan 1 h 50 min para que termine (23:00)",
+       f"a los 10 minutos: «¡Seguimos en evento x2! …» ({AVISOS[-1]})")
+    ok(len(CARTELES) == 1, "el recordatorio va sólo al chat (sin cartel)")
+    H.vuelta(en(0, 21, 10, ) + 20)
+    H.vuelta(en(0, 21, 15))
+    ok(len(AVISOS) == 2, "no se repite antes de otros 10 minutos")
+    H.vuelta(en(0, 21, 20))
+    ok(len(AVISOS) == 3, "y a los 20, otra vez")
+    H.vuelta(en(0, 22, 0))
+    ok(AVISOS[-1].endswith("faltan 1 h para que termine (23:00)"), f"a las 22:00: «faltan 1 h» ({AVISOS[-1]})")
+    H.vuelta(en(0, 22, 10))
+    ok(AVISOS[-1].endswith("faltan 50 min para que termine (23:00)"), f"a las 22:10: «faltan 50 min» ({AVISOS[-1]})")
+    ok(H._falta(20) == "1 min" and H._falta(3600 * 2 + 600) == "2 h 10 min", "el «falta» se lee bien")
+    reiniciar()
+    H.vuelta(en(0, 19, 0))
+    H.vuelta(en(0, 20, 10))
+    ok(AVISOS[-1] == "¡Seguimos en evento x2! RCoin x2 · faltan 50 min para el cambio de las 21:00",
+       f"si a las 21:00 no termina sino que cambia (se suma la EXP), no dice «termine» ({AVISOS[-1]})")
+    H.vuelta(en(0, 23, 0))
+    n = len(AVISOS)
+    H.vuelta(en(0, 23, 10))
+    H.vuelta(en(0, 23, 30))
+    ok(len(AVISOS) == n, "revés: terminado el x2, no se recuerda nada")
+    ajustes.HORARIO_BONUS_RECORDAR_MIN = 0
+    try:
+        reiniciar()
+        AVISOS.clear()
+        H.vuelta(en(0, 21, 0))
+        H.vuelta(en(0, 21, 30))
+        ok(len(AVISOS) == 1, "revés: con HORARIO_BONUS_RECORDAR_MIN = 0, sin recordatorio")
+    finally:
+        ajustes.HORARIO_BONUS_RECORDAR_MIN = 10
+        reiniciar()
 
     print("\ntodo bien" if not FALLAS else f"\n⛔ {len(FALLAS)} fallas")
     return 1 if FALLAS else 0
