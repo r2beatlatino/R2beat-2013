@@ -69,12 +69,13 @@ static int it_lider_a3(BYTE *g)
     void *padron = *(void **)ITV(0x931660);
     BYTE *cab = *(BYTE **)(g + 0xAD8);
     if (!padron || !cab) return 0;
-    int cuenta[5] = { 0, 0, 0, 0, 0 }, primero = 0, n = 0;                   /* ★ 15-oct: hasta 4 equipos */
+    /* ★ 15-oct: hasta 4 equipos · ★ 03-dic: y el dúo de 12 (6 equipos; gana el 1.º que mete a sus 2) */
+    int cuenta[7] = { 0 }, primero = 0, n = 0, meta = gr_es_duo() ? 2 : 3;
     for (BYTE *x = *(BYTE **)cab; x && x != cab && !x[0xF] && n < 12; x = c12_siguiente(x), n++) {
         int e = ((F_IT_EQUIPO)ITV(0x4EC970))(padron, x[0xD]);
-        if (e < 1 || e > 4) continue;
+        if (e < 1 || e > 6) continue;
         if (!primero) primero = e;
-        if (++cuenta[e] == 3) return e;
+        if (++cuenta[e] == meta) return e;
     }
     return primero;
 }
@@ -106,8 +107,9 @@ static void __cdecl it_doce(BYTE *pn, BYTE *ppuesto, int n, BYTE *g, int asiento
         apuntar("  [items] caja del asiento %d: %d corren, va %d.º%s%s", asiento, n, p + 1,
                 doce ? (p6 == 0 ? " → como 1.º de 6" : p6 == 1 ? " → como 2.º de 6" : p6 == 2 ? " → como 3.º de 6" :
                         p6 == 3 ? " → como 4.º de 6" : p6 == 4 ? " → como 5.º de 6" : " → como 6.º de 6") : "",
-                cual == 2 ? " · su equipo gana la carrera a 3: SIN hielo" :
-                lider ? " · su equipo pierde la carrera a 3" : "");
+                cual == 2 ? (gr_es_duo() ? " · su equipo va ganando (el 1.º que mete a sus 2): SIN hielo" :
+                             " · su equipo gana la carrera a 3: SIN hielo") :
+                lider ? (gr_es_duo() ? " · su equipo no va ganando (a 2)" : " · su equipo pierde la carrera a 3") : "");
     }
 }
 
@@ -224,5 +226,18 @@ static void items_iniciar(void)
         *(DWORD *)(n + 1) = (DWORD)cajas;
         if (it_pisar(0x4FAF05, n, 9, "cajas"))
             apuntar("  [items] ok: una caja cada %d en la carrera ítem (el XML dice 900; el CBT, 540)", cajas);
+    }
+    /* ★ 04-dic · EL BLANCO DE LOS ÍTEMS 2 Y 4 CON 12 (QA de 12, _trabajo/duo/_re_coop/items/BLANCO_DEL_ITEM_12.md):
+     *   0x4F42xx elige «el rival más cercano ADELANTE» por el puesto ([esp+0x18], 0..N-1; −1 = ninguno) y en 0x4F44D1
+     *   `cmp dword [esp+0x18],5 · ja → sin blanco`: un rival que va 7.º o peor no vale. En la de 12, un 9.º con un rival
+     *   8.º se quedaba SIN blanco. [esp+0x18] es un PUESTO, no un índice de un arreglo ⇒ el tope pasa a 11. En la de 6
+     *   el puesto nunca pasa de 5: es lo mismo que de fábrica. (No está en la lista GR_SEIS de grande.c.) */
+    {
+        static const BYTE f_tope[5] = { 0x83, 0x7C, 0x24, 0x18, 0x05 };
+        BYTE once = 0x0B;
+        if (memcmp(ITV(0x4F44D1), f_tope, 5) != 0)
+            apuntar("  [items] ⚠ el tope de puesto de los ítems 2/4 (0x4F44D1) no es el esperado: queda en 6");
+        else if (it_pisar(0x4F44D5, &once, 1, "tope 12"))
+            apuntar("  [items] ok: los ítems 2/4 apuntan también a un rival que va 7.º..12.º (sala de 12)");
     }
 }

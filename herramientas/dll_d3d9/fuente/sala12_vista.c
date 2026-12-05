@@ -92,18 +92,30 @@ static int s12v_relevo12(BYTE *sala)
 {
     if (!s12v_es_doce() || !sala) return 0;
     int coop = *(int *)(sala + 0x9568);
-    return coop == 2 || (coop == 0 && g_gr_equipos == 4);
+    return coop == 2 || (coop == 0 && (g_gr_equipos == 4 || g_gr_equipos == 6));    /* ★ 03-dic: y el dúo de 12 */
 }
+
+/* ★ 03-dic · los colores de las hojas NUESTRAS en el orden de los EQUIPOS (1 rojo, 2 azul, 3 verde, 4 naranja, 5 violeta,
+ *   6 amarillo — Eñeños eligió violeta y amarillo para el 5.º y el 6.º) → el índice de color de la hoja de la sala
+ *   (0 rojo · 1 azul · 2 violeta · 3 verde · 4 naranja · 5 amarillo). Si la hoja todavía no trae el amarillo (un pak
+ *   viejo), cae en el naranja. */
+#ifndef S12_CORTE_AMARILLO
+#define S12_CORTE_AMARILLO S12_CORTE_NARANJA
+#endif
+static const int S12V_COLOR_DE_EQUIPO[6] = { 0, 1, 3, 4, 2, 5 };
 
 /* el color de la tarjeta/insignia del asiento a: 0 rojo · 1 azul · 2 violeta · 3 verde · 4 naranja */
 static int s12v_color(BYTE *sala, int a, int equipos)
 {
-    static const int C4[4] = { 0, 1, 3, 4 };
-    if (s12v_relevo12(sala)) return C4[(a / 3) & 3];
+    if (s12v_relevo12(sala)) {                       /* ★ 03-dic: n equipos de t (4 de 3, o el dúo: 6 de 2) */
+        int e = a / gr_tam_equipo();
+        int c = S12V_COLOR_DE_EQUIPO[e < 0 ? 0 : e > 5 ? 5 : e];
+        return (c == 5 && S12_INSIGNIA_COLORES < 6) ? 4 : c;
+    }
     return equipos ? (a < 6 ? 0 : 1) : 2;
 }
-static const int S12V_CORTE_COLOR[5] = { S12_CORTE_ROJO, S12_CORTE_AZUL, S12_CORTE_VIOLETA, S12_CORTE_VERDE,
-                                         S12_CORTE_NARANJA };
+static const int S12V_CORTE_COLOR[6] = { S12_CORTE_ROJO, S12_CORTE_AZUL, S12_CORTE_VIOLETA, S12_CORTE_VERDE,
+                                         S12_CORTE_NARANJA, S12_CORTE_AMARILLO };
 
 /* el nodo del asiento `a` en el mapa de la sala (o NULL) */
 static BYTE *s12v_nodo(BYTE *sala, int a)
@@ -624,32 +636,63 @@ static void s12v_band_figura(int n, int x, int y)
     ((F_S12V_DIBUJAR)S12VV(0x64EE40))(g_s12v_band, n, 0);
 }
 
-/* dónde va el cartel: lo mismo que 0x58CF90 (ancho/2 − 0x184, alto − 0xC8) */
+/* ★ 03-dic · cuántas banderas (4, o el dúo: 3 / 6) y qué fondo. Un pak viejo sin los fondos de 3 / 6: 4 banderas. */
+static int s12v_band_n(void)
+{
+    int n = gr_equipos_fijos();
+#if defined(S12_BANDERAS3_FONDO) && defined(S12_BANDERAS6_FONDO)
+    if (n == 3 || n == 6) return n;
+#endif
+    return 4;
+}
+static int s12v_band_fondo(void)
+{
+#if defined(S12_BANDERAS3_FONDO) && defined(S12_BANDERAS6_FONDO)
+    int n = s12v_band_n();
+    if (n == 3) return S12_BANDERAS3_FONDO;
+    if (n == 6) return S12_BANDERAS6_FONDO;
+#endif
+    return 0;
+}
+
+/* dónde va el cartel: lo mismo que 0x58CF90 (ancho/2 − 0x184, alto − 0xC8); ★ 03-dic: el de 3 / 6, centrado */
 static void s12v_band_origen(int *x, int *y)
 {
     BYTE *pant = *(BYTE **)S12VV(0x931498);
-    *x = pant ? *(int *)(pant + 4) / 2 - 0x184 : 124;
+    int f = s12v_band_fondo();
+    *x = pant ? *(int *)(pant + 4) / 2 - (f ? S12_BANDERAS_CORTES[f][2] / 2 : 0x184) : 124;
     *y = pant ? *(int *)(pant + 8) - 0xC8 : 568;
+}
+
+/* ★ 03-dic · ¿el cartel de equipo es NUESTRO? La sala de 12 de 4 / 6 equipos (o relevo), y el DÚO DE 6: la sala de 6 de
+ *   siempre con 3 equipos (CoopMode 0 equipo o 2 relevo, el server dice 3 equipos) */
+static int s12v_banderas_nuestras(BYTE *sala)
+{
+    if (s12v_relevo12(sala)) return 1;
+    if (!g_s12v_activo || !sala || gr_equipos_fijos() != 3) return 0;
+    int coop = *(int *)(sala + 0x9568);
+    return coop == 0 || coop == 2;
 }
 
 /* 0x5AEFCC → 0x58CF90 (thiscall, sin argumentos): el cartel de equipo */
 static void __fastcall s12v_banderas(BYTE *sala)
 {
-    if (!s12v_relevo12(sala)) { ((F_S12V_SALA)S12VV(0x58CF90))(sala); return; }
+    if (!s12v_banderas_nuestras(sala)) { ((F_S12V_SALA)S12VV(0x58CF90))(sala); return; }
     if (g_s12v_band_estado == 0) s12v_band_cargar();
     if (g_s12v_band_estado != 1) { ((F_S12V_SALA)S12VV(0x58CF90))(sala); return; }
     int x, y;
     s12v_band_origen(&x, &y);
-    s12v_band_figura(0, x, y);
+    s12v_band_figura(s12v_band_fondo(), x, y);
+    int nb = s12v_band_n();
     int k = *(int *)(sala + 0x93F4);                            /* el elegido (0..3; el de fábrica guarda 0 ó 1) */
     /* ★ 15-oct: el marco va en MI equipo de ahora (el «elegido» de fábrica arranca en 0 = rojo aunque uno sea verde) */
     typedef BYTE (TCK *F_S12V_EQ)(void *padron, int asiento);                       /* 0x4EC970 */
     BYTE *padron = *(BYTE **)S12VV(0x931660);
-    if (padron && padron[0x40] < 12) {
+    if (padron && padron[0x40] < (g_gr_sala == 12 ? 12 : 6)) {
         int e = ((F_S12V_EQ)S12VV(0x4EC970))(padron, padron[0x40]);
-        if (e >= 1 && e <= 4) k = e - 1;
+        if (e >= 1 && e <= nb) k = e - 1;
     }
-    if (k >= 0 && k < 4) s12v_band_figura(1, x + S12_BANDERAS_X0 - 7 + k * S12_BANDERAS_PASO, y + 12);
+    if (k >= 0 && k < nb) s12v_band_figura(1, x + S12_BANDERAS_X0 - 7 + k * S12_BANDERAS_PASO, y + 12);
 }
 
 typedef void (TCK *F_S12V_CLIC2)(void *sala, int x, int y);                                 /* 0x58D180, ret 8 */
@@ -659,17 +702,18 @@ typedef void (TCK *F_S12V_EQUIPO_PIDE)(void *red, int equipo);                  
 static void __fastcall s12v_banderas_clic(BYTE *sala, void *nada, int cx, int cy)
 {
     (void)nada;
-    if (!s12v_relevo12(sala) || g_s12v_band_estado != 1) { ((F_S12V_CLIC2)S12VV(0x58D180))(sala, cx, cy); return; }
+    if (!s12v_banderas_nuestras(sala) || g_s12v_band_estado != 1) { ((F_S12V_CLIC2)S12VV(0x58D180))(sala, cx, cy); return; }
     int x, y;
     s12v_band_origen(&x, &y);
-    for (int k = 0; k < 4; k++) {
+    int nb = s12v_band_n();
+    for (int k = 0; k < nb; k++) {
         int x0 = x + S12_BANDERAS_X0 + k * S12_BANDERAS_PASO, y0 = y + 12;
         if (cx >= x0 && cx <= x0 + 99 && cy >= y0 && cy <= y0 + 95) {
             ((F_S12_INT)S12VV(0x40B800))(*(void **)S12VV(0x9314E4), NULL, 3);           /* el sonido del clic */
             *(int *)(sala + 0x93F4) = k;
             sala[0x9361] = 0;                                                          /* se cierra */
             ((F_S12V_EQUIPO_PIDE)S12VV(0x5C70F0))(*(void **)S12VV(0x9314D0), k + 1);
-            apuntar("  [sala12_vista] relevo de 12: pidió el equipo %d (FF18)", k + 1);
+            apuntar("  [sala12_vista] equipos fijos (%d): pidió el equipo %d (FF18)", nb, k + 1);
             return;
         }
     }
@@ -839,12 +883,26 @@ static void __fastcall s12v_mirones_clic(BYTE *obj, void *nada, int a, int b, in
  *   herramientas/aros4_crear.py (roomfx 990 / 991, rnr_room_aros4.pak) — ⚠ los Ids son los de AROS de ahí. */
 #define AROS4_FX_VERDE   990
 #define AROS4_FX_NARANJA 991
+#define AROS4_FX_VIOLETA  992                                   /* ★ 03-dic: el dúo de 12 (5.º y 6.º equipo) */
+#define AROS4_FX_AMARILLO 993
 typedef void *(TCK *F_S12V_FX)(void *tabla, DWORD id);        /* 0x4B4080: la fila de roomfx.txt (y la carga), o NULL */
 static int g_s12v_aros = -1;                                  /* ¿roomfx.txt trae los aros? (se pregunta una vez) */
+static int g_s12v_aros56 = -1;                                /* ★ 03-dic: ¿y el violeta y el amarillo? */
 
 static DWORD __cdecl s12v_aro_fx(DWORD equipo)
 {
     equipo &= 0xFF;
+    if (equipo == 5 || equipo == 6) {                         /* ★ 03-dic: el violeta y el amarillo (el dúo de 12) */
+        if (g_s12v_aros56 < 0) {
+            void *tabla = *(void **)S12VV(0x9316D4);
+            F_S12V_FX fx = (F_S12V_FX)S12VV(0x4B4080);
+            g_s12v_aros56 = tabla && fx(tabla, AROS4_FX_VIOLETA) && fx(tabla, AROS4_FX_AMARILLO);
+            apuntar(g_s12v_aros56 ? "  [sala12_vista] los aros violeta y amarillo (roomfx %d / %d) están"
+                                  : "  [sala12_vista] ⚠ roomfx.txt no trae los aros %d / %d: el violeta y el amarillo "
+                                    "quedan sin aro", AROS4_FX_VIOLETA, AROS4_FX_AMARILLO);
+        }
+        return !g_s12v_aros56 ? 0 : equipo == 5 ? AROS4_FX_VIOLETA : AROS4_FX_AMARILLO;
+    }
     if (equipo != 3 && equipo != 4) return equipo + 1;         /* rojo y azul (y lo demás): lo de fábrica */
     if (g_s12v_aros < 0) {
         void *tabla = *(void **)S12VV(0x9316D4);
@@ -892,7 +950,7 @@ static int s12v_aro_borrar(DWORD llamada)
     BYTE *c = S12VV(llamada);
     if (c[-4] != 0x6A || c[-3] != 0x03 || c[-2] != 0x8B || c[-1] != 0xCB || c[0] != 0xE8   /* push 3 · mov ecx,ebx · call */ || (DWORD)(c + 5 + *(int *)(c + 1)) != (DWORD)S12VV(0x5B0020))
         return 0;
-    BYTE *k = (BYTE *)VirtualAlloc(NULL, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    BYTE *k = (BYTE *)VirtualAlloc(NULL, 96, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!k) return 0;
     int i = 0;
 #define S12V_BORRA() do { k[i++] = 0xE8; *(int *)(k + i) = (int)((DWORD)S12VV(0x5B0020) - (DWORD)(k + i + 4)); i += 4; } while (0)
@@ -904,6 +962,12 @@ static int s12v_aro_borrar(DWORD llamada)
     S12V_BORRA();
     k[i++] = 0x8B; k[i++] = 0x0C; k[i++] = 0x24;                                        /* mov ecx,[esp] */
     k[i++] = 0x68; *(DWORD *)(k + i) = AROS4_FX_NARANJA; i += 4;                        /* push 991 */
+    S12V_BORRA();
+    k[i++] = 0x8B; k[i++] = 0x0C; k[i++] = 0x24;                                        /* mov ecx,[esp] */
+    k[i++] = 0x68; *(DWORD *)(k + i) = AROS4_FX_VIOLETA; i += 4;                        /* ★ 03-dic: push 992 */
+    S12V_BORRA();
+    k[i++] = 0x8B; k[i++] = 0x0C; k[i++] = 0x24;                                        /* mov ecx,[esp] */
+    k[i++] = 0x68; *(DWORD *)(k + i) = AROS4_FX_AMARILLO; i += 4;                       /* push 993 */
     S12V_BORRA();
     k[i++] = 0x59;                                                                      /* pop ecx */
     k[i++] = 0xC2; k[i++] = 0x04; k[i++] = 0x00;                                        /* ret 4 */
@@ -930,9 +994,8 @@ static int s12v_aro_entrada(void)
     k[a] = (BYTE)(i - (a + 1));
     k[i++] = 0x3C; k[i++] = 0x02; k[i++] = 0x75; a = i++; S12V_JMP(0x5B348E);           /* 2 → el azul de fábrica */
     k[a] = (BYTE)(i - (a + 1));
-    k[i++] = 0x3C; k[i++] = 0x03; k[i++] = 0x74; a = i++;                               /* 3 → sigue */
-    k[i++] = 0x3C; k[i++] = 0x04; k[i++] = 0x75; a_no1 = i++;                           /* ni 3 ni 4 → no */
-    k[a] = (BYTE)(i - (a + 1));
+    k[i++] = 0x3C; k[i++] = 0x03; k[i++] = 0x72; a = i++;                               /* < 3 → no */
+    k[i++] = 0x3C; k[i++] = 0x06; k[i++] = 0x77; a_no1 = i++;                           /* > 6 → no (★ 03-dic: 3..6) */
     k[i++] = 0x0F; k[i++] = 0xB6; k[i++] = 0xC0;                                        /* movzx eax,al */
     k[i++] = 0x50;                                                                      /* push eax */
     k[i++] = 0xE8; *(int *)(k + i) = (int)((DWORD)s12v_aro_fx - (DWORD)(k + i + 4)); i += 4;
@@ -948,12 +1011,72 @@ static int s12v_aro_entrada(void)
     S12V_JMP(0x5B34AC);
     a_no3 = i;
     k[a_no1] = (BYTE)(a_no3 - (a_no1 + 1));
+    k[a] = (BYTE)(a_no3 - (a + 1));
     k[a_no2] = (BYTE)(a_no3 - (a_no2 + 1));
     S12V_JMP(0x5B34B7);                                                                 /* no: como antes, sin aro */
 #undef S12V_JMP
     BYTE s[7] = { 0xE9, 0, 0, 0, 0, 0x90, 0x90 };
     *(int *)(s + 1) = (int)((DWORD)k - ((DWORD)S12VV(0x5B3463) + 5));
     return s12v_escribir(0x5B3463, s, 7);
+}
+
+/* ★ 03-dic · LA PLACA DEL NOMBRE EN LA SALA DE 6 (el DÚO de 6, docs/MODO_DUO.md). La sala nativa la pinta con el sprite de
+ *   cRoom+0x170: `mov al,[nodo+0x157] · dec al · movzx edi,al · neg edi · sbb edi,edi · and edi,3 · add edi,3` (0x598782,
+ *   15 bytes desde 0x598788) = equipo 1 → corte 3 (ROJA), cualquier otro → corte 6 (AZUL): el verde salía azul (medido en
+ *   pantalla, foto del 03-dic). Se cambia por una llamada que ANOTA el equipo y devuelve el mismo corte de fábrica; y la
+ *   llamada que la dibuja (0x598824 → 0x683FB0) pasa por `s12v_placa_dibujar`, que con el equipo 3..6 dibuja la placa de
+ *   color de NUESTRA hoja (sala12_tarjetas.tga) en el mismo lugar. El camino de la tarjeta de nombre (namecard,
+ *   [nodo+0x1F5]) sigue de fábrica. */
+static volatile int g_s12v_placa_eq = 0;
+
+/* ★ la hoja de las placas (rnr_room_image/02.spr de rnr_ui_LT019.pak, medido por el agente del arte) YA TRAE otros
+ *   colores, todos de 101×46: 2 magenta · 3 roja · 4 naranja · 5 verde · 6 azul · 7 violeta ⇒ los equipos 1..5 usan las
+ *   de FÁBRICA; sólo el amarillo (6) es nuestro (sala12_tarjetas.tga) */
+static int __cdecl s12v_placa_corte(int equipo)
+{
+    static const int NATIVA[7] = { 6, 3, 6, 5, 4, 7, 6 };       /* equipo 0..6 → corte (0 y lo raro: la azul, como antes) */
+    equipo &= 0xFF;
+    g_s12v_placa_eq = equipo;
+    return NATIVA[equipo <= 6 ? equipo : 0];
+}
+
+typedef void (TCK *F_S12V_SPRDIB)(void *spr, int x, int y, int corte, int f);          /* 0x683FB0, ret 0x10 */
+static void __fastcall s12v_placa_dibujar(void *spr, void *nada, int x, int y, int corte, int f)
+{
+    (void)nada;
+    int e = g_s12v_placa_eq;
+    g_s12v_placa_eq = 0;
+#ifdef S12_CORTE_PLACA_VERDE
+    if (e == 6 && g_s12v_activo) {                                /* el amarillo: la placa nuestra */
+        if (g_s12v_estado == 0) s12v_cargar();
+        if (g_s12v_estado == 1) {
+            s12v_figura(S12_CORTE_PLACA_AMARILLA, x, y);
+            return;
+        }
+    }
+#else
+    (void)e;
+#endif
+    ((F_S12V_SPRDIB)S12VV(0x683FB0))(spr, x, y, corte, f);
+}
+
+static int s12v_placa_instalar(void)
+{
+    static const BYTE e[15] = { 0xFE, 0xC8, 0x0F, 0xB6, 0xF8, 0xF7, 0xDF, 0x1B, 0xFF, 0x83, 0xE7, 0x03, 0x83, 0xC7, 0x03 };
+    BYTE *c = S12VV(0x598824);
+    if (memcmp(S12VV(0x598788), e, 15) || c[0] != 0xE8 || (DWORD)(c + 5 + *(int *)(c + 1)) != (DWORD)S12VV(0x683FB0))
+        return 0;
+    BYTE s[15];
+    int i = 0;
+    s[i++] = 0x0F; s[i++] = 0xB6; s[i++] = 0xC0;                                       /* movzx eax,al */
+    s[i++] = 0x50;                                                                     /* push eax */
+    s[i++] = 0xE8; *(int *)(s + i) = (int)((DWORD)s12v_placa_corte - ((DWORD)S12VV(0x598788) + i + 4)); i += 4;
+    s[i++] = 0x83; s[i++] = 0xC4; s[i++] = 0x04;                                       /* add esp,4 */
+    s[i++] = 0x8B; s[i++] = 0xF8;                                                      /* mov edi,eax */
+    s[i++] = 0x90;
+    if (!s12v_escribir(0x598788, s, 15)) return 0;
+    int rel = (int)((DWORD)s12v_placa_dibujar - ((DWORD)c + 5));
+    return s12v_escribir(0x598825, &rel, 4);
 }
 
 static void sala12_vista_iniciar(void)
@@ -1067,7 +1190,9 @@ static void sala12_vista_iniciar(void)
             k[i++] = 0x83; k[i++] = 0xBF; *(DWORD *)(k + i) = 0x9568; i += 4; k[i++] = 0x00;    /* cmp [edi+0x9568],0 */
             k[i++] = 0x75; a_n1 = i++;                                                           /* jne no */
             k[i++] = 0x80; k[i++] = 0x3D; *(DWORD *)(k + i) = (DWORD)&g_gr_equipos; i += 4; k[i++] = 0x04;
-            k[i++] = 0x75; a_n2 = i++;                                                           /* jne no */
+            k[i++] = 0x74; k[i++] = 0x09;                                                        /* je (4 equipos) */
+            k[i++] = 0x80; k[i++] = 0x3D; *(DWORD *)(k + i) = (DWORD)&g_gr_equipos; i += 4; k[i++] = 0x06;
+            k[i++] = 0x75; a_n2 = i++;                                                           /* jne no (★ 03-dic: o 6, el dúo) */
             k[i++] = 0x80; k[i++] = 0x3D; *(DWORD *)(k + i) = (DWORD)&g_gr_sala; i += 4; k[i++] = 0x0C;
             k[i++] = 0x75; a_n3 = i++;                                                           /* jne no */
             k[a_si] = (BYTE)(i - (a_si + 1));
@@ -1084,6 +1209,9 @@ static void sala12_vista_iniciar(void)
         } else
             apuntar("  [sala12_vista] ⚠ la regla de la flechita (0x594398) no es la esperada: sólo en el relevo");
     }
+    /* ★ 03-dic: la placa del nombre de la sala de 6 en el color del equipo (el dúo de 6: el verde) */
+    apuntar(s12v_placa_instalar() ? "  [sala12_vista] la placa de la sala de 6: los equipos 3..6 con su color (el dúo)"
+                                  : "  [sala12_vista] ⚠ la placa de la sala de 6 (0x598788 / 0x598824) no es la esperada: queda de fábrica");
     /* ★ 15-oct: los aros del piso verde y naranja (al cambiar de equipo y al entrar) */
     {
         int c1 = s12v_aro_cambio(0x592EEE, 0x592F0B), c2 = s12v_aro_cambio(0x593088, 0x5930A5), en = s12v_aro_entrada();

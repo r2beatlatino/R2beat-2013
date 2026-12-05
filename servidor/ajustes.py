@@ -5499,6 +5499,39 @@ DOCE_CUATRO = True
 #   12 y en equipo (no relevo, no jefe: el jefe tiene su regla). En 0 vuelve a «gana el equipo del 1.º».
 DOCE_GANA_CON = 3
 
+# ── ★ 03-dic · EL MODO DÚO (docs/MODO_DUO.md) ──────────────────────────────────────────────────────────
+#   Eñeños: «fabricar modo "duo" en 6 y 12 jugadores — opción de "equipo" = dúo ítem, dúo relevo, dúo velocidad».
+#   Equipos de 2 en lugares FIJOS: la sala de 6 (la de siempre) queda en 3 equipos y la de 12 en 6. Lo pide la
+#   ventana de crear sala con el bit 0x20 del FF10 (libre: el juego usa 0x01 velocidad, 0x02 equipo, 0x10 relevo;
+#   nuestros 0x40 «4 equipos» y 0x80 «12 jugadores»). Va con batalla en equipo o con relevo.
+DUO_ACTIVO = True
+# ★ 03-dic · EL COOPERATIVO DE 12 (Eñeños: «que el modo cooperativo permita marcar 6 y 12 jugadores … los jugadores
+#   hicieron un bug para que funcione, solamente no pagaba el cofre»). Con el 0x80 la sala de colaboración nace de 12, y
+#   el tablero de premios tiene 12 cajas (la d3d9 las dibuja: cofres12.c). False = la colaboración sólo de 6.
+COOP_DOCE = True
+# ⛔ 03-dic · las 12 CAJAS: la pantalla de fábrica es de 6 (retratos, números y arreglos internos): con 12 se vio rota y el
+#   cliente se cayó al pagar. False = el tablero de 6 también en la sala de 12 (hasta tener la pantalla nueva).
+# ★ 04-dic: la PANTALLA DE 12 (cofres12.c: 2 filas de retratos, 2×6 cofres, revelado en 2 bandas) y los turnos DE A DOS
+#   (lobby_carrera.pares_de_la_fila). ⚠ Va de la mano con la d3d9 ([cofres12] cajas12=1): una dll vieja con 12 cajas
+#   se cae (0x57D08B).
+COOP_DOCE_CAJAS = True
+# ★ 03-dic · BATALLA DE JEFES DE 12 (Eñeños: «que se pueda seleccionar junto a 6 o 12»): con el 0x80 la sala de jefe nace
+#   de 12. ★ Y en 4 EQUIPOS DE 3 (Eñeños, 03-dic: «el modo capitán 6 jugadores 2 equipos, 12 jugadores 4 equipos»), con
+#   un capitán por equipo: los lugares fijos del equipo de 4 (rojo 0-2 · azul 3-5 · verde 6-8 · naranja 9-11).
+#   False = el jefe sigue siendo sólo de 6 (como hasta el 03-dic).
+JEFE_DOCE = True
+DUO_POR_EQUIPO = 2                       # el tamaño del equipo: para arrancar, cada equipo con gente tiene que estar completo
+DUO_MIN_EQUIPOS = 2                      # y al menos 2 equipos completos
+DUO_GANA_CON = 2                         # la victoria: el 1.º equipo que mete a sus 2 en la meta (como el 12: «el 1.º que mete a sus 3»)
+# Los colores, en el orden de los equipos (Eñeños, 03-dic: el 5.º y el 6.º, violeta y amarillo).
+EQUIPO_NOMBRES = {1: "ROJO", 2: "AZUL", 3: "VERDE", 4: "NARANJA", 5: "VIOLETA", 6: "AMARILLO"}
+# Los asientos de cada equipo. Sala de 12: e → 2(e−1), 2(e−1)+1 (fila de arriba rojo · azul · verde, la de abajo
+# naranja · violeta · amarillo). Sala de 6: rojo 0-1 · azul 2-3 · verde 4-5.
+# El orden en que se sientan los que entran: uno por equipo y vuelta (los equipos se llenan parejos). El que crea cae
+# en el 2 (lo fija el cliente), así que el 2 va primero.
+ORDEN_ASIENTOS_DUO6 = [2, 0, 4, 3, 1, 5]
+ORDEN_ASIENTOS_DUO12 = [2, 0, 4, 6, 8, 10, 3, 1, 5, 7, 9, 11]
+
 # ── ★ ANTITRAMPA DEL CARTEL (`antitrampa.py`) ─────────────────────────────────────────────────────────
 #   Lo que el server puede comprobar solo, sin creerle al cliente: el combo contra el chart que mandamos,
 #   los porcentajes y el reloj del juego (`frame`, 60 por segundo) contra el reloj del server desde el GO.
@@ -5559,7 +5592,7 @@ ANTITRAMPA_DLL_MD5 = {
     "01088ae98649", "103a74499923", "121850491df7", "162ace604e77", "1c240bb9af3d", "224e0db0d85c", "27fe1389a467",
     "28bf5b3c9329", "2bb451650232", "2f8e5aa4e7fc", "35eb1203bdee", "47083b640a6f", "47981edde78c", "4ab20e47f050",
     "52bffd24bbbe", "5e04c574ffc2", "5f50f055dfeb", "622f817e7398", "8597545c85bb", "916babe83573", "95e11e31304c",
-    "aa6838ceed5b", "c1d6fc43daa2", "cdc93f9cfa97", "f1199558a3f7", "f2f7b4ad3bce", "3538477ed424", "7e60e3e2e1b0", "6392d5936070", "4af5c2e4efbc", "2df15a9f0dfa", "8f72462ab49f", "1b53081a58ca", "faf6646f6e7d", "8e182b97c7ad", "eee7a8d5b5b1", "a410c12e0817", "a29b6b94b64f", "529d9e3593a7", "a38ec4cd8968", "fad942d3a595", "80225d14ca2c", "138db97c1138",
+    "aa6838ceed5b", "c1d6fc43daa2", "cdc93f9cfa97", "f1199558a3f7", "f2f7b4ad3bce", "3538477ed424", "7e60e3e2e1b0", "6392d5936070", "4af5c2e4efbc", "2df15a9f0dfa", "8f72462ab49f", "1b53081a58ca", "faf6646f6e7d", "8e182b97c7ad", "eee7a8d5b5b1", "a410c12e0817", "a29b6b94b64f", "529d9e3593a7", "a38ec4cd8968", "fad942d3a595", "80225d14ca2c", "138db97c1138", "b447f6aecaaf",
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.

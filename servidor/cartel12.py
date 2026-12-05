@@ -21,6 +21,8 @@ así que en las demás salas una dll vieja la lee y no pasa nada. Un cliente sin
 en el grado).
 ★ 14-oct · EL RELEVO DE 12 (4 equipos, RELEVO_12.md F5): detrás de las filas, OPCIONAL, `b"E4" · u8 m1 · m2 · m3 · m4`
   (las victorias de los 4 equipos). El equipo de la fila y el ganador ya van 1..4. Una dll vieja no lo lee (no lo pide).
+★ 03-dic · EL DÚO (docs/MODO_DUO.md): con 3 o 6 equipos el marcador va como `b"EN" · u8 n · n × u8` (las victorias de
+  los n equipos); con 4 sigue el «E4» de siempre (una dll vieja lo entiende). El equipo de la fila y el ganador van 1..n.
 ★ 29-nov · EL COMBO TOTAL (para el AC del resumen): al final, OPCIONAL, `b"CT" · u16 combo total de la canción` (0 = no
   se sabe). Una dll vieja no lo pide (sólo mira si en ese lugar hay un «E4»).
 ★ 03-dic · EL RETO DE MEMORIA (antitrampa.py, `reto2_pedir`): LO ÚLTIMO, OPCIONAL, `b"RM" · u32 número del reto` (0 = sin
@@ -55,7 +57,8 @@ def cola(modo_equipo, gana, m1, m2, cancion, nivel, pista, titulo, filas, cuatro
               + struct.pack("<H", pista & 0xFFFF) + _txt(titulo, 60)
               + bytes([len(filas) & 0xFF]) + b"".join(filas))
     if cuatro:
-        cuerpo += b"E4" + bytes(max(0, min(255, int(v))) for v in list(cuatro)[:4])
+        v = [max(0, min(255, int(x))) for x in list(cuatro)[:12]]
+        cuerpo += b"E4" + bytes(v) if len(v) == 4 else b"EN" + bytes([len(v)]) + bytes(v)
     if combo_total is not None:
         cuerpo += b"CT" + struct.pack("<H", max(0, min(0xFFFF, int(combo_total or 0))))
     if reto is not None:
@@ -97,6 +100,12 @@ def leer(b):
     if p + 6 <= largo and c[p:p + 2] == b"E4":                  # ★ 14-oct: el marcador de los 4 equipos
         d["cuatro"] = list(c[p + 2:p + 6])
         p += 6
+    elif p + 3 <= largo and c[p:p + 2] == b"EN":                 # ★ 03-dic: el marcador de n equipos (el dúo)
+        n = c[p + 2]
+        if p + 3 + n > largo:
+            return None
+        d["cuatro"] = list(c[p + 3:p + 3 + n])
+        p += 3 + n
     if p + 4 <= largo and c[p:p + 2] == b"CT":                  # ★ 29-nov: el combo total (el AC del resumen)
         d["combo_total"] = struct.unpack_from("<H", c, p + 2)[0]
         p += 4

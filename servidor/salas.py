@@ -37,6 +37,8 @@ from .ajustes import (
     ORDEN_ASIENTOS,
     ORDEN_ASIENTOS_12,
     ORDEN_ASIENTOS_12_RELEVO,
+    ORDEN_ASIENTOS_DUO6,
+    ORDEN_ASIENTOS_DUO12,
     RELEVO12_EQUIPOS,
     FF6E_SALAS_POR_PAGINA,
     SALAS_FALSAS_PAGINACION,
@@ -1003,7 +1005,7 @@ def cola_ff13_jugador(st):
         if pi is None:
             pi = seleccion_de(rid)["pista"]
     return struct.pack("<HBHBB", 0xFFFF if ob is None else ob & 0xFFFF, victoria_de(rid) if por_equipos else 0xFF,
-                       pi & 0xFFFF, grande_de(rid) & 0xFF, 4 if es_cuatro12(rid) else 0)
+                       pi & 0xFFFF, grande_de(rid) & 0xFF, (equipos_fijos(rid) or (0,))[0])
 
 
 def pista_de_carrera(pista):
@@ -1078,7 +1080,46 @@ def es_relevo12(rid):
 def es_cuatro12(rid):
     """★ 15-oct: ¿sala de 12 con 4 equipos de 3 (relevo de 12 o equipo de 4)?"""
     with _mesa_lock:
-        return (rid in CUATRO12 or rid in RELEVO12) and GRANDE_SALA.get(rid, 0) == 12
+        return ((rid in CUATRO12 or rid in RELEVO12) and GRANDE_SALA.get(rid, 0) == 12
+                and rid not in DUO_SALA)                     # ★ 03-dic: el dúo de 12 (relevo) no es «de 4»
+
+
+# ★ 03-dic · EL DÚO (docs/MODO_DUO.md): equipos de 2 en lugares fijos — la sala de 6 queda en 3 equipos y la de 12 en 6.
+#   Vive en la SALA, como los 4 equipos. Junto con los 4 equipos forma «la sala de EQUIPOS FIJOS» (`equipos_fijos`):
+#   n equipos de t, el equipo de un asiento = asiento // t + 1. Todo lo que antes miraba `es_cuatro12` para los
+#   lugares, las banderas, el arranque, el marcador o el cartel mira ahora `equipos_fijos`.
+DUO_SALA = set()
+
+
+def poner_duo(rid, si):
+    """Marca (o desmarca) la sala como DÚO (equipos de 2)."""
+    with _mesa_lock:
+        (DUO_SALA.add if si else DUO_SALA.discard)(rid)
+
+
+def es_duo(rid):
+    with _mesa_lock:
+        return rid in DUO_SALA
+
+
+def equipos_fijos(rid):
+    """`(n equipos, tamaño)` de una sala de equipos en lugares FIJOS, o None: dúo de 6 = (3, 2) · dúo de 12 = (6, 2) ·
+    los 4 equipos de la de 12 (relevo de 12 o equipo de 4) = (4, 3)."""
+    if rid is None:
+        return None
+    with _mesa_lock:
+        n = GRANDE_SALA.get(rid, 0) or 6
+        if rid in DUO_SALA:
+            return (n // 2, 2)
+        if n == 12 and (rid in CUATRO12 or rid in RELEVO12):
+            return (4, 3)
+    return None
+
+
+def n_equipos(rid):
+    """Cuántos equipos tiene la sala: los de lugares fijos, o 2 (la regla de siempre)."""
+    f = equipos_fijos(rid)
+    return f[0] if f else 2
 
 
 def grande_de(rid):
@@ -1114,6 +1155,8 @@ def orden_asientos(rid):
 
     La sala de 12 tiene el suyo (`ORDEN_ASIENTOS_12`: alterna rojo/azul); otra N grande, el de siempre + 6..N-1."""
     n = asientos_de_la_sala(rid)
+    if es_duo(rid) and n in (6, 12):                 # ★ 03-dic: el dúo, uno por equipo y vuelta
+        return list(ORDEN_ASIENTOS_DUO12 if n == 12 else ORDEN_ASIENTOS_DUO6)
     if n == 12:
         return list(ORDEN_ASIENTOS_12_RELEVO if es_cuatro12(rid) else ORDEN_ASIENTOS_12)
     return list(ORDEN_ASIENTOS) + list(range(6, n))
@@ -1248,11 +1291,12 @@ def marcador_de(rid):
 def texto_marcador(rid):
     """★ 15-oct: la línea del marcador para el chat. Con 4 equipos (EQUIPOS_4.md) van los 4 — `Score 1 - 0` hablaba
     sólo del rojo y el azul."""
-    if rid is not None and es_cuatro12(rid):
+    f = equipos_fijos(rid)
+    if f:                                       # ★ 03-dic: con N equipos (4, o el dúo: 3 / 6) van los N
         with _mesa_lock:
             m = MARCADOR.get(rid) or {}
-            v = [int(m.get(e, 0)) for e in (1, 2, 3, 4)]
-        return "Score %d - %d - %d - %d" % tuple(v)          # rojo - azul - verde - naranja (corto: el chat corta)
+            v = [int(m.get(e, 0)) for e in range(1, f[0] + 1)]
+        return "Score " + " - ".join(str(x) for x in v)     # rojo - azul - verde - … (corto: el chat corta)
     m1, m2 = marcador_de(rid)
     return f"Score {m1} - {m2}"
 
@@ -2285,6 +2329,8 @@ def equipo_de(rid, slot):
       2 el AZUL (visto en la sala de 12): coincide con las tarjetas (fila de arriba roja, la de abajo azul)."""
     with _mesa_lock:
         n = GRANDE_SALA.get(rid, 0)
+        if rid in DUO_SALA:                          # ★ 03-dic: el dúo, de a 2 en lugares FIJOS (6 → 3 equipos, 12 → 6)
+            return slot // 2 + 1 if 0 <= slot < (n or 6) else 1
         if n == 12 and (rid in RELEVO12 or rid in CUATRO12):   # ★ 14-oct: 4 equipos en lugares FIJOS (★ 15-oct: y equipo)
             return slot // 3 + 1 if 0 <= slot < 12 else 1
         por_defecto = (1 if slot < n // 2 else 2) if n else equipo_por_defecto(slot)
@@ -2298,6 +2344,10 @@ def lado_del_equipo(rid, equipo):
     la de abajo 6..11, cada uno en el orden de `ORDEN_ASIENTOS_12`. ⛔ anonimo03 tocó «Elija Equipo» en la sala de 12 y el
     server lo mudaba con la regla de 6: pedía azul y caía en el 5 (rojo), y terminó en el 0."""
     n = asientos_de_la_sala(rid)
+    f = equipos_fijos(rid)
+    if f and f[1] == 2:                             # ★ 03-dic: el dúo — sus 2 lugares fijos
+        e = min(max(int(equipo), 1), f[0])
+        return (2 * (e - 1), 2 * (e - 1) + 1)
     if n == 12 and es_cuatro12(rid):                # ★ 14-oct: 4 equipos (relevo, ★ 15-oct y equipo): los 3 lugares fijos
         e = min(max(int(equipo), 1), RELEVO12_EQUIPOS)
         return (3 * (e - 1), 3 * (e - 1) + 1, 3 * (e - 1) + 2)
@@ -2329,12 +2379,13 @@ def sortear_capitanes(rid):
     ⚠ Devuelve sólo los equipos que TIENEN gente. El que llama decide si eso alcanza para
       arrancar (ver `jefe_puede_arrancar`): un equipo sin capitán es el `0xFF` que crashea.
     """
-    _mesa = mesa_de(rid)
+    _mesa = _con_npc_local(rid)
     _por_equipo = {}
     for _s in sorted(_mesa):
         _por_equipo.setdefault(equipo_de(rid, _s), []).append(_s)
+    _eqs = equipos_del_jefe(rid)
     _caps = {_eq: random.choice(_sl) for _eq, _sl in _por_equipo.items()
-             if _eq in (1, 2) and _sl}
+             if _eq in _eqs and _sl}
     # ★ SE ANOTA ENTRE QUIÉNES SE SORTEÓ, no sólo quién salió — 2026-09-08.
     #   Reportado: *"el jefe no cambió en el equipo rojo, ¿casualidad?"*. Con el log de antes no se
     #   podía contestar: decía el ganador pero no cuántos competían, así que "salió siempre el
@@ -2342,10 +2393,28 @@ def sortear_capitanes(rid):
     #   sorteo, y esa diferencia es la que decide si hay bug o hubo suerte.
     log("LOBBY", f"  ★ SORTEO de capitanes de la sala {rid}: "
                  + " · ".join(f"equipo {_eq} entre {_sl} -> {_caps.get(_eq)}"
-                              for _eq, _sl in sorted(_por_equipo.items()) if _eq in (1, 2)))
+                              for _eq, _sl in sorted(_por_equipo.items()) if _eq in _eqs))
     with _mesa_lock:
         CAPITANES[rid] = dict(_caps)
     return _caps
+
+
+def _con_npc_local(rid):
+    """La mesa para los capitanes: los de verdad y, ★ SÓLO LOCAL (`CHASE_NPC_REALISTA`, 03-dic), los NPC que juegan — en
+    el jefe de 12 un equipo puede ser todo de NPC, y sin capitán (ni su FF37) es el 0xFF que tumba a todos. En prod no
+    hay NPC que jueguen: queda la mesa de siempre. (Al NPC se le pone el usn 0: sólo se usa el asiento.)"""
+    _m = mesa_de(rid)
+    from .ajustes import CHASE_NPC_REALISTA
+    if CHASE_NPC_REALISTA:
+        for _s in npcs_de(rid) or ():
+            _m.setdefault(_s, 0)
+    return _m
+
+
+def equipos_del_jefe(rid):
+    """Los equipos que llevan capitán: (1, 2), o ★ 03-dic en el jefe de 12 los 4 de los lugares fijos (1..4)."""
+    _f = equipos_fijos(rid)
+    return tuple(range(1, _f[0] + 1)) if _f else (1, 2)
 
 
 TODOS_LOS_SLOTS = 0x3F                 # 6 asientos (0..5), todos abiertos
@@ -2501,14 +2570,14 @@ def reparar_capitanes(rid):
     """
     if rid is None:
         return {}, False
-    mesa = mesa_de(rid)
+    mesa = _con_npc_local(rid)
     por_eq = {}
     for s in sorted(mesa):
         por_eq.setdefault(equipo_de(rid, s), []).append(s)
     with _mesa_lock:
         caps = dict(CAPITANES.get(rid) or {})
         cambio = False
-        for eq in (1, 2):
+        for eq in equipos_del_jefe(rid):
             gente = por_eq.get(eq) or []
             actual = caps.get(eq)
             if not gente:
@@ -2668,7 +2737,7 @@ def difundir_capitanes(rid, caps, motivo=""):
       ⏳ Si con esto el crash sigue, lo próximo a mirar es si el cliente acepta un `FF37` estando
         en modo espectador (podría rechazarlo por no tener asiento propio).
     """
-    _mesa = mesa_de(rid)
+    _mesa = _con_npc_local(rid)
     _dest = [CONEXIONES.get(u) for u in _mesa.values()]
     _dest = [c for c in _dest if c is not None and not getattr(c, "cerrado", False)]
     _dest = _dest + [c for c in espectadores_de(rid) if c not in _dest]
@@ -3269,6 +3338,7 @@ def desregistrar_rid(rid):
         GRANDE_SALA.pop(rid, None)               # …y la carrera grande (6vs6, `.grande`)
         RELEVO12.discard(rid)                    # …y sus 4 equipos (★ 15-oct)
         CUATRO12.discard(rid)
+        DUO_SALA.discard(rid)                    # …y el dúo (★ 03-dic)
                                                  #   ⇒ la sala que reuse este rid vuelve al default
         RATE_SALA.pop(rid, None)                 # …y el multiplicador que un GM le puso a la sala
                                                  #   ⛔ ESTE es el que MÁS importa que muera: un x10
