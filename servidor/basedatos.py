@@ -822,7 +822,7 @@ def db_del_inventory(usn, item_id, cant=1):
     inv = ch.get("inventory") or []
     for e in list(inv):
         eid = e["id"] if isinstance(e, dict) else e
-        if eid != item_id:
+        if int(eid) != int(item_id):        # ★ 05-dic: en int, como `cuantas` (un id guardado como texto no se gastaba: Refresh «error 21»)
             continue
         cargas = int(e.get("cant", 0) or 0) if isinstance(e, dict) else 0
         if cargas > int(cant or 1):
