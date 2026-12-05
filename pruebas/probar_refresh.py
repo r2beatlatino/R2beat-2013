@@ -48,6 +48,7 @@ with open(_SPEC, "w", encoding="cp1252") as _f:
         _f.write(f'<Upgrade Index="20000{_i}" Type="Refresh" Grade="3" VelUI="{_v}" TimeUI="{_t}" '
                  f'JudgeUI="{_j}" DelayUI="{_d}"></Upgrade>\n')
     _f.write('<Upgrade Index="669" Type="Upgrade" Level="1" VelUI="1" TimeUI="0" JudgeUI="0" DelayUI="0"></Upgrade>\n')
+    _f.write('<Upgrade Index="670" Type="Upgrade" Level="1" VelUI="0" TimeUI="2" JudgeUI="0" DelayUI="0"></Upgrade>\n')
 
 from servidor import mejoras as M, salas, shop_catalog            # noqa: E402
 
@@ -272,6 +273,34 @@ y = St(jugador("otro"), room_id=RID)
 salas.sentar_jugador(y, RID)
 time.sleep(ajustes.REFRESH_AVISO_ESPERA_S + 0.4)
 ok(not [d for d in y.de(0x08) if b"Refresh" in d], "⟲ sala SIN refresh: no dice nada")
+
+# ═══ §10 poner una joya ═══
+print("§10 · poner una joya de refuerzo")
+J = jugador("joyera")
+j = St(J)
+db_add_inventory(J, G3, 0)
+M.h_149_usar(j, 0x149, struct.pack("<IIB", G3, 670, 0))
+ok(j.de(0x149)[-1][0] == M.JOYA_RES_SIN_JOYA, "⟲ sin la joya: res 21")
+db_add_inventory(J, 670, 0, cant=5)
+M.h_149_usar(j, 0x149, struct.pack("<IIB", G2, 670, 0))
+ok(j.de(0x149)[-1][0] == 22 and cuantas(J, 670) == 5, "⟲ un patín que no tiene: res 22, no gasta")
+j.mandados.clear()
+M.h_149_usar(j, 0x149, struct.pack("<IIB", G3, 670, 0))
+r = j.de(0x149)
+ok(len(r) == 1 and r[0] == bytes([M.JOYA_RES_OK]) + struct.pack("<II4I", G3, 670, 0, 670, 0, 0),
+   "res 1 (ventana 0x59) con el registro [0, 670, 0, 0]")
+ok(M.registro(J, G3) == [0, 670, 0, 0] and cuantas(J, 670) == 4, "se guardó y se gastó UNA joya")
+ok(struct.unpack_from("<IH", j.de(0x69)[-1], 1) == (670, 4), "FF69 con las que quedan (4)")
+M.poner_registro(J, G3, [200001, 670, 0, 0])
+M.h_149_usar(j, 0x149, struct.pack("<IIB", G3, 670, 0))
+ok(M.registro(J, G3) == [200001, 670, 670, 0], "la segunda va al hueco siguiente; el Refresh no se toca")
+ok(M.stats_de(J, G3) == (30, 34, 30, 30), f"las stats suman las joyas ({M.stats_de(J, G3)})")
+M.h_149_usar(j, 0x149, struct.pack("<IIB", G3, 670, 0))
+M.h_149_usar(j, 0x149, struct.pack("<IIB", G3, 670, 0))
+ok(j.de(0x149)[-1][0] == M.JOYA_RES_SIN_HUECO and cuantas(J, 670) == 2, "⟲ con los 3 huecos llenos: res 25, no gasta")
+j.mejoras_ocultas = True
+M.h_149_usar(j, 0x149, struct.pack("<IIB", G3, 670, 0))
+ok(j.de(0x149)[-1][0] == 23 and cuantas(J, 670) == 2, "⟲ en sala sin Refresh: res 23, no gasta")
 
 print()
 print("TODO BIEN" if not FALLAS else f"{len(FALLAS)} FALLA(S):\n  - " + "\n  - ".join(FALLAS))

@@ -23,7 +23,7 @@ r"""mejoras — **EL REFRESH** y el registro de mejoras de cada ítem (04-dic-20
 
 ⏳ SIN MEDIR EN EL JUEGO: (1) cuál de los dos éxitos es el del Refresh (`REFRESH_RES_OK`); (2) que el cliente aplique
   el `0x14A` estando en la sala; (3) si las stats cambian algo en la carrera. Las joyas (b/c/d) se guardan y viajan,
-  pero ponerlas / sacarlas por el `0x149` todavía no está hecho (contesta `REFRESH_RES_NO_HECHO`).
+  y PONERLAS por el `0x149` está hecho (05-dic, `usar_joya`); SACARLAS todavía no (contesta `REFRESH_RES_NO_HECHO`).
 """
 import os
 import random
@@ -33,6 +33,11 @@ import threading
 
 from . import almacen
 from .ajustes import (
+    JOYA_PROB_EXITO,
+    JOYA_RES_FALLO,
+    JOYA_RES_OK,
+    JOYA_RES_SIN_HUECO,
+    JOYA_RES_SIN_JOYA,
     REFRESH_14A_MODO_ALTA,
     REFRESH_BOOST_BASE,
     REFRESH_BOOST_PASO,
@@ -386,16 +391,59 @@ def usar_refresh(uid, objetivo, rnd=random):
     return REFRESH_RES_OK, valores
 
 
-def _ff69_refresh(st):
-    """El TOTAL de Refresh que le queda (el armario dibuja la cantidad desde el `FF69`), como `lucky_star._ff69`.
+def es_joya(item):
+    _listo()
+    return UPGRADES.get(int(item), {}).get("tipo") == "Upgrade"
+
+
+def usar_joya(uid, objetivo, joya, rnd=random):
+    """Pone UNA joya de refuerzo en el primer hueco libre del patín y la gasta. -> (res, valores)."""
+    from .basedatos import db_del_inventory, db_get_char, inv_ids   # noqa: PLC0415
+    from .lucky_star import cuantas                                  # noqa: PLC0415
+    uid, objetivo, joya = int(uid), int(objetivo), int(joya)
+    with _usar_lock:
+        if cuantas(uid, joya) < 1:
+            return JOYA_RES_SIN_JOYA, None
+        if grado_de(objetivo) is None or objetivo not in inv_ids(db_get_char(uid) or {}):
+            return REFRESH_RES_ITEM_NO_VALE, None
+        antes = registro(uid, objetivo)
+        libres = [i for i in (1, 2, 3) if not antes[i]]
+        if not libres:
+            return JOYA_RES_SIN_HUECO, None
+        if not db_del_inventory(uid, joya):
+            return JOYA_RES_SIN_JOYA, None
+        if rnd.randrange(100) >= int(JOYA_PROB_EXITO):
+            return JOYA_RES_FALLO, antes
+        nuevo = list(antes)
+        nuevo[libres[0]] = joya
+        valores = poner_registro(uid, objetivo, nuevo)
+    return JOYA_RES_OK, valores
+
+
+def _ff69_refresh(st, item=REFRESH_ITEM):
+    """El TOTAL que le queda de `item` (el armario dibuja la cantidad desde el `FF69`), como `lucky_star._ff69`.
     Con 0 no se manda: el cliente ya se lo restó solo."""
     from .basedatos import db_get_rcoin                               # noqa: PLC0415
     from .lucky_star import cuantas                                  # noqa: PLC0415
-    n = cuantas(st.usn, REFRESH_ITEM)
+    n = cuantas(st.usn, item)
     if n > 0:
-        st.send_ff55(0x69, bytes([1]) + struct.pack("<IHI", REFRESH_ITEM, n & 0xFFFF,
+        st.send_ff55(0x69, bytes([1]) + struct.pack("<IHI", int(item), n & 0xFFFF,
                                                     db_get_rcoin(int(st.usn)) & 0xFFFFFFFF),
-                     name=f"FF69 refresh: quedan {n}")
+                     name=f"FF69 {item}: quedan {n}")
+
+
+def _h_joya(st, uid, objetivo, joya):
+    res, valores = usar_joya(uid, objetivo, joya)
+    st.send_ff55(CMD_USAR, armar_149(res, objetivo, joya, valores),
+                 name=f"FF149 joya {joya} sobre {objetivo}: res {res} {valores or ''}")
+    if res in (JOYA_RES_OK, JOYA_RES_FALLO):
+        u = UPGRADES.get(joya, {})
+        log("LOBBY", f"  ★ JOYA: usn={uid} puso {joya} (nivel {u.get('grado')}) en {objetivo} -> res {res} {valores} "
+                     f"(vel {u.get('vel')} · tiempo {u.get('time')} · juicio {u.get('judge')} · "
+                     f"retraso {u.get('delay')})")
+        _ff69_refresh(st, joya)
+    else:
+        log("LOBBY", f"  ⚠ JOYA: usn={uid} joya {joya} sobre {objetivo} -> res {res}")
 
 
 def h_149_usar(st, cmd, data):
@@ -406,6 +454,13 @@ def h_149_usar(st, cmd, data):
         log("LOBBY", f"  ⚠ REFRESH: 0x149 corto ({len(data)} B) de usn={uid}: se ignora")
         return
     objetivo, mejora = pedido
+    if REFRESH_ACTIVO and mejora != REFRESH_ITEM and es_joya(mejora):
+        if getattr(st, "mejoras_ocultas", False):
+            st.send_ff55(CMD_USAR, armar_149(REFRESH_RES_SALA_SIN, objetivo, mejora),
+                         name="FF149 joya: en una sala sin Refresh")
+            return
+        _h_joya(st, uid, objetivo, mejora)
+        return
     if not REFRESH_ACTIVO or mejora != REFRESH_ITEM:
         st.send_ff55(CMD_USAR, armar_149(REFRESH_RES_NO_HECHO, objetivo, mejora),
                      name=f"FF149 mejora {mejora} sobre {objetivo}: todavía no se atiende")

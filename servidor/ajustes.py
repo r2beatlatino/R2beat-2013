@@ -5941,7 +5941,14 @@ REFRESH_RES_OK = 0
 REFRESH_RES_SIN_REFRESH = 21             # no tiene el ítem Refresh
 REFRESH_RES_ITEM_NO_VALE = 22            # el ítem no es suyo o no tiene Refresh para su grado
 REFRESH_RES_SALA_SIN = 23                # está en una sala con el Refresh apagado
-REFRESH_RES_NO_HECHO = 24                # otro uso del 0x149 (joyas, eliminar joya): todavía no se programó
+REFRESH_RES_NO_HECHO = 24                # otro uso del 0x149 (eliminar joya): todavía no se programó
+#   ★ 05-dic: las JOYAS de refuerzo (`<Upgrade Type="Upgrade">` 669..681 de spec.txt) por el mismo 0x149
+#     (C→S [patín][joya][0], callback 0x47aa80). Van al primer hueco libre (joya1..3) y se gastan del inventario.
+JOYA_RES_OK = 1                          # el éxito que abre la ventana 0x59 (la de la joya; la 0x57 es la del Refresh)
+JOYA_RES_SIN_JOYA = 21                   # no tiene esa joya
+JOYA_RES_SIN_HUECO = 25                  # el patín ya tiene las 3 joyas (el cliente no debería dejarlo, str 799)
+JOYA_PROB_EXITO = 100                    # % de que salga bien; si falla se gasta igual y sale «El refuerzo ha fallado» (res 9)
+JOYA_RES_FALLO = 9
 #   El modo del 0x14A para AGREGAR registros (el cliente sólo distingue el 2 = borrar).
 REFRESH_14A_MODO_ALTA = 1
 #   El sorteo: {índice de Refresh: peso}. Los que no estén pesan 1 (vacío = todos con la misma chance).
