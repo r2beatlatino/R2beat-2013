@@ -18,6 +18,7 @@ picker, estilos de texto…). Para sacarla, se borra.
 | `n2hock_piedras/` | ★ 28-nov: 39 piedras para Ñ2Hock · Personalización · Piedras (PNG 256×256, las del ToolBit). La carpeta va **al lado de la dll**, tal cual: Ñ2Hock la lee sola |
 | `rnr_ui_lt_mision_nueva.pak` | ★ 05-dic: las imágenes de la misión 20 «¡Reto de Navidad!»: la tarjeta (`rnr_mission/64.bmp`), la hecha (`64_done.bmp`), la del candado con el temporizador (`64_candado.bmp`) y la intro de Navidad del cooperativo. Va **al lado de `R2Beat.exe`** |
 | `rnr_script_mision_nueva.pak` | ★ 05-dic: el texto de la misión 20 (`rnr_script/mission/64.txt`). Va **al lado de `R2Beat.exe`**. Sin los dos paks la misión sale en la lista pero la tarjeta va sin imagen |
+| `rnr_char_mision_nueva.pak` | ★ 05-dic: Silver **vestido de Santa** sólo en la misión 20 (`rnr_char/SP/boy_silver_navidad/`: el modelo de Silver con barba, gorro y peluca, y sus texturas). La dll lo cambia por el de fábrica mientras el server diga que estás en la sala de la misión. Va **al lado de `R2Beat.exe`**; sin él, Silver sale normal |
 
 ⚠ Algunas partes de la dll dibujan cosas que sólo existen en un cliente con contenido agregado (caras,
 monturas, auras). En un cliente de fábrica esas partes no encuentran nada y no hacen nada; lo demás anda.

@@ -264,9 +264,72 @@ static void mn_candado_dibujado(void)
     apuntar("  [mision_nueva] ok: la tarjeta lleva el candado dibujado mientras corre la espera");
 }
 
+/* ═══ ★ 05-dic · LA SALA DE LA MISIÓN NO SE VE ════════════════════════════════════════════════════════════════════
+ *   Pedido: «al hacer click a la misión, directo a la carrera». El modo del gorila es de SALA, así que el server la
+ *   arma igual y aprieta START en cuanto el cliente entra (su FF13). Lo que queda es ~1,5 s de la sala en pantalla:
+ *   mientras la escena activa sea cRoom ([0x9314C0]) y la sala se llame como la de la misión ([mision_nueva] sala=),
+ *   la cueva por escena de fluidez.c (0x4989E8) salta el cuadro ENTERO (como un menú sin paso): queda la última
+ *   imagen del lobby hasta la pantalla de carga. La lógica y la red siguen (sólo no se dibuja).
+ *   El nombre de la sala actual está en el global 0x9E5544 (cp1252).
+ *   Red: como mucho `tapar_max_ms` (12 s) por visita a la sala, por si la carrera no arranca. */
+static int mn_pisar(DWORD va, const void *nuevo, int n);
+static char g_mn_sala[64];
+#define MN_SALA_NOMBRE 0x9E5544
+static int g_mn_sala_n = 0, g_mn_sala_off = 0;
+static DWORD g_mn_tapa_desde = 0;
+static BYTE *g_mn_tapa_sala = NULL;
+static DWORD g_mn_tapa_max = 12000;
+static int g_mn_tapa_visto = 0;
+static int g_mn_intro_nav;
+
+static int mn_tapar_ahora(void)
+{
+    if (!g_mn_sala_n || !g_mn_base) return 0;
+    BYTE **pe = (BYTE **)MNV(0x9314CC), *sala = *(BYTE **)MNV(0x9314C0);
+    if (!*pe || !sala || *(BYTE **)(*pe + 0xAFFC) != sala) { g_mn_tapa_sala = NULL; g_mn_tapa_visto = 0; return 0; }
+    if (!g_mn_tapa_visto) {                       /* diagnóstico: una vez por visita a la sala, qué nombre hay */
+        g_mn_tapa_visto = 1;
+        static int n_diag = 0;
+        if (n_diag++ < 6) {
+            char t[40]; memcpy(t, MNV(MN_SALA_NOMBRE), 39); t[39] = 0;
+            for (int i = 0; t[i]; i++) if ((BYTE)t[i] < 32) t[i] = '.';
+            apuntar("  [mision_nueva] sala en pantalla: nombre en 0x9E5544 = [%s] · nav=%d", t, g_mn_intro_nav);
+        }
+    }
+    /* el NOMBRE de la sala en que está: global del exe en 0x9E5544 (cp1252, medido el 05-dic: no está en cRoom);
+     *   o el server ya avisó (FFFD byte 10) que es la sala de la misión */
+    if (memcmp(MNV(MN_SALA_NOMBRE), g_mn_sala, g_mn_sala_n) && !g_mn_intro_nav) { g_mn_tapa_sala = NULL; return 0; }
+    if (g_mn_tapa_sala != sala) {
+        g_mn_tapa_sala = sala; g_mn_tapa_desde = GetTickCount();
+        if (g_mn_sala_off++ < 3) apuntar("  [mision_nueva] la sala de la misi\xF3n en pantalla: no se dibuja (queda el lobby hasta la carga)");
+    }
+    return GetTickCount() - g_mn_tapa_desde < g_mn_tapa_max;
+}
+
+/* sin fluidez (monitor de 60 Hz) no hay cueva: se pone una sola, en el hilo del juego (MN_WM_TAPAR) */
+#define MN_WM_TAPAR (WM_APP + 0x3D22)
+static void mn_cueva_propia(void)
+{
+    static int una = 0;
+    if (una || g_flu_cueva || !g_mn_sala_n) return;
+    una = 1;
+    static const BYTE esp[6] = { 0x8B, 0x8D, 0xFC, 0xAF, 0x00, 0x00 };   /* mov ecx,[ebp+0xAFFC] */
+    if (memcmp(MNV(0x4989E8), esp, 6)) { apuntar("  [mision_nueva] \xBF" "0x4989E8 tocado? la sala de la misi\xF3n se ver\xE1"); return; }
+    BYTE *c = (BYTE *)VirtualAlloc(NULL, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!c) return;
+    int i = flu_cueva_tapar(c, 32);
+    memcpy(c + i, esp, 6); i += 6;                                                         /* +21 lo de fábrica */
+    c[i++] = 0xE9; *(int *)(c + i) = (int)((DWORD)MNV(0x4989EE) - ((DWORD)c + i + 4)); i += 4;  /* +27 jmp 0x4989EE */
+    c[i++] = 0xE9; *(int *)(c + i) = (int)((DWORD)MNV(0x498B3E) - ((DWORD)c + i + 4)); i += 4;  /* +32 jmp 0x498B3E */
+    BYTE nue[6] = { 0xE9, 0, 0, 0, 0, 0x90 };
+    *(int *)(nue + 1) = (int)((DWORD)c - ((DWORD)MNV(0x4989E8) + 5));
+    if (mn_pisar(0x4989E8, nue, 6)) apuntar("  [mision_nueva] ok: cueva propia en 0x4989E8 (sin fluidez): la sala de la misi\xF3n no se ve");
+}
+
 static int mn_mensaje(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 {
     (void)h; (void)wp; (void)lp;
+    if (msg == MN_WM_TAPAR) { mn_cueva_propia(); return 1; }
     if (msg == MN_WM_CANDADO) { mn_aplicar_candado(); return 1; }
     if (msg != MN_WM_CUMPLIDA) return 0;
     mn_mostrar_cumplida();
@@ -316,7 +379,26 @@ static DWORD WINAPI mn_hilo(LPVOID nada)
     int hecha = 0, espera = 0;
     DWORD proximo = 0, ult_min = 0xFFFFFFFF;
     for (;;) {
-        Sleep(1000);
+        /* ★ 05-dic: se mira la escena cada 50 ms: al ENTRAR a una sala se le pregunta al server enseguida si es la de
+         *   la misión (FFFD byte 10), para taparla desde el primer momento (mn_tapar_ahora). Lo demás, 1 vez por s. */
+        {
+            static BYTE ant = 0xFF;
+            int entro = 0;
+            for (int t = 0; t < 20 && !entro; t++) {
+                Sleep(50);
+                BYTE e = mn_escena();
+                entro = e == 1 && ant != 1;
+                ant = e;
+            }
+            BYTE *u0 = entro ? *(BYTE **)MNV(0x9314E0) : NULL;
+            if (u0 && fl_leible(u0, 0x1D0) && *(DWORD *)(u0 + 0x7C) && sp_send && g_sp_ip[0]) {
+                for (int k = 0; k < 8 && !g_mn_intro_nav && mn_escena() == 1; k++) {
+                    mn_preguntar_fin(*(DWORD *)(u0 + 0x7C), *(unsigned long long *)(u0 + 0x1C8));
+                    if (!g_mn_intro_nav) Sleep(60);
+                }
+                continue;
+            }
+        }
         if (g_mn_nuestro && mn_escena() != 2) g_mn_nuestro = 0;      /* el popup es de la carrera: fuera de ella, no */
         if (espera > 0) { espera--; continue; }
         BYTE *u = *(BYTE **)MNV(0x9314E0);
@@ -324,6 +406,9 @@ static DWORD WINAPI mn_hilo(LPVOID nada)
         DWORD usn = *(DWORD *)(u + 0x7C);
         unsigned long long vc = *(unsigned long long *)(u + 0x1C8);
         if (!usn || !vc) continue;
+        {   static int tapar = 0;                      /* ★ 05-dic: ya en el lobby -> fluidez ya decidió si hay cueva */
+            if (!tapar && g_ventana && !g_flu_cueva && g_mn_sala_n) { tapar = 1; PostMessageA(g_ventana, MN_WM_TAPAR, 0, 0); }
+        }
         if (usn != pedido_usn || vc != pedido_vc || (int)(GetTickCount() - proximo) >= 0) {
             if (!sp_send && !sp_red_cargar()) { apuntar("  [mision_nueva] ⛔ sin red: no sé si está hecha"); return 0; }
             if (!g_sp_ip[0]) sp_linea_de_comandos();
@@ -409,11 +494,45 @@ static void mn_globo_silver(void)
         apuntar("  [mision_nueva] ok: el globo de Silver sale de nuestro texto (el de Navidad s\xF3lo en la misi\xF3n)");
     }
 }
+/* 5b · ★ 05-dic: SILVER DE SANTA, sólo en la misión. El modelo 3D de Silver (el que presenta la carrera del gorila)
+ *     se carga en 0x56D114 (push 0x880D04 = "rnr_char/SP/boy_silver/boy_silver.md9"). En la sala de la misión el push
+ *     apunta a rnr_char/SP/boy_silver_navidad/boy_silver.md9 (rnr_char_mision_nueva.pak): el mismo modelo con el traje
+ *     rojo y los ribetes blancos (las texturas se buscan junto al md9). Si falta el pak, el juego no encuentra el
+ *     modelo: por eso sólo se cambia si el archivo de la pak está al lado del exe. */
+#define MN_SILVER_PUSH 0x56D114
+#define MN_SILVER_VA   0x880D04
+static const char k_mn_silver_orig[] = "rnr_char/SP/boy_silver/boy_silver.md9";
+static const char k_mn_silver_nav[]  = "rnr_char/SP/boy_silver_navidad/boy_silver.md9";
+static char g_mn_silver[64];
+static int g_mn_silver_ok = 0;
+static void mn_silver_santa(void)
+{
+    char pak[MAX_PATH];
+    lstrcpyA(pak, g_carpeta);
+    lstrcatA(pak, "rnr_char_mision_nueva.pak");
+    if (GetFileAttributesA(pak) == INVALID_FILE_ATTRIBUTES) {
+        apuntar("  [mision_nueva] no est\xE1 rnr_char_mision_nueva.pak: Silver queda como de f\xE1" "brica");
+        return;
+    }
+    BYTE e[5] = { 0x68, 0, 0, 0, 0 };
+    *(DWORD *)(e + 1) = (DWORD)MNV(MN_SILVER_VA);
+    if (memcmp(MNV(MN_SILVER_PUSH), e, 5) || memcmp(MNV(MN_SILVER_VA), k_mn_silver_orig, sizeof(k_mn_silver_orig))) {
+        apuntar("  [mision_nueva] el modelo de Silver (0x56D114) no es el de f\xE1" "brica: no se cambia");
+        return;
+    }
+    lstrcpyA(g_mn_silver, k_mn_silver_orig);
+    *(DWORD *)(e + 1) = (DWORD)g_mn_silver;
+    if (mn_pisar(MN_SILVER_PUSH, e, 5)) {
+        g_mn_silver_ok = 1;
+        apuntar("  [mision_nueva] ok: Silver sale de nuestro texto (de Santa s\xF3lo en la misi\xF3n)");
+    }
+}
 static void mn_globo_navidad(int si)
 {
     if (!g_mn_intro_ok || si == g_mn_intro_nav) return;
     g_mn_intro_nav = si;
     lstrcpyA(g_mn_intro, si ? k_mn_intro_nav : k_mn_intro_orig);
+    if (g_mn_silver_ok) lstrcpyA(g_mn_silver, si ? k_mn_silver_nav : k_mn_silver_orig);
     apuntar("  [mision_nueva] globo de Silver: %s", si ? "el de Navidad (sala de la misi\xF3n)" : "el de f\xE1" "brica");
 }
 
@@ -428,6 +547,7 @@ static void mision_nueva_iniciar(void)
     }
     g_mn_base = (BYTE *)GetModuleHandleA(NULL);
     mn_globo_silver();
+    mn_silver_santa();
     mn_boton_unavez();
     mn_candado_dibujado();
     g_mn_mascara    = GetPrivateProfileIntA("mision_nueva", "mascara", 64, ini) & 0xFFFF;
@@ -442,6 +562,9 @@ static void mision_nueva_iniciar(void)
     mn_texto(ini, "premio", "Premio:\n4000 RCoin", g_mn_premio, sizeof(g_mn_premio));
     lstrcpynA(g_mn_premio_libre, g_mn_premio, sizeof(g_mn_premio_libre));
     mn_texto(ini, "cartel", "", g_mn_cartel, sizeof(g_mn_cartel));
+    mn_texto(ini, "sala", "Misi\xF3n: \xA1" "Atrapa al gorila!", g_mn_sala, sizeof(g_mn_sala));   /* = MISION_COOP["sala"] */
+    g_mn_sala_n = lstrlenA(g_mn_sala);
+    g_mn_tapa_max = GetPrivateProfileIntA("mision_nueva", "tapar_max_ms", 12000, ini);
 
     BYTE *call = MNV(0x493F8C);
     static const BYTE e_mov[2] = { 0x8B, 0xCE };                            /* mov ecx,esi */

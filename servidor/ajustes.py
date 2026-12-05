@@ -5970,7 +5970,8 @@ MISION_COOP = {
     # ★ el PERSONAJE de cada ayudante (hero.txt: modelos propios rnr_char/SP/…, como en «Carrera de picnic»,
     #   add_8.txt). Van sin ropa (parts []), igual que un personaje del gacha. None = el del anfitrión.
     "personajes": [130904, 130902, 130906, 130905, 130903],
-    "largada_s": 4,                # ★ casi directo: la sala sólo se ve unos segundos
+    "largada_s": 0.5,              # ★ directo: el START sale a esto de que el cliente YA entró (su FF13); antes 4 s fijos
+    "largada_reserva_s": 8,        # por si el FF13 nunca llega: el START sale igual a los tantos segundos del FF11
     # ★ las canciones: banda de la sala (notas.NOMBRE_BANDA): 5 = Luna (si no alcanza, amplía a Novato Luna).
     #   Sin esto mandaba la licencia del anfitrión (nivel 99 = Sol, muy difícil para la misión).
     "banda": 5,

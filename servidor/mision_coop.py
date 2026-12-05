@@ -175,9 +175,15 @@ def llevar(st):
                  name=f"FF11 ENTERROOM SIN PEDIDO -> misión cooperativa, sala {rid}, asiento {a}")
     espera = float(MISION_COOP.get("largada_s", 12))
     log("LOBBY", f"  🦍 MISIÓN COOP: sala {rid} para usn={st.usn} (asiento {a}) · ayudantes en {ayudantes} "
-                 f"{nicks_npc(rid)} · máscara 0x{SALAS_MISION[rid]:04X} · largada en {espera:.0f} s")
+                 f"{nicks_npc(rid)} · máscara 0x{SALAS_MISION[rid]:04X} · largada {espera:.1f} s tras el FF13")
+
+    hecho = []
 
     def largar():
+        if hecho:                                   # ★ sale UNA vez (el FF13 o el reserva, el que llegue primero)
+            return
+        hecho.append(1)
+        st.mision_coop_largar = None
         if getattr(st, "room_id", None) != rid or getattr(st, "cerrado", False):
             log("LOBBY", f"  🦍 MISIÓN COOP: la sala {rid} ya no es la del jugador -> no se larga")
             return
@@ -189,8 +195,25 @@ def llevar(st):
             log("LOBBY", f"  ⚠ MISIÓN COOP: la largada falló: {e!r}")
             return
         threading.Thread(target=_ayudar, args=(st, rid, list(ayudantes)), daemon=True).start()
-    threading.Timer(espera, largar).start()
-    return [f"misión cooperativa: sala {rid}, {len(ayudantes)} GM ayudantes · largada en {espera:.0f} s"]
+    # ★ 05-dic · «al hacer click a la misión, directo a la carrera»: el START sale cuando el cliente YA ESTÁ en la
+    #   sala, que es cuando pide el FF13 (`h_19_ff13` -> `al_entrar`), a `largada_s` de eso. Con un reloj fijo desde
+    #   el FF11 (0,5 s) el LOADGAME le llegó antes de terminar de entrar: su FF13 llegó DESPUÉS y el cliente se cayó.
+    #   El reloj de abajo es sólo de reserva, por si el FF13 nunca llega.
+    st.mision_coop_largar = (rid, largar)
+    threading.Timer(float(MISION_COOP.get("largada_reserva_s", 8)), largar).start()
+    return [f"misión cooperativa: sala {rid}, {len(ayudantes)} GM ayudantes · largada {espera:.1f} s tras entrar"]
+
+
+def al_entrar(st):
+    """Lo llama `h_19_ff13`: el cliente ya entró a la sala de la misión (pidió el FF13) -> la largada, en `largada_s`."""
+    pend = getattr(st, "mision_coop_largar", None)
+    if not pend or getattr(st, "room_id", None) != pend[0] or getattr(st, "en_carrera", False):
+        return False
+    from .ajustes import MISION_COOP
+    espera = float(MISION_COOP.get("largada_s", 0.5))
+    log("LOBBY", f"  🦍 MISIÓN COOP: el cliente ya está en la sala {pend[0]} (FF13) -> START en {espera:.1f} s")
+    threading.Timer(espera, pend[1]).start()
+    return True
 
 
 def al_atrapar(c):

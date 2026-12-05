@@ -480,11 +480,33 @@ static int flu_espera(void)
 }
 
 /* ── 2 · la cueva por escena, en 0x004989E8 ────────────────────────────────── */
+static int mn_tapar_ahora(void);           /* mision_nueva.c: ¿la sala de la misión 20 en pantalla? (05-dic) */
+static volatile DWORD g_flu_tapar = 0;
+
+/* ★ 05-dic · «al hacer click a la misión, directo a la carrera»: la sala de la misión no se dibuja (se salta el
+ *   cuadro entero, como un menú sin paso) y queda la última imagen del lobby hasta la pantalla de carga.
+ *   Se antepone a la cueva: pushad · call mn_tapar_ahora · mov [g_flu_tapar],eax · popad · cmp · jne <saltar>.
+ *   Devuelve los bytes escritos (21); `saltar` es el desplazamiento (desde c) del jmp 0x498B3E. */
+static int flu_cueva_tapar(BYTE *c, int saltar)
+{
+    DWORD C = (DWORD)(ULONG_PTR)c;
+    int i = 0;
+    c[i++] = 0x60;                                                                          /* +0  pushad   */
+    c[i++] = 0xE8; escribir_u32(c + i, (DWORD)(ULONG_PTR)mn_tapar_ahora - (C + 6)); i += 4;  /* +1  call     */
+    c[i++] = 0xA3; escribir_u32(c + i, (DWORD)(ULONG_PTR)&g_flu_tapar); i += 4;              /* +6  mov [],eax */
+    c[i++] = 0x61;                                                                          /* +11 popad    */
+    c[i++] = 0x83; c[i++] = 0x3D; escribir_u32(c + i, (DWORD)(ULONG_PTR)&g_flu_tapar); i += 4; c[i++] = 0x00; /* +12 cmp */
+    c[i++] = 0x75; c[i++] = (BYTE)(saltar - 21);                                            /* +19 jne saltar */
+    return i;
+}
+
 static int flu_poner_cueva(void)
 {
-    g_flu_cueva = VirtualAlloc(NULL, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    g_flu_cueva = VirtualAlloc(NULL, 128, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!g_flu_cueva) return 0;
-    BYTE *c = (BYTE *)g_flu_cueva;
+    BYTE *c0 = (BYTE *)g_flu_cueva;
+    int t = flu_cueva_tapar(c0, 21 + 43);       /* ★ 05-dic: la sala de la misión, antes que nada */
+    BYTE *c = c0 + t;
     DWORD C = (DWORD)(ULONG_PTR)c;
     int i = 0;
     /* +0  cmp dword [ULTIMO],0            ¿toca dibujar (último paso de la tanda)? */
@@ -514,7 +536,7 @@ static int flu_poner_cueva(void)
     BYTE esp[6] = { 0x8B, 0x8D, 0xFC, 0xAF, 0x00, 0x00 };
     BYTE nue[6];
     nue[0] = 0xE9;
-    escribir_u32(nue + 1, C - ((DWORD)(ULONG_PTR)FV(0x004989E8) + 5));
+    escribir_u32(nue + 1, (DWORD)(ULONG_PTR)c0 - ((DWORD)(ULONG_PTR)FV(0x004989E8) + 5));
     nue[5] = 0x90;
     if (!escribir_bytes(0x004989E8, esp, nue, 6, "cueva por escena")) {
         VirtualFree(g_flu_cueva, 0, MEM_RELEASE);

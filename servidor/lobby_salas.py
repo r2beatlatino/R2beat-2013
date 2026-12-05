@@ -1478,6 +1478,9 @@ def h_19_ff13(st, cmd, data):
             and getattr(st, "en_carrera", False)):
         from .mision_coop import al_volver
         al_volver(st)
+    elif getattr(st, "mision_coop_largar", None):     # ★ 05-dic: recién llevado a la sala de la misión -> START solo
+        from .mision_coop import al_entrar
+        al_entrar(st)
     # rama original:  cmd == 19
     # tras crear/entrar. LAYOUT 2013 mapeado del disasm (reads 0x67cfe0), total 69B+namelen:
     #   off 0-1  = roomid u16
