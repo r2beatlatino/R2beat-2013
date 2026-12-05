@@ -48,8 +48,11 @@ from .progresion import (
 from .misiones import (
     db_add_mision_por_mascara,
     db_create_char,
+    db_mision_propia_hecha,
+    es_mision_propia,
     replay_misiones,
 )
+from .basedatos import db_add_exp, db_add_rcoin
 from .myrecord import (
     enviar_myrecord,
     build_myrecord,
@@ -991,8 +994,31 @@ def h_32_ff3a(st, cmd, data):
     es_mision = stype in (FF3A_ENTRADA, FF3A_FIN)
     if not es_mision and u16_1:
         st.last_song = u16_1
+    # ★ 04-dic: la tarjeta de la misión 20 (máscara MISION_COOP) NO es una misión de un jugador: el botón la manda
+    #   (FF3A ENTRADA) y en vez del eco el server arma la sala cooperativa del gorila (`mision_coop.llevar`).
+    if stype == FF3A_ENTRADA:
+        from .ajustes import MISION_COOP
+        if u16_1 == int(MISION_COOP.get("mascara", 0x40)):
+            from .mision_coop import llevar
+            log("LOBBY", f"  🦍 FF3A ENTRADA 0x{u16_1:04X} (tarjeta de la misión) -> la misión cooperativa, sin eco")
+            for _l in llevar(st):
+                log("LOBBY", f"  🦍   {_l}")
+            return
     _rc = int((db_get_char(getattr(st, "usn", 0)) or {}).get("rcoin", 0) or 0)
     _exp_delta = 0
+    # ★★ 04-dic: las misiones PROPIAS (la nº 20, máscara 0x40) no van por nibble: se guardan aparte y el premio
+    #   (sólo la primera vez) viaja en esta misma respuesta: @2 el saldo nuevo, @8 la exp que suma el cliente.
+    _propia = stype == FF3A_FIN and es_mision_propia(u16_1)
+    if _propia:
+        _primera, _p_rc, _p_exp = db_mision_propia_hecha(getattr(st, "usn", 0), u16_1)
+        if _primera:
+            if _p_rc:
+                _rc = db_add_rcoin(getattr(st, "usn", 0), _p_rc)
+            if _p_exp:
+                db_add_exp(getattr(st, "usn", 0), _p_exp)
+                _exp_delta = _p_exp
+        log("LOBBY", f"  ★★ misión PROPIA 0x{u16_1:04X} " + (f"HECHA por primera vez: +{_p_rc} RCoin, +{_p_exp} exp"
+                                                            if _primera else "repetida: sin premio"))
     echo_id = u16_1 if stype == 3 else 0
     resp = (bytes([stype, 0x01])
             + struct.pack("<I", _rc & 0xFFFFFFFF)      # @2 RCOIN (el cliente lo XORea con 0x1fef)
@@ -1002,7 +1028,7 @@ def h_32_ff3a(st, cmd, data):
     if es_mision:
         _que = "ENTRADA" if stype == FF3A_ENTRADA else "FIN"
         log("LOBBY", f"  ★★ FF3A MISIÓN {_que} máscara=0x{u16_1:04X} -> rcoin={_rc} exp+={_exp_delta}")
-        if stype == FF3A_FIN:
+        if stype == FF3A_FIN and not _propia:
             _n = db_add_mision_por_mascara(getattr(st, "usn", 0), u16_1)
             log("LOBBY", f"  ★★★ misión 0x{u16_1:04X} PERSISTIDA -> nibbles={_n} "
                          f"(se marca al reloguear, vía campo E del login)")

@@ -840,6 +840,11 @@ def h_18_ff11(st, cmd, data):
         st.room_id = None
         st.send_ff55(0x11, bytes([0x0C, 0]), name=f"FF11 ENTERROOM sala {_rid} INEXISTENTE (popup 65)")
         log("LOBBY", f"  ⚠ FF11 ENTERROOM a la sala {_rid}, que no está publicada -> error 0x0C")
+    elif _es_sala_mision(_rid):
+        # ★ 04-dic: la sala de la misión cooperativa es PRIVADA (no sale en la lista): nadie entra por número.
+        st.room_id = None
+        st.send_ff55(0x11, bytes([0x0C, 0]), name=f"FF11 sala {_rid} = MISIÓN COOP privada -> popup 65")
+        log("LOBBY", f"  🦍 FF11: usn={getattr(st, 'usn', 0)} quiso entrar a la sala de la misión {_rid} -> no")
     elif CLAVE_SALA.get(_rid) and _clave_del_ff11(data) != CLAVE_SALA[_rid]:
         # ★★ 29-sep — LA CONTRASEÑA. El cliente la manda en el `FF11` (`@7` largo, `@8` letras; lo
         #   arma `0x5E51B0`) después de pedírsela al jugador: la ventana sale sola porque la fila de
@@ -1466,6 +1471,16 @@ def h_ff79_seleccionando(st, cmd, data):
 
 
 def h_19_ff13(st, cmd, data):
+    # ★ 04-dic: volvió de la carrera de la MISIÓN COOP ya atrapado el gorila -> cartel + al lobby (mision_coop)
+    #   ⚠ NO se corta el FF13: el cliente está cargando la sala y un FF12 a mitad de eso lo dejó trabado (medido).
+    #     Se contesta normal y el FF12 sale unos segundos después, con la sala ya en pantalla.
+    if ((getattr(st, "mision_coop_fin", None) is not None or _es_sala_mision(getattr(st, "room_id", None)))
+            and getattr(st, "en_carrera", False)):
+        from .mision_coop import al_volver
+        al_volver(st)
+    elif getattr(st, "mision_coop_largar", None):     # ★ 05-dic: recién llevado a la sala de la misión -> START solo
+        from .mision_coop import al_entrar
+        al_entrar(st)
     # rama original:  cmd == 19
     # tras crear/entrar. LAYOUT 2013 mapeado del disasm (reads 0x67cfe0), total 69B+namelen:
     #   off 0-1  = roomid u16
@@ -3832,3 +3847,8 @@ def refrescar_enlaces_de_pareja(rid, motivo="", forzar=(), anunciar=False,
         # ⚠ Es un adorno: no puede romper la entrada ni la salida de una sala.
         log("LOBBY", f"  ⚠ no pude refrescar los enlaces de pareja: {e!r}")
         return 0
+
+
+def _es_sala_mision(rid):
+    from .mision_coop import SALAS_MISION
+    return rid in SALAS_MISION

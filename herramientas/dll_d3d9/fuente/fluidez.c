@@ -77,6 +77,10 @@ static double f_ult_present = 0, f_dur_present = 4.0;
 static long f_c_dibujos = 0, f_c_pos = 0, f_c_pasos = 0, f_c_informes = 0;
 static double f_c_desde = 0;
 static DWORD f_ultimo_z = 0;
+static volatile DWORD g_pf_hilo;
+/* ★ 04-dic: en qué se va cada vuelta de la carrera (ms acumulados entre informes) */
+static double f_m_comp = 0, f_m_rend0 = 0, f_m_rend1 = 0, f_m_pres0 = 0, f_m_pres1 = 0;
+static double f_t_logica = 0, f_t_dibujo = 0, f_t_carteles = 0, f_t_present = 0, f_t_entre = 0, f_t_peor = 0;
 
 /* ── los enganches: en el BORDE, con trampolín, verificando antes ─────────── */
 typedef struct { DWORD va; BYTE espera[12]; int n; void *destino; void **real; const char *que; } FLU_GANCHO;
@@ -303,10 +307,14 @@ static int flu_mi_compuerta(void)
     if (f_carrera != f_era_carrera) {
         /* al entrar o salir de una carrera la historia no vale: otra pista, otros jugadores */
         ZeroMemory(f_hist, sizeof(f_hist));
+        if (f_carrera) f_c_informes = 0;      /* ★ cada carrera trae sus propios informes */
         f_era_carrera = f_carrera;
     }
     f_paso = 0;
+    g_pf_hilo = GetCurrentThreadId();
+    { double a = ms_fino(); if (f_carrera && f_m_pres1 > 0) f_t_entre += a - f_m_pres1; }
     int r = g_f_compuerta_real();
+    f_m_comp = ms_fino(); f_m_rend0 = f_m_rend1 = 0;
     if (r == 1) { f_paso = 1; if (f_carrera) f_c_pasos++; }
     return r;
 }
@@ -368,7 +376,11 @@ static int TCF flu_mi_render(void *self)
     int nl = ls_aplicar(lp, lv);
     if (g_rp_dibujo) nl += g_rp_dibujo(lp + nl, lv + nl, f);
 
+    f_m_rend0 = ms_fino();
+    if (f_m_comp > 0) f_t_logica += f_m_rend0 - f_m_comp;
     int r = g_f_render_real(self);
+    f_m_rend1 = ms_fino();
+    f_t_dibujo += f_m_rend1 - f_m_rend0;
 
     for (int i = nl - 1; i >= 0; i--) *lp[i] = lv[i];
     for (int i = 0; i < ng; i++) *gp[i] = gv[i];
@@ -400,21 +412,35 @@ static int TCF flu_mi_anim(void *self)
 static int TCF flu_mi_present(void *self)
 {
     double t0 = ms_fino();
+    if (f_carrera && f_m_rend1 > 0) f_t_carteles += t0 - f_m_rend1;
     int r = g_f_present_real(self);
     double t1 = ms_fino();
+    if (f_carrera) {
+        f_t_present += t1 - t0;
+        if (f_m_pres1 > 0 && t1 - f_m_pres1 > f_t_peor) f_t_peor = t1 - f_m_pres1;
+    }
+    f_m_pres1 = t1;
     f_dur_present = f_dur_present * 0.9 + (t1 - t0) * 0.1;
     f_ult_present = t1;
 
     /* ★ el informe: cada 30 s de carrera una línea, hasta 12 (para cruzar con lo que se ve) */
     if (f_carrera) {
         if (f_c_desde == 0) { f_c_desde = t1; f_c_dibujos = f_c_pos = f_c_pasos = 0; }
-        else if (t1 - f_c_desde >= 30000.0 && f_c_informes < 12) {
+        else if (t1 - f_c_desde >= 10000.0 && f_c_informes < 12) {
             double s = (t1 - f_c_desde) / 1000.0;
             BYTE *gm = flu_game();
             apuntar("  [fluidez] carrera (pid %lu, %s): %d dibujos/s · %d POSICIONES/s · %d pasos/s · Present %d.%d ms",
                     GetCurrentProcessId(), gm && gm[0xC01] ? "mirando" : "corriendo",
                     (int)(f_c_dibujos / s), (int)(f_c_pos / s), (int)(f_c_pasos / s),
                     (int)f_dur_present, (int)(f_dur_present * 10) % 10);
+            if (f_c_dibujos > 0) {
+                double n = (double)f_c_dibujos;
+                apuntar("  [fluidez] por vuelta: lógica %d.%d ms · dibujo pista %d.%d · carteles/HUD %d.%d · Present %d.%d · entre vueltas %d.%d · peor vuelta %d ms",
+                        (int)(f_t_logica / n), (int)(f_t_logica / n * 10) % 10, (int)(f_t_dibujo / n), (int)(f_t_dibujo / n * 10) % 10,
+                        (int)(f_t_carteles / n), (int)(f_t_carteles / n * 10) % 10, (int)(f_t_present / n), (int)(f_t_present / n * 10) % 10,
+                        (int)(f_t_entre / n), (int)(f_t_entre / n * 10) % 10, (int)f_t_peor);
+            }
+            f_t_logica = f_t_dibujo = f_t_carteles = f_t_present = f_t_entre = f_t_peor = 0;
             f_c_informes++;
             f_c_desde = t1; f_c_dibujos = f_c_pos = f_c_pasos = 0;
         }
@@ -454,34 +480,63 @@ static int flu_espera(void)
 }
 
 /* ── 2 · la cueva por escena, en 0x004989E8 ────────────────────────────────── */
-static int flu_poner_cueva(void)
+static int mn_tapar_ahora(void);           /* mision_nueva.c: ¿la sala de la misión 20 en pantalla? (05-dic) */
+static volatile DWORD g_flu_tapar = 0;
+
+/* ★ 05-dic · «al hacer click a la misión, directo a la carrera»: la sala de la misión no se dibuja (se salta el
+ *   cuadro entero, como un menú sin paso) y queda la última imagen del lobby hasta la pantalla de carga.
+ *   Se antepone a la cueva: pushad · call mn_tapar_ahora · mov [g_flu_tapar],eax · popad · cmp · jne <saltar>.
+ *   Devuelve los bytes escritos (21); `saltar` es el desplazamiento (desde c) del jmp 0x498B3E. */
+static int flu_cueva_tapar(BYTE *c, int saltar)
 {
-    g_flu_cueva = VirtualAlloc(NULL, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-    if (!g_flu_cueva) return 0;
-    BYTE *c = (BYTE *)g_flu_cueva;
     DWORD C = (DWORD)(ULONG_PTR)c;
     int i = 0;
-    /* +0  cmp dword [ULTIMO],0            ¿hubo paso?                         */
+    c[i++] = 0x60;                                                                          /* +0  pushad   */
+    c[i++] = 0xE8; escribir_u32(c + i, (DWORD)(ULONG_PTR)mn_tapar_ahora - (C + 6)); i += 4;  /* +1  call     */
+    c[i++] = 0xA3; escribir_u32(c + i, (DWORD)(ULONG_PTR)&g_flu_tapar); i += 4;              /* +6  mov [],eax */
+    c[i++] = 0x61;                                                                          /* +11 popad    */
+    c[i++] = 0x83; c[i++] = 0x3D; escribir_u32(c + i, (DWORD)(ULONG_PTR)&g_flu_tapar); i += 4; c[i++] = 0x00; /* +12 cmp */
+    c[i++] = 0x75; c[i++] = (BYTE)(saltar - 21);                                            /* +19 jne saltar */
+    return i;
+}
+
+static int flu_poner_cueva(void)
+{
+    g_flu_cueva = VirtualAlloc(NULL, 128, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!g_flu_cueva) return 0;
+    BYTE *c0 = (BYTE *)g_flu_cueva;
+    int t = flu_cueva_tapar(c0, 21 + 43);       /* ★ 05-dic: la sala de la misión, antes que nada */
+    BYTE *c = c0 + t;
+    DWORD C = (DWORD)(ULONG_PTR)c;
+    int i = 0;
+    /* +0  cmp dword [ULTIMO],0            ¿toca dibujar (último paso de la tanda)? */
     c[i++] = 0x83; c[i++] = 0x3D; escribir_u32(c + i, F_ULTIMO - 0x400000 + (DWORD)(ULONG_PTR)g_flu_base); i += 4; c[i++] = 0x00;
-    /* +7  jne normal (+23)                                                   */
-    c[i++] = 0x75; c[i++] = 23 - 9;
-    /* +9  mov eax,[ebp+0xAFFC]            la escena de esta vuelta            */
+    /* +7  jne normal (+32)                                                   */
+    c[i++] = 0x75; c[i++] = 32 - 9;
+    /* +9  cmp dword [f_paso],0            ★ 05-dic: paso ATRASADO de la tanda (hubo paso
+     *     pero no es el último): NO dibujar, como de fábrica, para que la carrera alcance
+     *     al reloj. Si se dibujaba cada paso, con un dibujo de >16 ms la carrera iba a
+     *     ~43 pasos/s y la música (tiempo real) se reacomodaba hacia ATRÁS al chocar. */
+    c[i++] = 0x83; c[i++] = 0x3D; escribir_u32(c + i, (DWORD)(ULONG_PTR)&f_paso); i += 4; c[i++] = 0x00;
+    /* +16 jne fabrica (+43)                                                  */
+    c[i++] = 0x75; c[i++] = 43 - 18;
+    /* +18 mov eax,[ebp+0xAFFC]            la escena de esta vuelta            */
     c[i++] = 0x8B; c[i++] = 0x85; c[i++] = 0xFC; c[i++] = 0xAF; c[i++] = 0x00; c[i++] = 0x00;
-    /* +15 cmp eax,[GAME]                  ¿es la carrera?                     */
+    /* +24 cmp eax,[GAME]                  ¿es la carrera?                     */
     c[i++] = 0x3B; c[i++] = 0x05; escribir_u32(c + i, F_GAME - 0x400000 + (DWORD)(ULONG_PTR)g_flu_base); i += 4;
-    /* +21 jne fabrica (+34)                                                  */
-    c[i++] = 0x75; c[i++] = 34 - 23;
-    /* +23 normal: mov ecx,[ebp+0xAFFC]    (lo que reemplazamos en el sitio)   */
+    /* +30 jne fabrica (+43)                                                  */
+    c[i++] = 0x75; c[i++] = 43 - 32;
+    /* +32 normal: mov ecx,[ebp+0xAFFC]    (lo que reemplazamos en el sitio)   */
     c[i++] = 0x8B; c[i++] = 0x8D; c[i++] = 0xFC; c[i++] = 0xAF; c[i++] = 0x00; c[i++] = 0x00;
-    /* +29 jmp 0x004989EE                  dibujar la escena                   */
-    c[i++] = 0xE9; escribir_u32(c + i, (DWORD)(ULONG_PTR)FV(0x004989EE) - (C + 29 + 5)); i += 4;
-    /* +34 fabrica: jmp 0x00498B3E         saltar el cuadro ENTERO, como de fábrica */
-    c[i++] = 0xE9; escribir_u32(c + i, (DWORD)(ULONG_PTR)FV(0x00498B3E) - (C + 34 + 5)); i += 4;
+    /* +38 jmp 0x004989EE                  dibujar la escena                   */
+    c[i++] = 0xE9; escribir_u32(c + i, (DWORD)(ULONG_PTR)FV(0x004989EE) - (C + 38 + 5)); i += 4;
+    /* +43 fabrica: jmp 0x00498B3E         saltar el cuadro ENTERO, como de fábrica */
+    c[i++] = 0xE9; escribir_u32(c + i, (DWORD)(ULONG_PTR)FV(0x00498B3E) - (C + 43 + 5)); i += 4;
 
     BYTE esp[6] = { 0x8B, 0x8D, 0xFC, 0xAF, 0x00, 0x00 };
     BYTE nue[6];
     nue[0] = 0xE9;
-    escribir_u32(nue + 1, C - ((DWORD)(ULONG_PTR)FV(0x004989E8) + 5));
+    escribir_u32(nue + 1, (DWORD)(ULONG_PTR)c0 - ((DWORD)(ULONG_PTR)FV(0x004989E8) + 5));
     nue[5] = 0x90;
     if (!escribir_bytes(0x004989E8, esp, nue, 6, "cueva por escena")) {
         VirtualFree(g_flu_cueva, 0, MEM_RELEASE);

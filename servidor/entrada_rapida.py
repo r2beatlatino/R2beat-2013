@@ -64,7 +64,10 @@ def candidatas(st, pedido):
     canal = getattr(st, "canal", None)
     tope = _tope_de_casillas(getattr(st, "usn", 0))
     out = []
+    from .mision_coop import SALAS_MISION
     for rid, s in list(SALAS_VIVAS.items()):
+        if rid in SALAS_MISION:                     # la de la misión cooperativa es privada
+            continue
         if s.get("canal") not in (None, canal):
             continue
         if int(s.get("B", 0) or 0) & 0x02 or CLAVE_SALA.get(rid):
