@@ -1323,11 +1323,12 @@ def h_21_ff28(st, cmd, data):
                                     + _bono_cupon(r, _ctx_prof) + _bono_circulo(r))
         from .mision_coop import SALAS_MISION as _SMf
         _mis28 = _rid28 in _SMf                       # ★ misión coop: el cartel muestra 0 RCoin (no se paga)
+        _xp_bt, _rc_bt, _bono_bt = renglon_bonus_time(r, _mis28)
         _filas.append(build_ff28_fila(0xFFFFFFFF if r.get("fallo") else r["frame"],
-                                      r["combo"], r["pd"], r["star"], 0 if _mis28 else r["coin"], r["exp"],
+                                      r["combo"], r["pd"], r["star"], 0 if _mis28 else _rc_bt, _xp_bt,
                                       r["perdio"], slot=r["slot"], puesto=_puesto,
                                       basecoin=0 if _mis28 else None,
-                                      rank_bonus=_rb, cuentas=_cuentas, bonus=_bono,
+                                      rank_bonus=_rb, cuentas=_cuentas, bonus=_bono + _bono_bt,
                                       # ★ Las milésimas son DE ESE JUGADOR, no del que pide el
                                       #   cartel: cada fila lleva las suyas y así todos ven los
                                       #   decimales de todos. `r` es la fila de él.
@@ -2102,6 +2103,32 @@ def aplicar_bono_de_mascota(filas):
         log("LOBBY", f"  🦍 MASCOTA GORILA: usn={_usn} +{_pct:.0%} -> "
                      f"exp {_xp0}->{r['exp']} · coin {_cn0}->{r['coin']}")
     return filas
+
+
+def renglon_bonus_time(fila, mision=False):
+    """★ 05-dic, anonimo03 (con la captura del «Bono Pareja»): «cuando aparece el x2 salga un "Bonus Time"».
+    -> (exp de la columna, coin de la columna, [renglones de bonus]) para el cartel de ESA fila.
+
+    Como el Bono Pareja: la columna muestra lo NORMAL y el renglón el «+…» que dio el x2, con el ícono
+    «Bono Duplicar» del propio cliente (`bonus.xml`: 7 = columna EXP, 8 = columna RCoin, Image 0 frame 81).
+    ⚠ SÓLO ES DIBUJO: la fila ya trae el x2 adentro (`aplicar_rates_de_evento`) y el cobro paga la fila
+      como siempre; los tipos 7 y 8 no los suma ningún cobro ⇒ el saldo no cambia, se paga una vez.
+    ⚠ Un renglón en 0 deja un «+0» colgado: va sólo lo que suma. Con un rate < 1 no hay renglón."""
+    from .ajustes import BONUS_TIME_RENGLON, BONUS_TIME_TIPO_EXP, BONUS_TIME_TIPO_RCOIN
+    xp, rc = int(fila.get("exp") or 0), int(fila.get("coin") or 0)
+    ev = fila.get("bonus_ev") or {}
+    if not BONUS_TIME_RENGLON or fila.get("fallo"):
+        return xp, rc, []
+    renglones = []
+    de_mas = max(0, int(ev.get("exp") or 0))
+    if de_mas:
+        xp -= de_mas
+        renglones.append((BONUS_TIME_TIPO_EXP, min(de_mas, 0xFFFF)))
+    de_mas = 0 if mision else max(0, int(ev.get("coin") or 0))
+    if de_mas:
+        rc -= de_mas
+        renglones.append((BONUS_TIME_TIPO_RCOIN, min(de_mas, 0xFFFF)))
+    return xp, rc, renglones
 
 
 def aplicar_rates_de_evento(filas, rid=None):
