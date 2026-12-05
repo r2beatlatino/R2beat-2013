@@ -1,19 +1,20 @@
 # -*- coding: utf-8 -*-
 """armar_paks — el cartel «BONUS TIME» del resultado (05-dic, anonimo03: «podemos hacer otro cartel que diga bonus time»).
 
-Arma DOS paks nuevos para la LISTA del launcher (la de prueba). ⛔ No van al repo (`*.pak` está en .gitignore):
+Arma UN pak nuevo para la LISTA del launcher (la de prueba). ⛔ No va al repo (`*.pak` está en .gitignore):
 
-    rnr_ui_lt_bonus_time.pak     rnr_ui_lt/rnr_ui/multi/bonus_2013_01_bt.spr / .tga
-                                 = la hoja de letras de burbuja del evento de mayo (`bonus_2013_01`) TAL CUAL,
-                                   más el cartel «BONUS TIME» en la parte vacía y su recorte (frame 17).
-    rnr_script_bonus_time.pak    rnr_script/bonus.xml = el de fábrica con DOS cambios:
-                                   · el Sprite 10 apunta a la hoja nueva (las letras de mayo siguen igual: mismos recortes);
-                                   · los bonos 7 (columna EXP) y 8 (columna RCoin) dibujan el frame 17 de esa hoja.
+    rnr_ui_lt_bonus_time.pak     rnr_ui_lt/rnr_game/image/04.tga = la de fábrica, con el «Bono Duplicar» (recorte 81 de
+                                 `04.spr`, 138×86 en 134,5) cambiado por el cartel «BONUS TIME». Lo demás, igual.
 
-★ El cartel NO está pintado a mano: son las letras B·O·N·U·S·T·I·M·E de la hoja de mayo del propio cliente.
-★ Por qué funciona (medido en R2Beat.exe, ver `dll_d3d9/fuente/isla_hora.c`): el juego monta `rnr_script.pak` primero y
-  después todos los `*.pak` ordenados por nombre; el último que trae una ruta gana ⇒ nuestro `bonus.xml` pisa al de fábrica.
-★ Sin los paks no se rompe nada: los bonos 7 y 8 dibujan el «Bono Duplicar» de fábrica (Image 0 frame 81).
+★ El server manda los bonos 7 (columna EXP) y 8 (columna RCoin); `bonus.xml` de fábrica ya los dibuja con ESE recorte
+  (Image 0 frame 81). ⇒ no hace falta tocar `bonus.xml`: con el pak dicen «BONUS TIME», sin él «Bono Duplicar».
+⛔ POR QUÉ NO SE TOCA `bonus.xml` (lo vio anonimo03 el 05-dic: salía «Bono Duplicar»): los archivos de `rnr_script/` se
+  leen SÓLO de los paks montados como guion (`0x67AE70(ruta, 1)`, ver `dll_d3d9/fuente/mision_nueva.c`); un
+  `rnr_script_….pak` suelto en la carpeta no pisa al de fábrica. Las IMÁGENES sí: los `*.pak` se montan ordenados por
+  nombre y gana el último (medido, `dll_d3d9/fuente/isla_hora.c`) ⇒ `rnr_ui_lt_bonus_time.pak` pisa a `rnr_ui_LT001.pak`.
+⚠ Todo lo que el cliente dibuje con ese recorte dice «BONUS TIME» (los bonos 4, 7 y 8; el server no manda el 4).
+★ El cartel NO está pintado a mano: son las letras B·O·N·U·S·T·I·M·E de la hoja de mayo del propio cliente, con un
+  resplandor y las estrellas doradas del «grand prix».
 ⛔ Sólo LEE la carpeta del juego. Escribe en la carpeta de salida (por defecto `exe/`, que ignora los .pak).
 
     python herramientas/bonus_time/armar_paks.py --cliente "D:/eñe2bit/R2beat2013_PRUEBA"
@@ -30,9 +31,10 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(AQUI))
 import pak  # noqa: E402  (el lector del repo)
 
-HOJA = "rnr_ui_lt/rnr_ui/multi/bonus_2013_01"
-NUEVA = "rnr_ui_lt/rnr_ui/multi/bonus_2013_01_bt"
-SPR_EN_XML = "rnr_ui/multi/bonus_2013_01_bt.spr"
+HOJA = "rnr_ui_lt/rnr_ui/multi/bonus_2013_01"          # de donde salen las letras
+IMAGEN = "rnr_ui_lt/rnr_game/image/04"                  # la de «Bono Duplicar» (Image 0 de bonus.xml)
+RECORTE = (134, 5, 138, 86)                             # su recorte 81: x, y, ancho, alto
+PAK = "rnr_ui_lt_bonus_time.pak"
 # las letras en la hoja de mayo: (x, y, ancho, alto) — sus recortes en `bonus_2013_01.spr`
 LETRAS = {"S": (1, 3, 73, 73), "E": (79, 3, 73, 73), "U": (233, 3, 73, 73), "N": (310, 3, 73, 73),
           "O": (386, 4, 76, 72), "I": (156, 79, 73, 73), "B": (3, 156, 71, 71), "T": (80, 157, 73, 70),
@@ -40,9 +42,7 @@ LETRAS = {"S": (1, 3, 73, 73), "E": (79, 3, 73, 73), "U": (233, 3, 73, 73), "N":
 ALTO = 76                      # las letras, como los otros carteles del resultado (Bono Duplicar 86, Bono Pareja 78)
 ALTO_FINAL = 92                # ya con el brillo y las estrellas alrededor
 ESTRELLAS = "rnr_ui_lt/rnr_ui/multi/04_3_kr.tga"   # las estrellas doradas del «grand prix» (Puntos de círculo)
-DONDE = (8, 250)               # la parte VACÍA de la hoja (las letras de mayo llegan hasta y=227)
-FRAME = 17                     # la hoja de mayo tiene los recortes 0..16
-TIPOS = (7, 8)                 # los bonos que pide el server (BONUS_TIME_TIPO_EXP / _RCOIN)
+FRAME = 81                     # el recorte de «Bono Duplicar» en 04.spr (bonos 4, 7 y 8)
 
 
 def _letra(hoja, c):
@@ -114,43 +114,28 @@ def _tga(im, original):
 
 
 def armar(cliente, salida, escritor):
-    """-> (pak de la imagen, pak del script, el cartel como imagen)."""
+    """-> (el pak, el cartel como quedó en la imagen)."""
     P = pak.Paks(cliente)
-    tga0 = P.sacar(HOJA + ".tga")
-    hoja = Image.open(io.BytesIO(tga0)).convert("RGBA")
+    hoja = Image.open(io.BytesIO(P.sacar(HOJA + ".tga"))).convert("RGBA")
     c = con_brillo(cartel(hoja), Image.open(io.BytesIO(P.sacar(ESTRELLAS))).convert("RGBA"))
-    x, y = DONDE
-    assert x + c.width <= hoja.width and y + c.height <= hoja.height
-    assert hoja.crop((x, y, x + c.width, y + c.height)).getchannel("A").getextrema()[1] == 0, "la zona no está vacía"
-    hoja.alpha_composite(c, (x, y))
-    nueva_tga = _tga(hoja, tga0)
 
-    spr = P.sacar(HOJA + ".spr").decode("cp949")
-    assert spr.count("<Cut ") == FRAME, f"la hoja de mayo cambió: {spr.count('<Cut ')} recortes"
-    spr = spr.replace("bonus_2013_01.tga", "bonus_2013_01_bt.tga", 1)
-    nl = "\r\n" if "\r\n" in spr else "\n"
-    cut = (f'<Cut Width="{c.width}" Height="{c.height}" X="{x}" Y="{y}" W="{c.width}" H="{c.height}" >{nl}</Cut>{nl}')
-    i = spr.rindex("</Cut>") + len("</Cut>")
-    i = spr.index(nl, i) + len(nl)
-    spr = spr[:i] + cut + spr[i:]
-
-    xml = P.sacar("rnr_script/bonus.xml")
-    viejo = b'<Sprite Index="10" name="rnr_ui/multi/bonus_2013_01.spr">'
-    assert xml.count(viejo) == 1
-    xml = xml.replace(viejo, b'<Sprite Index="10" name="' + SPR_EN_XML.encode() + b'">')
-    for t in TIPOS:
-        pat = re.compile(rb'(<bonus bonustype="%d" type="\d" x="-?\d+" y="-?\d+" Image=")0(" frame=")81(")' % t)
-        xml, n = pat.subn(rb"\g<1>10\g<2>%d\g<3>" % FRAME, xml)
-        assert n == 1, f"el bono {t} no es el «Bono Duplicar» de fábrica"
+    spr = P.sacar(IMAGEN + ".spr").decode("cp949")
+    cuts = re.findall(r'<Cut Width="(\d+)" Height="(\d+)"(?: X="(\d+)" Y="(\d+)")?', spr)
+    w, h, x, y = (int(v) for v in cuts[FRAME])
+    assert (x, y, w, h) == RECORTE, f"el recorte {FRAME} de 04.spr cambió: {(x, y, w, h)}"
+    tga0 = P.sacar(IMAGEN + ".tga")
+    hoja04 = Image.open(io.BytesIO(tga0)).convert("RGBA")
+    k = min(w / c.width, h / c.height)
+    c = c.resize((round(c.width * k), round(c.height * k)), Image.LANCZOS)
+    hoja04.paste((0, 0, 0, 0), (x, y, x + w, y + h))                     # fuera «Bono Duplicar»
+    hoja04.alpha_composite(c, (x + (w - c.width) // 2, y + (h - c.height) // 2))
 
     sys.path.insert(0, os.path.dirname(os.path.dirname(escritor)))
     from r2studio.formats.pak import write_pak  # el escritor del Avatar Studio (LZ verificado)
     os.makedirs(salida, exist_ok=True)
-    ui = os.path.join(salida, "rnr_ui_lt_bonus_time.pak")
-    sc = os.path.join(salida, "rnr_script_bonus_time.pak")
-    write_pak(ui, {NUEVA + ".tga": nueva_tga, NUEVA + ".spr": spr.encode("cp949")}, overwrite=True)
-    write_pak(sc, {"rnr_script/bonus.xml": xml}, overwrite=True)
-    return ui, sc, c
+    ui = os.path.join(salida, PAK)
+    write_pak(ui, {IMAGEN + ".tga": _tga(hoja04, tga0)}, overwrite=True)
+    return ui, c
 
 
 def main():
@@ -161,10 +146,10 @@ def main():
     ap.add_argument("--muestra", default=None, help="guardar el cartel en este PNG (fuera del repo: el repo no lleva PNG)")
     a = ap.parse_args()
     esc = a.escritor or os.path.join(a.cliente, "R2BeatAvatarStudio/python_ref/r2studio/formats")
-    ui, sc, c = armar(a.cliente, a.salida, esc)
+    ui, c = armar(a.cliente, a.salida, esc)
     if a.muestra:
         c.save(a.muestra)
-    print(f"cartel {c.width}x{c.height} · {ui} · {sc}")
+    print(f"cartel {c.width}x{c.height} · {ui}")
 
 
 if __name__ == "__main__":

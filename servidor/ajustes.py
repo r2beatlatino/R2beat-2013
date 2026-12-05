@@ -1593,8 +1593,8 @@ HORARIO_BONUS_RECORDAR_MIN = 10                 # ★ anonimo03: mientras dura u
 #   la columna muestra lo normal y un renglón con el ícono «Bono Duplicar» del cliente el «+…» del x2.
 #   Sólo dibujo: el saldo es el mismo. False = como antes (la columna con el x2 adentro, sin renglón).
 #   Los tipos salen de `rnr_script/bonus.xml`: 7 = columna EXP, 8 = columna RCoin (Image 0 frame 81).
-#   ★ Con los paks `rnr_*_bonus_time.pak` (herramientas/bonus_time/armar_paks.py, por la lista del launcher) esos
-#     mismos 7 y 8 dibujan el cartel «BONUS TIME»; sin ellos, el «Bono Duplicar» de fábrica.
+#   ★ Con el pak `rnr_ui_lt_bonus_time.pak` (herramientas/bonus_time/armar_paks.py, por la lista del launcher) esos
+#     mismos 7 y 8 dibujan el cartel «BONUS TIME» (pisa la imagen de «Bono Duplicar»); sin él, «Bono Duplicar».
 BONUS_TIME_RENGLON = True
 BONUS_TIME_TIPO_EXP = 7
 BONUS_TIME_TIPO_RCOIN = 8
