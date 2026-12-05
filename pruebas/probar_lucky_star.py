@@ -297,10 +297,20 @@ P.FF0C_NOTAS_ESPECIALES = True
 _con = P.build_ff0c_2013_real(_occ)
 P.FF0C_NOTAS_ESPECIALES = False
 _i = next((k for k in range(min(len(_sin), len(_con))) if _sin[k] != _con[k]), None)
-ok(len(_con) == len(_sin) + 1, "prendida: el FF0C crece UN byte (el que el cliente lee detrás de la bandera)")
-ok(_i is not None and _con[_i:_i + 2] == b"\x01\x00" and _sin[_i] == 0, "la bandera en 1 y el byte de más en 0")
-ok(_i is not None and _con[:_i] == _sin[:_i] and _con[_i + 2:] == _sin[_i + 1:],
-   "todo lo de antes y lo de después, idéntico (nada se corre para el cliente)")
+# ★ 05-dic: SIN byte de más (con él, todo lo de atrás se corría UNO y los círculos salían «nivel 10» en la sala)
+ok(len(_con) == len(_sin), "prendida: el FF0C mide LO MISMO (⟲ el 0 insertado corría todo lo de atrás un byte)")
+ok(_i is not None and _con[_i] == 1 and _sin[_i] == 0, "sólo la bandera pasa de 0 a 1")
+ok(_i is not None and _con[:_i] == _sin[:_i] and _con[_i + 1:] == _sin[_i + 1:],
+   "todo lo de antes y lo de después, idéntico byte a byte")
+_occ_c = dict(_occ, circulo_insignia=(7, 3))
+P.FF0C_NOTAS_ESPECIALES = True
+_con_c = P.build_ff0c_2013_real(_occ_c)
+P.FF0C_NOTAS_ESPECIALES = False
+_sin_c = P.build_ff0c_2013_real(_occ_c)
+from servidor.circulos import tope_de                              # noqa: E402
+_t = struct.pack("<I", tope_de(3))
+ok(_t in _sin_c and _con_c.index(_t) == _sin_c.index(_t),
+   "⟲ el tope del círculo (nivel 3) cae en el MISMO byte con la bandera (lo que se rompió en prod)")
 ok(_i is not None and len(_sin) - _i == 48 - 18, "y cae en la cola, en el byte 18 (la cola mide 48 sin joyas ni texto)")
 ok(P.build_ff0c_2013_real(_occ) == _sin, "⟲ apagada otra vez: el FF0C de siempre")
 # ★ 02-dic: el interruptor es la variable R2_LUCKY_STAR (un proceso aparte: ajustes la lee al importarse)
