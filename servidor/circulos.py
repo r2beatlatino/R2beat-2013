@@ -770,6 +770,29 @@ DONAR_OK, DONAR_FALLO, DONAR_ANORMAL, DONAR_ERROR_DB = 0, 1, 2, 3
 CIRCULO_DONACION_MINIMA = 100
 
 
+def ronda_ganada(usn, puesto, gano_equipo=None, jugadores=0, coop=False, fallo=False):
+    """★ 05-dic: la EXP de CÍRCULO por una carrera ganada (`CIRCULO_EXP_POR_RONDA`). -> (nombre del círculo, EXP que
+    entró) o None si no le toca. `gano_equipo`: None en individual; True/False en equipos."""
+    from .ajustes import (CIRCULO_EXP_POR_RONDA, CIRCULO_EXP_RONDA_EQUIPO, CIRCULO_EXP_RONDA_MIN_JUGADORES,
+                          rate_de)
+    if not CIRCULOS or not usn or coop or fallo or int(jugadores or 0) < CIRCULO_EXP_RONDA_MIN_JUGADORES:
+        return None
+    base = (CIRCULO_EXP_RONDA_EQUIPO if gano_equipo else 0) if gano_equipo is not None \
+        else int(CIRCULO_EXP_POR_RONDA.get(int(puesto or 0), 0))
+    if base <= 0:
+        return None
+    k = db_circulo_de(usn)
+    if not k:
+        return None
+    from . import almacen
+    exp = int(base * rate_de("exp"))                                     # el Bonus Time (o `.rate exp`) también
+    ganada = almacen.sumar_exp_circulo(k["id"], exp, tope_de)
+    log("LOBBY", f"  ⭕ CÍRCULO {k['nombre']!r}: usn={usn} puesto {puesto}"
+                 + (f" (equipo {'ganó' if gano_equipo else 'perdió'})" if gano_equipo is not None else "")
+                 + f" -> +{ganada} EXP" + (f" (pedía {exp}: tope del nivel)" if ganada < exp else ""))
+    return k["nombre"], ganada
+
+
 def armar_ffd6(resultado, saldo):
     return bytes([resultado & 0xFF]) + struct.pack("<I", max(0, int(saldo)) & 0xFFFFFFFF)
 

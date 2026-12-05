@@ -291,6 +291,11 @@ def comando_chat(st, texto):
                 f"puesta: {_rec['medalla'] or 'ninguna'} · tenés {len(_tiene)}: "
                 + (", ".join(str(m) for m in _tiene) or "ninguna")]
 
+    if c == "bonus":
+        # ★ 05-dic: `.bonus` — si hay Bonus Time ahora, el próximo y el horario de hoy. Cualquier jugador.
+        from . import horario_bonus
+        return horario_bonus.para_jugador()
+
     if c in ("circulo", "círculo"):
         # `.circulo …` — el CÍRCULO (24-sep). Reemplaza a la web de Softnyx, que era donde se creaba,
         #   se pedía entrar, se echaba y se pasaba el mando (el cliente no tiene pantalla para eso).
@@ -1604,7 +1609,8 @@ def comando_chat(st, texto):
             # (nivel, comando que lo habilita, línea)
             # ⚠ UNA línea para el jugador (pedido de anonimo03, lo vigila `probar_ayuda_y_gm`): el
             #   círculo (24-sep) va en la misma, no en otra
-            ("jugador", "oscuro", "server: escribe .oscuro para mapa oscuro · .circulo ayuda para tu círculo"),
+            ("jugador", "oscuro", "server: escribe .oscuro para mapa oscuro · .circulo ayuda para tu círculo"
+                                  " · .bonus para el Bonus Time"),
             ("--GM--", "--GM--", "--- solo GM (los de `gm.txt`) ---"),
             ("gm", "aviso",  ".aviso <texto>          anuncio a TODO el server (te dice a cuántos llegó)"),
             ("gm", "gm1",      ".gm1 / .gm2 / .gm3      el mismo aviso, en verde / amarillo / rojo"),

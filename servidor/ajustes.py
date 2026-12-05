@@ -1025,6 +1025,8 @@ CONSOLA_SIN_GM = ("oscuro", "abismo", "pd", "score", "marcador", "reset",
                   # ★ `.refresh on|off` (04-dic): la sala con o sin mejoras. Sólo el anfitrión (se controla adentro)
                   "refresh",
                   "ayuda", "help", "?",
+                  # ★ `.bonus` (05-dic): si hay Bonus Time ahora, el próximo y el de hoy (`horario_bonus.py`)
+                  "bonus",
                   # ★ `.circulo` (24-sep): reemplaza a la web de los círculos. Cada subcomando se
                   #   controla solo (líder / jefe); la `sonda` pide GM por dentro. `circulos.py`.
                   "circulo", "círculo")   # los que NO piden ser GM
@@ -1584,6 +1586,20 @@ HORARIO_BONUS_CARTEL = True
 HORARIO_BONUS_CARTEL_ITEM = 0xFFFFFFFF           # el cartel de sistema (un id de megáfono, 1/2/200, sería el del juego)
 HORARIO_BONUS_CARTEL_TITULO = "SERVIDOR"
 HORARIO_BONUS_COLOR = 1
+#   ★ 05-dic: «En 10 minutos empieza el Bonus Time…» (chat en color + el cartel si `HORARIO_BONUS_CARTEL`). 0 = sin aviso.
+HORARIO_BONUS_AVISO_ANTES_MIN = 10
+
+# ★ 05-dic · LA EXP DE CÍRCULO POR RONDA GANADA (anonimo03: «dar un poco más de exp por ronda ganada a los círculos
+#   para que puedan subir… 2000 por círculo, aparte de que donen» · del 1.º al 3.º · con el x2 de la EXP).
+#   Hasta hoy el círculo subía SÓLO con donaciones (1 Rcoin = 1 EXP). Ahora cada carrera ganada por un miembro le
+#   suma al círculo: 1.º 2.000 · 2.º 1.000 · 3.º 500 (en equipos: cada miembro del equipo ganador, 2.000).
+#   Por el rate del server (`.rate exp` / el horario bonus): en el Bonus Time x2, el doble. Con el mismo tope de nivel
+#   que las donaciones (la EXP se frena en el tope hasta que se paga «subir de nivel»; en el nivel 10 no suma).
+#   Sin el cooperativo, sin el que no llegó y con al menos `CIRCULO_EXP_RONDA_MIN_JUGADORES` en la carrera (que
+#   correr solo no rinda). 0 = apagado.
+CIRCULO_EXP_POR_RONDA = {1: 2000, 2: 1000, 3: 500}
+CIRCULO_EXP_RONDA_EQUIPO = 2000
+CIRCULO_EXP_RONDA_MIN_JUGADORES = 2
 HORARIO_BONUS = {
     "lunes":     [(12, 14, "exp"),   (19, 21, "rcoin"), (21, 23, "ambos")],
     "martes":    [(12, 14, "rcoin"), (19, 21, "exp"),   (21, 23, "ambos")],

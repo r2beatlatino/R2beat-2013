@@ -11,6 +11,8 @@ r"""probar_horario_bonus — el «Bonus Time» semanal (`servidor/horario_bonus.
     §7 un error de tipeo (en ajustes o en la ventana) no pasa: días, horas, solapes, multiplicador
     §9 el aviso al EMPEZAR (05-dic): cartel de sistema del server + línea en color, «hasta las…», y al que entra con el x2 andando
                                                                  ⟲ al terminar, sin cartel · ⟲ al entrar sin x2, nada
+    §10 «.bonus» (ahora / el próximo / hoy), la línea «Bonus Time: +… de más» y la EXP de CÍRCULO por ronda ganada
+        (1.º 2.000 · 2.º 1.000 · 3.º 500 · equipo ganador 2.000 · x2 en el Bonus Time · el tope del nivel)
     §8 la ventana: guardar (manda sobre ajustes, queda en la base y en «Acciones admin»), apagar, volver al de fábrica
 
     python pruebas/probar_horario_bonus.py
@@ -115,7 +117,12 @@ def main():
        "lunes 19:10: RCoin x2 (la perilla del .rate)")
     ok(AVISOS == ["Bonus Time: EXP normal · RCoin x2 (hasta las 21:00)"], f"y se avisa a todos, con hasta cuándo ({AVISOS})")
     AVISOS.clear()
-    ok(H.vuelta(en(0, 20, 50)) == {} and not AVISOS, "revés: dentro de la misma franja no toca nada ni avisa")
+    ok(H.vuelta(en(0, 20, 30)) == {} and not AVISOS, "revés: dentro de la misma franja no toca nada ni avisa")
+    ok(H.vuelta(en(0, 20, 50)) == {} and AVISOS == ["En 10 minutos empieza el Bonus Time: EXP y RCoin x2 (de 21:00 a 23:00)"],
+       f"★ 10 minutos antes de que se sume la EXP: «En 10 minutos empieza…» ({AVISOS})")
+    AVISOS.clear()
+    H.vuelta(en(0, 20, 51))
+    ok(not AVISOS, "revés: el aviso de antes sale una sola vez")
     m = H.vuelta(en(0, 21, 0))
     ok(m == {"exp": 2.0} and ajustes.rate_de("exp") == 2.0, "lunes 21:00: se suma la EXP (sólo esa perilla se mueve)")
     ok(AVISOS == ["Bonus Time: EXP y RCoin x2 (hasta las 23:00)"], f"«EXP y RCoin x2 (hasta las 23:00)» ({AVISOS})")
@@ -275,6 +282,68 @@ def main():
         salas.CONEXIONES.clear()
         salas.CONEXIONES.update(antes_con)
         reiniciar()
+
+    print("§10 «.bonus», la línea al terminar la carrera y la EXP de círculo por ronda ganada")
+    reiniciar()
+    H._CACHE.clear()
+    lin = H.para_jugador(en(0, 21, 30))
+    ok(lin[0] == "Bonus Time AHORA: EXP y RCoin x2 hasta las 23:00", f"«.bonus» en una franja: lo de ahora ({lin[0]})")
+    ok(lin[1] == "Próximo: mañana a las 12:00 (hasta las 14:00): RCoin x2", f"y el próximo ({lin[1]})")
+    ok(lin[2] == "Hoy (x2): 12-14 EXP · 19-21 RCoin · 21-23 EXP y RCoin", f"y el de hoy ({lin[2]})")
+    lin = H.para_jugador(en(0, 15, 0))
+    ok(lin[0] == "Ahora no hay Bonus Time." and lin[1] == "Próximo: hoy a las 19:00 (hasta las 21:00): RCoin x2",
+       f"«.bonus» fuera de franja: «ahora no» y el próximo de hoy ({lin[:2]})")
+    lin = H.para_jugador(en(0, 20, 0))
+    ok(lin[1].startswith("Próximo: hoy a las 21:00") and "EXP y RCoin x2" in lin[1],
+       f"el próximo también es cuando SE SUMA algo ({lin[1]})")
+    ok(all(len(x.encode("cp1252")) < 0xFF for x in lin), "las líneas entran en el chat")
+    ok("bonus" in ajustes.CONSOLA_SIN_GM, "«.bonus» lo puede usar cualquier jugador (CONSOLA_SIN_GM)")
+    # la línea al terminar: lo DE MÁS que marcó aplicar_rates_de_evento
+    from servidor import lobby_carrera
+    H.vuelta(en(6, 22, 0))
+    filas = [{"exp": 1000, "coin": 100}, {"exp": 0, "coin": 0}]
+    lobby_carrera.aplicar_rates_de_evento(filas)
+    ok(filas[0]["bonus_ev"] == {"exp": 1000, "coin": 100 + ajustes.FF28_BASECOIN},
+       f"el cobro anota lo de más ({filas[0]['bonus_ev']})")
+    ok(H.linea_de_carrera(filas[0]) == f"Bonus Time: +1.000 EXP · +{100 + ajustes.FF28_BASECOIN} RCoin de más",
+       f"la línea: «Bonus Time: +1.000 EXP · +… RCoin de más» ({H.linea_de_carrera(filas[0])})")
+    ok(H.linea_de_carrera({"exp": 5}) is None, "revés: sin evento ni círculo, no se dice nada")
+    ok(H.linea_de_carrera({"exp": 5}, ("ZeRo", 2000)) == "tu círculo ZeRo +2.000 EXP", "sin evento, sólo el círculo")
+    # la EXP de círculo por ronda ganada, contra una base de verdad
+    from servidor import almacen, circulos
+    from servidor.basedatos import cuenta_crear, hash_pass
+    from servidor.misiones import db_create_char
+
+    def pj(n):
+        u, _m = cuenta_crear(n, hash_pass("x"))
+        db_create_char(u, {"char_id": 130900, "gender": 0, "nick": n, "parts": []})
+        return u
+
+    lider, otro = pj("circlider"), pj("circotro")
+    circulos.crear(lider, "ZeRo", saltear_nivel=True)
+    cid = almacen.circulo_de(lider)["id"]
+    reiniciar()                                                  # rate x1
+    exp0 = almacen.economia_circulo(cid)["exp"]
+    ok(circulos.ronda_ganada(lider, 1, None, 4) == ("ZeRo", 2000), "1.º en individual: +2.000 al círculo")
+    ok(circulos.ronda_ganada(lider, 2, None, 4) == ("ZeRo", 1000)
+       and circulos.ronda_ganada(lider, 3, None, 4) == ("ZeRo", 500), "2.º +1.000 · 3.º +500")
+    ok(circulos.ronda_ganada(lider, 4, None, 4) is None, "revés: 4.º no suma")
+    ok(circulos.ronda_ganada(lider, 5, True, 6) == ("ZeRo", 2000) and circulos.ronda_ganada(lider, 1, False, 6) is None,
+       "en equipos: el equipo ganador +2.000 (aunque llegue 5.º) · revés: el que perdió, nada (aunque llegue 1.º)")
+    ok(circulos.ronda_ganada(lider, 1, None, 1) is None, "revés: corriendo solo no suma")
+    ok(circulos.ronda_ganada(lider, 1, None, 4, coop=True) is None
+       and circulos.ronda_ganada(lider, 1, None, 4, fallo=True) is None, "revés: ni el cooperativo ni el que no llegó")
+    ok(circulos.ronda_ganada(otro, 1, None, 4) is None, "revés: sin círculo, nada")
+    ok(almacen.economia_circulo(cid)["exp"] == exp0 + 5500,
+       f"quedó en la base: +5.500 ({almacen.economia_circulo(cid)['exp'] - exp0})")
+    H.vuelta(en(6, 22, 0))                                       # Bonus Time EXP x2
+    ok(circulos.ronda_ganada(lider, 1, None, 4) == ("ZeRo", 4000), "en el Bonus Time (EXP x2): +4.000")
+    almacen.poner_economia_circulo(cid, exp=circulos.tope_de(1) - 300)
+    ok(circulos.ronda_ganada(lider, 1, None, 4) == ("ZeRo", 300), "se frena en el tope del nivel (como las donaciones)")
+    almacen.poner_economia_circulo(cid, nivel=10, exp=5)
+    ok(circulos.ronda_ganada(lider, 1, None, 4) == ("ZeRo", 0), "revés: en el nivel 10 no suma")
+    ok(H.linea_de_carrera({}, ("ZeRo", 0)) is None, "y con 0 no se dice nada del círculo")
+    reiniciar()
 
     print("\ntodo bien" if not FALLAS else f"\n⛔ {len(FALLAS)} fallas")
     return 1 if FALLAS else 0
