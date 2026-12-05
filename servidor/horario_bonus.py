@@ -41,6 +41,7 @@ _ULTIMO = {"exp": None, "coin": None}          # lo que el HORARIO puso la últi
 _CERROJO = threading.Lock()
 _CACHE = {}                                    # "h": el horario vigente ya leído de la base (o de ajustes)
 _PREVIO = {"ts": None}                         # el comienzo que ya se avisó «en 10 minutos» (una vez cada uno)
+_RECORDAR = {"ts": None}                       # cuándo se dijo por última vez que hay x2 (para el recordatorio)
 _hilo = {"vivo": False}
 
 TABLA = """CREATE TABLE IF NOT EXISTS horario_bonus (
@@ -252,8 +253,8 @@ def linea(r, ahora=None):
     return texto(r) + (f" (hasta las {h})" if h else "")
 
 
-def _difundir(texto_chat, cartel=None):
-    """La línea en color a todos y, si `cartel`, el cartel de sistema del server. -> a cuántos llegó."""
+def _difundir(texto_chat, cartel=None, color=None):
+    """La línea en color (`color`, o `HORARIO_BONUS_COLOR`) a todos y, si `cartel`, el cartel de sistema del server. -> a cuántos llegó."""
     from .ajustes import HORARIO_BONUS_CARTEL_ITEM, HORARIO_BONUS_CARTEL_TITULO, HORARIO_BONUS_COLOR
     from .salas import CONEXIONES, avisar_a_uno
     pk = None
@@ -264,7 +265,7 @@ def _difundir(texto_chat, cartel=None):
     for c in list(CONEXIONES.values()):
         if c is None or getattr(c, "cerrado", False):
             continue
-        n += bool(avisar_a_uno(c, texto_chat, color=HORARIO_BONUS_COLOR))
+        n += bool(avisar_a_uno(c, texto_chat, color=HORARIO_BONUS_COLOR if color is None else color))
         if pk is not None:
             try:
                 c.send_ff55(0x40, pk, name=f"FF40/0x12 cartel de sistema (Bonus Time): {cartel[:40]!r}")
@@ -294,9 +295,45 @@ def vuelta(ahora=None, avisar=True):
                 h = hasta(ahora)
                 cartel = f"¡Empezó el Bonus Time! {lo_que_hay(r)}" + (f" hasta las {h}" if h else "")
             _difundir(linea(r, ahora), cartel)
+            _RECORDAR["ts"] = time.time() if ahora is None else ahora
     if avisar:
-        _aviso_previo(time.time() if ahora is None else ahora, r)
+        t0 = time.time() if ahora is None else ahora
+        _aviso_previo(t0, r)
+        _recordatorio(t0, r, ahora)
     return movidas
+
+
+def _falta(seg):
+    """«50 min», «1 h», «1 h 50 min» (al minuto más cercano)."""
+    m = max(1, int(round(seg / 60)))
+    h, m = divmod(m, 60)
+    return f"{m} min" if not h else f"{h} h" + (f" {m} min" if m else "")
+
+
+def _recordatorio(t0, r, ahora=None):
+    """Mientras dura un x2, cada `HORARIO_BONUS_RECORDAR_MIN` minutos: «¡Seguimos en evento x2! … · faltan 50 min para que termine (23:00)».
+    Cuenta desde el último anuncio (el de empezar, cambiar o el recordatorio anterior). Sin x2, nada."""
+    from .ajustes import HORARIO_BONUS_RECORDAR_CARTEL, HORARIO_BONUS_RECORDAR_COLOR, HORARIO_BONUS_RECORDAR_MIN
+    cada = int(HORARIO_BONUS_RECORDAR_MIN or 0)
+    if cada <= 0 or not any(v > 1.0 for v in r.values()):
+        _RECORDAR["ts"] = None
+        return False
+    if _RECORDAR["ts"] is None:                     # x2 ya andando sin anuncio (p. ej. el GM): cuenta desde ahora
+        _RECORDAR["ts"] = t0
+        return False
+    if t0 - _RECORDAR["ts"] < cada * 60:
+        return False
+    _RECORDAR["ts"] = t0
+    txt = f"¡Seguimos en evento x2! {lo_que_hay(r)}"
+    ts, n = proximo_cambio(t0)
+    if ts:                                          # ★ anonimo03: «falta 60 min o 50 min para acabar el evento x2»
+        h, falta = f"{hora_peru(ts):%H:%M}", _falta(ts - t0)
+        if all(v <= 1.0 for v in n.values()):
+            txt += f" · faltan {falta} para que termine ({h})"
+        else:
+            txt += f" · faltan {falta} para el cambio de las {h}"
+    _difundir(txt, txt if HORARIO_BONUS_RECORDAR_CARTEL else None, color=HORARIO_BONUS_RECORDAR_COLOR)
+    return True
 
 
 def _miles(n):
