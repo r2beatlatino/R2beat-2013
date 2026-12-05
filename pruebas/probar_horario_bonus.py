@@ -12,6 +12,7 @@ r"""probar_horario_bonus — el «Bonus Time» semanal (`servidor/horario_bonus.
     §9 el aviso al EMPEZAR (05-dic): cartel de sistema del server + línea en color, «hasta las…», y al que entra con el x2 andando
                                                                  ⟲ al terminar, sin cartel · ⟲ al entrar sin x2, nada
     §11 el recordatorio cada 10 minutos mientras dura el x2 («¡Seguimos en evento x2!…»)
+    §12 el renglón «Bonus Time» del cartel (columna normal + «Bono Duplicar» con lo del x2; el saldo igual)
     §10 «.bonus» (ahora / el próximo / hoy), la línea «Bonus Time: +… de más» y la EXP de CÍRCULO por ronda ganada
         (1.º 2.000 · 2.º 1.000 · 3.º 500 · equipo ganador 2.000 · x2 en el Bonus Time · el tope del nivel)
     §8 la ventana: guardar (manda sobre ajustes, queda en la base y en «Acciones admin»), apagar, volver al de fábrica
@@ -398,6 +399,42 @@ def main():
     finally:
         ajustes.HORARIO_BONUS_RECORDAR_MIN = 10
         reiniciar()
+
+    print("§12 el renglón «Bonus Time» del cartel (ícono «Bono Duplicar», como el Bono Pareja)")
+    from servidor import lobby_carrera as LC
+    reiniciar()
+    H.vuelta(en(0, 22, 0))                                        # EXP y RCoin x2
+    fila = {"exp": 773, "coin": 0}
+    LC.aplicar_rates_de_evento([fila])
+    ok(fila["exp"] == 1546 and fila["coin"] == 400, f"la fila trae el x2 adentro: se cobra 1.546 EXP y 800 RCoin ({fila})")
+    xp, rc, bt = LC.renglon_bonus_time(fila)
+    ok((xp, rc) == (773, 0), f"la columna muestra lo normal: 773 EXP y 0+400 RCoin ({xp}, {rc})")
+    ok(bt == [(7, 773), (8, 400)], f"y los renglones «Bono Duplicar»: +773 EXP (7) · +400 RCoin (8) ({bt})")
+    ok(xp + bt[0][1] == fila["exp"] and rc + bt[1][1] == fila["coin"], "columna + renglón = lo que se cobra")
+    ok(LC.renglon_bonus_time(fila, mision=True)[2] == [(7, 773)], "en la misión coop, sin renglón de RCoin")
+    ok(LC.renglon_bonus_time(dict(fila, fallo=True))[2] == [], "revés: el que no llegó, sin renglón")
+    reiniciar()
+    H.vuelta(en(0, 19, 30))                                       # sólo RCoin x2
+    fila = {"exp": 773, "coin": 0}
+    LC.aplicar_rates_de_evento([fila])
+    ok(LC.renglon_bonus_time(fila) == (773, 0, [(8, 400)]), "con RCoin x2 solo: sólo el renglón de RCoin")
+    reiniciar()
+    fila = {"exp": 773, "coin": 0}
+    LC.aplicar_rates_de_evento([fila])
+    ok(LC.renglon_bonus_time(fila) == (773, 0, []), "revés: sin x2, ni renglón ni cambio")
+    ajustes.BONUS_TIME_RENGLON = False
+    try:
+        H.vuelta(en(0, 22, 0))
+        fila = {"exp": 773, "coin": 0}
+        LC.aplicar_rates_de_evento([fila])
+        ok(LC.renglon_bonus_time(fila) == (1546, 400, []), "con BONUS_TIME_RENGLON = False: como antes (todo en la columna)")
+    finally:
+        ajustes.BONUS_TIME_RENGLON = True
+        reiniciar()
+    from servidor.ajustes import CUPONES_PREMIO, BONO_DERROTA, PAREJA_BONO_TIPO_EXP, PAREJA_BONO_TIPO_RCOIN
+    usados = ({t for _q, t in CUPONES_PREMIO.values()} | {t for t, _v in BONO_DERROTA.values()}
+              | {PAREJA_BONO_TIPO_EXP, PAREJA_BONO_TIPO_RCOIN, ajustes.CIRCULO_BONO_TIPO_EXP})
+    ok(not usados & {7, 8}, "los tipos 7 y 8 no los cobra nadie más (sólo dibujo: no se paga dos veces)")
 
     print("\ntodo bien" if not FALLAS else f"\n⛔ {len(FALLAS)} fallas")
     return 1 if FALLAS else 0

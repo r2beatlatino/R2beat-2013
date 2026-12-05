@@ -1589,6 +1589,15 @@ HORARIO_BONUS_COLOR = 1
 #   ★ 05-dic: «En 10 minutos empieza el Bonus Time…» (chat en color + el cartel si `HORARIO_BONUS_CARTEL`). 0 = sin aviso.
 HORARIO_BONUS_AVISO_ANTES_MIN = 10
 HORARIO_BONUS_RECORDAR_MIN = 10                 # ★ anonimo03: mientras dura un x2, «¡Seguimos en evento x2!…» cada 10 min (0 = nunca)
+# ★ 05-dic · EL RENGLÓN «BONUS TIME» EN EL CARTEL DEL RESULTADO (anonimo03, con la captura del «Bono Pareja»):
+#   la columna muestra lo normal y un renglón con el ícono «Bono Duplicar» del cliente el «+…» del x2.
+#   Sólo dibujo: el saldo es el mismo. False = como antes (la columna con el x2 adentro, sin renglón).
+#   Los tipos salen de `rnr_script/bonus.xml`: 7 = columna EXP, 8 = columna RCoin (Image 0 frame 81).
+#   ★ Con los paks `rnr_*_bonus_time.pak` (herramientas/bonus_time/armar_paks.py, por la lista del launcher) esos
+#     mismos 7 y 8 dibujan el cartel «BONUS TIME»; sin ellos, el «Bono Duplicar» de fábrica.
+BONUS_TIME_RENGLON = True
+BONUS_TIME_TIPO_EXP = 7
+BONUS_TIME_TIPO_RCOIN = 8
 HORARIO_BONUS_RECORDAR_CARTEL = False           # el recordatorio también con el cartel «SERVIDOR» (si no, sólo el chat)
 HORARIO_BONUS_RECORDAR_COLOR = 8                # ★ anonimo03: «un color bonito para que sea visible»: naranja, distinto
 #   del amarillo del anuncio. Colores del chat: 1 amarillo · 2 verde · 3 azul · 4 celeste · 6 rosa · 7 lila · 8 naranja
