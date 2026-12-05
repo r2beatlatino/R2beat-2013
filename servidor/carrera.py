@@ -734,7 +734,7 @@ def grado_de(pd, perdio):
 
 def build_ff28_fila(frame, combo, pd, star, coin, exp, perdio, slot=HOST_SLOT, puesto=1,
                     rank_bonus=None, cuentas=None, bonus=(), milesimas=0,
-                    ronda_captura=None, es_coop=False):
+                    ronda_captura=None, es_coop=False, basecoin=None):
     """UNA fila del cartel = 34 bytes. Ver el layout completo en build_ff28_cartel().
 
     `rank_bonus=None` = escalera por puesto (el modo SOLO). Los modos por equipos pasan el valor
@@ -769,7 +769,8 @@ def build_ff28_fila(frame, combo, pd, star, coin, exp, perdio, slot=HOST_SLOT, p
     row += struct.pack("<H", combo & 0xFFFF)
     row += bytes([pd & 0xFF, star & 0xFF])
     row += struct.pack("<H", coin & 0xFFFF)
-    row += struct.pack("<I", 0 if (perdio and FF28_DERROTA_CEROS) else FF28_BASECOIN)  # ★ real 25..40
+    _base = FF28_BASECOIN if basecoin is None else int(basecoin)   # ★ misión coop: 0 (la carrera no paga)
+    row += struct.pack("<I", 0 if (perdio and FF28_DERROTA_CEROS) else _base)  # ★ real 25..40
     row += struct.pack("<I", frame & 0xFFFFFFFF)
     # ★ El cartel de COOPERATIVO tiene tres columnas más —Usar Booster · Ayuda · Usar Item—
     #   que hoy salen vacías porque estos campos van en cero. Cuáles son exactamente se

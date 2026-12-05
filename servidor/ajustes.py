@@ -5950,3 +5950,48 @@ REFRESH_AVISO_ESPERA_S = 1.5
 #   la tabla del cliente `0x886290`: 0 gris (el de siempre) · 1 amarillo · 2 verde · 3 azul · 4 celeste · 5 gris claro
 #   · 6 rosa · 7 lila · 8 naranja.
 REFRESH_AVISO_COLOR = 1
+
+# ★★ MISIONES PROPIAS — 2026-12-04 (prototipo de la misión nº 20, R2BEAT_RESEARCH/MISSIONS.md del cliente)
+#   Las 19 de fábrica se guardan como NIBBLES por grupo y el login del cliente otorga las máscaras 1..n de cada
+#   grupo, así que una máscara nueva (0x40) caería en el grupo de 0x10/0x20/0x30 y las marcaría hechas a todas.
+#   ⇒ Las misiones propias NO van por nibble: se guardan en `misiones_mascaras` (sin nibble) y la dll pregunta
+#   cuáles están hechas con `FFFC [usn][vcode]` -> `[st][n][u16 máscara]*n` (puerto del login). Premio: una vez,
+#   la primera vez que se completa, en RCoin y exp (viajan en la respuesta del FF3A de fin, @2 saldo y @8 exp).
+MISIONES_PROPIAS = {
+    0x40: {"nombre": "¡Reto de Navidad!", "rcoin": 1000, "exp": 500},
+}
+# ★ La misión nº 20 COOPERATIVA (04-dic, prototipo, `mision_coop.py`): sala del gorila con GMs de ayudantes, START solo.
+#   `npcs` 2..5 (el gorila pide 3..6 ocupantes en total). Los nombres, como mucho 12 letras.
+MISION_COOP = {
+    "mascara": 0x40,
+    "sala": "Misión: ¡Atrapa al gorila!",
+    "npcs": 3,
+    "nombres": ["King", "Marie", "Naree", "Silver", "Lindsey"],
+    # ★ el PERSONAJE de cada ayudante (hero.txt: modelos propios rnr_char/SP/…, como en «Carrera de picnic»,
+    #   add_8.txt). Van sin ropa (parts []), igual que un personaje del gacha. None = el del anfitrión.
+    "personajes": [130904, 130902, 130906, 130905, 130903],
+    "largada_s": 4,                # ★ casi directo: la sala sólo se ve unos segundos
+    # ★ las canciones: banda de la sala (notas.NOMBRE_BANDA): 5 = Luna (si no alcanza, amplía a Novato Luna).
+    #   Sin esto mandaba la licencia del anfitrión (nivel 99 = Sol, muy difícil para la misión).
+    "banda": 5,
+    "pista": 12,                   # ★ CAMPO DE INVIERNO (stage_lt.txt Index="12", back12). None = la fija del coop
+    # ★ los cofres del gorila: si la misión YA estaba hecha, salen vacíos (el premio es el de la misión).
+    "cofres_si_ya_hecha": False,
+    # ★ los GM ayudantes TIRAN ÍTEMS durante la carrera (mision_coop._ayudar): (id, a quién, peso).
+    #   a quién: "gorila" = destino 252 · "jugador" = al humano · "yo" = sobre sí mismo.
+    "items": [(14, "gorila", 4), (6, "gorila", 3), (28, "jugador", 2), (15, "yo", 1), (16, "yo", 1)],
+    "cajas_cada_s": (6, 14),       # cada GM pasa por una caja cada tantos segundos (al azar)
+    "acierto": 0.85,               # la probabilidad de agarrarla
+    "usar_tras_s": (2, 6),         # lo usa tanto después de agarrarlo (nunca sin caja)
+    "items_desde_s": 15,           # tras el LOADGAME (carga + cuenta regresiva)
+    "cajas_avance": (300, 400),    # ★ filas de cajas: la 1ª a 300 de avance del jugador, después cada 400 (≈11 s; corre ~37 por s)
+    "fin_espera_s": 2.5,           # FF13 de vuelta -> FF12 al lobby
+    "popup_en_carrera": True,      # «Misión Cumplida» al atrapar al gorila (False = en el lobby, tras el FF12)
+    "popup_tras_s": 0,             # cuánto espera la dll para abrirlo (en el lobby convenía 4)
+    # ★ 04-dic (usuario): el premio y el límite (mision_coop.py). RCoin a todos los que lo atrapan, exp nunca.
+    "rcoin": 4000,                 # RCoin por atrapar al mono (usuario, 04-dic: «era 4mil»)
+    "item_raro": None,             # id del ítem raro (una vez por cuenta). None = todavía sin elegir
+    "pd_raro": 92,                 # PD mínima para el ítem raro
+    "cada_h": 24,                  # horas sin poder entrar después de cobrar (desde la captura)
+    "espera_pd_s": 4,              # cuánto espera «Misión Cumplida» al reporte con la PD
+}
