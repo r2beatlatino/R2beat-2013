@@ -314,18 +314,20 @@ static void calc_ubicar(void)
  * ★ 04-oct, anonimo03: TODO en letras de la fila de abajo — Z fijar · X más grande · C más chica ·
  *   V izquierda · B derecha · N arriba · M abajo. ⛔ Los NÚMEROS (fila de arriba y numérico,
  *   incluido el 5) quedan LIBRES para el juego. El «volver a la de fábrica» (era el 0) se queda
- *   sin tecla por ahora. Antes (28-sep): I O P y 4 6 8 2 0 arriba y en el numérico. */
+ *   sin tecla por ahora. Antes (28-sep): I O P y 4 6 8 2 0 arriba y en el numérico.
+ * ★ 05-dic, anonimo03: «no quiero que se mueva para nada con las teclas»: en la carrera queda SÓLO F9 (esconder /
+ *   mostrar). Moverlo, fijarlo y el tamaño, desde la ventana de Ñ2Hock (los botones del panel PD). */
 static int g_calc_medir = 0, g_calc_forzar_viejo = 0;     /* ver §7 · LA MEDICIÓN */
 static const int CALC_VK[10][2] = {
     { VK_F9, 0 },            /* 0 esconder / mostrar */
-    { 'V', 0 },              /* 1 izquierda          */
-    { 'B', 0 },              /* 2 derecha            */
-    { 'N', 0 },              /* 3 arriba             */
-    { 'M', 0 },              /* 4 abajo              */
+    { 0, 0 },                /* 1 izquierda          */
+    { 0, 0 },                /* 2 derecha            */
+    { 0, 0 },                /* 3 arriba             */
+    { 0, 0 },                /* 4 abajo              */
     { 0, 0 },                /* 5 de fabrica: SIN TECLA (era el 0; los números quedan libres) */
-    { 'Z', 0 },              /* 6 fijar / soltar     */
-    { 'X', 0 },              /* 7 más grande         */
-    { 'C', 0 },              /* 8 más chica          */
+    { 0, 0 },                /* 6 fijar / soltar     */
+    { 0, 0 },                /* 7 más grande         */
+    { 0, 0 },                /* 8 más chica          */
     { VK_F10, 0 },           /* 9 SÓLO midiendo: dibujo nuevo <-> viejo */
 };
 #define CALC_TECLAS 10
