@@ -9,6 +9,7 @@ import struct
 import threading
 
 from .ajustes import (
+    NPC_VESTIDOS,
     DEFAULT_ROOM_MAP,
     DESTINOS_HORNEADOS,
     EQUIPO_AL_PADRON,
@@ -1874,11 +1875,20 @@ def armar_ocupantes(st):
         _nk_mision = _nicks_mision(getattr(st, "room_id", None))       # ★ 04-dic: los GM ayudantes de la misión coop
         _pj_mision = _personajes_mision(getattr(st, "room_id", None))  # ★ 04-dic: King / Marie / Naree
         _cid_i = _pj_mision[i] if _pj_mision and i < len(_pj_mision) and _pj_mision[i] else None
-        ocupantes.append({"char_id": _cid_i or _cid, "parts": [] if _cid_i else list(_parts_npc),
+        # ★ 06-dic: en el server de prueba (`NPC_VESTIDOS`), cada NPC con la ropa de un personaje DISTINTO de la base
+        _cid_v, _parts_v = _cid, _parts_npc
+        if NPC_VESTIDOS and not _cid_i:
+            from .npc_vestidos import para as _vestido_para
+            _v = _vestido_para(i)
+            if _v:
+                _cid_v, _parts_v = _v["char_id"], _v["parts"]
+        if _cid_i:
+            _cid_v = _cid_i
+        ocupantes.append({"char_id": _cid_v, "parts": [] if _cid_i else list(_parts_v),
                           "nick": (_nk_mision[i] if _nk_mision and i < len(_nk_mision) else f"NPC{i+1}"),
                           # ★ los NPC reusan el char del anfitrión, así que también les toca
                           #   `gacha.sexo` y no el último dígito (2026-09-09). Sexto sitio.
-                          "identity": sl, "slot": sl, "exp": _exp, "gender": sexo(_cid_i or _cid),
+                          "identity": sl, "slot": sl, "exp": _exp, "gender": sexo(_cid_v),
                           "equipo": equipo_para_ff0c(st, sl)})
     return ocupantes
 
