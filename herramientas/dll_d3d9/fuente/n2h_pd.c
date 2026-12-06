@@ -339,9 +339,8 @@ static void pd_maquetar(void)
     n2_boton(180, 168, 158, 26, L"Sin color", B_PD_SIN_COLOR);
     n2_chk_b(14, 204, 324, 22, L"Quieto: no se aparta con el impulsor (sólo con F9)", (int *)&g_calc_quieto);
     n2_boton(14, 236, 324, 26, L"Volver a su sitio de fábrica", B_PD_FABRICA);
-    n2_lbl(14, 272, 324, 64, L"En la carrera: F9 lo esconde · Z lo fija · X / C más grande o más chico · "
-                             L"V / B a la izquierda o a la derecha · N / M arriba o abajo.", N2_SUAVE, N2_PARR);
-    n2_lbl(14, 340, 324, 44, NULL, N2_SUAVE, N2_PARR); g_n2l[g_n2nl - 1].dyn = g_pd_aviso;
+    /* ★ 05-dic (anonimo03): sin la ayuda de las teclas de la carrera («En la carrera: F9 lo esconde…») */
+    n2_lbl(14, 272, 324, 44, NULL, N2_SUAVE, N2_PARR); g_n2l[g_n2nl - 1].dyn = g_pd_aviso;
     /* ★ 26-nov: el panel nuevo, editable */
     n2_lbl(8, 388, 330, 20, L"El panel nuevo: fondo y letras", N2_C_ACENTO, N2_IZQ);
     n2_boton(14, 412, 158, 26, L"Imagen de fondo...", B_PD_FONDO_IMG);
