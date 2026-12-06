@@ -38,6 +38,8 @@ herramientas/importador2013/config.json
 *.dll
 # ★ la única excepción: NUESTRA dll (el fuente está en herramientas/dll_d3d9/)
 !exe/d3d9.dll
+# ★ 05-dic (anonimo03: «súbelo al repo»): el pak de los carteles de bonus (lo arma herramientas/bonus_time/armar_paks.py)
+!exe/rnr_ui_lt_bonus_time.pak
 
 # Lo que extraer_datos.py saca de TU cliente.
 servidor/shop_lt.txt
