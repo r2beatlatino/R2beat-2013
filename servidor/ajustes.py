@@ -3342,6 +3342,10 @@ CHASE_NPC_REALISTA = bool(CONSOLA_GM_TODOS or CONSOLA_GM_USNS)
 #   hay consola (`R2_CONSOLA_GM`) y con `.npc full` los 11 NPC sacaban 0 ⇒ el gorila se escapaba SIEMPRE. Sólo eso: no abre
 #   la consola. ⛔ Prod no lo pone (allá no hay NPC en cooperativo).
 CHASE_NPC_REALISTA = CHASE_NPC_REALISTA or (os.environ.get("R2_NPC_REALISTA") or "").strip() == "1"
+# ★ 06-dic · LOS NPC VESTIDOS (Eñeños: «que los npc lleven ropas e ítems pesados visualmente»): con `R2_NPC_VESTIDOS=1`
+#   cada NPC de la sala se viste con un personaje DISTINTO de la base (los que más llevan puesto), en vez de copiar al
+#   anfitrión. Para probar con la carga real de la gente. ⛔ SÓLO el server de prueba: prod no lo pone. `npc_vestidos.py`.
+NPC_VESTIDOS = (os.environ.get("R2_NPC_VESTIDOS") or "").strip() == "1"
 
 # Los tramos medidos: (desde, hasta, cuántos de 173 cayeron ahí). Se sortea el tramo con ese peso
 # y después un número uniforme adentro. No es una gaussiana inventada: es la forma real.

@@ -54,6 +54,9 @@ jobs:
       - name: bono soplón y bono sapo (al azar, con horario desde el panel)
         run: python pruebas/probar_bonos_azar.py
 
+      - name: los NPC vestidos (server de prueba, R2_NPC_VESTIDOS)
+        run: python pruebas/probar_npc_vestidos.py
+
       - name: el Refresh (mejoras de los patines, .refresh de la sala, stats en el GO)
         run: python pruebas/probar_refresh.py
 
