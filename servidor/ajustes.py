@@ -5673,7 +5673,10 @@ ANTITRAMPA_DLL_MD5 = {
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.
 ANTITRAMPA_EXE_MD5 = {"7b8626647231e715d3f2fe33eebe2c46",   # el de la receta (herramientas/receta_exe.py)
-                      "0f79000e1f71162a0e45191ef7876076"}   # ★ 18-nov: el R2Beat.exe/R2BeatMultiTest.exe que reparte el launcher hoy
+                      "0f79000e1f71162a0e45191ef7876076",   # ★ 18-nov: el R2Beat.exe/R2BeatMultiTest.exe que reparte el launcher
+                      # ★ 05-dic: el mismo + el bit LARGE ADDRESS AWARE (1 byte, cabecera PE 0x156: 4 GB en vez de 2). Lo
+                      #   reparten las listas desde el 05-dic 20:05 UTC (prod `…-05-prod3`): cortó los cierres por falta de memoria.
+                      "69e7a6068a8f36cab4ea380bb5a59572"}
 
 # ── ★ GANCHOS CONOCIDOS: el juego automático ───────────────────────────────────────────────────────────
 #   Ñ2Hock/ToolBit ponen el juego automático con un salto (E9 …) en R2Beat.exe+0x1080B5 (va 0x005080B5). La dll lo
