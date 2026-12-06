@@ -2670,6 +2670,7 @@ static int escribir_bytes(DWORD va, const BYTE *espera, const BYTE *nuevo, int n
 #include "isla_hora.c"            /* ★ 17-nov: la isla de DÍA o de NOCHE según la hora de la PC (ISLA_DIA_Y_NOCHE.md) */
 #include "isla_fx.c"               /* ★ 17-nov: la capa 4 de la isla: nuestros sombreadores (APAGADA de fábrica; después de sala_alfa.c e isla_hora.c) */
 #include "npc_globos.c"          /* ★ 29-nov: los globos de los NPC de la sala de Navidad (después de isla_fx.c: usa sus typedefs; los llama fx_present) */
+#include "carteles_anim.c"       /* ★ 05-dic: los carteles del resultado animados (después de isla_fx.c: comparte su gancho de carga) */
 
 /* ── ★★ el refresco del monitor donde esta la ventana ─────────────────────── */
 static int hz_del_monitor(HWND h)
@@ -2957,6 +2958,8 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD razon, LPVOID reservado)
     /* ★ 17-nov: la capa 4 de la isla (mar, aurora, luces, nieve, brillo). DESPUÉS de isla_hora (usa la hora que eligió).
      *   [isla_fx] activo=0 (de fábrica) no engancha nada. */
     isla_fx_iniciar();
+    /* ★ 05-dic: los carteles del resultado animados. DESPUÉS de isla_fx (comparten el gancho de 0x641620). Paso 1: sólo la sonda. */
+    carteles_anim_iniciar();
 
     apuntar("modo de pantalla: %s",
             g_cambiar_real ? "enganchado (el 16 -> 32 esta cubierto)"

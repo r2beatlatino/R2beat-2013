@@ -1,27 +1,33 @@
 # -*- coding: utf-8 -*-
 """armar_paks — el cartel «BONUS TIME» del resultado (05-dic, anonimo03: «podemos hacer otro cartel que diga bonus time»).
 
-Arma DOS paks nuevos para la LISTA del launcher (la de prueba). ⛔ No van al repo (`*.pak` está en .gitignore):
+Arma UN pak nuevo para la LISTA del launcher (la de prueba). ⛔ No va al repo (`*.pak` está en .gitignore):
 
-    rnr_ui_lt_bonus_time.pak     rnr_ui_lt/rnr_ui/multi/bonus_2013_01_bt.spr / .tga
-                                 = la hoja de letras de burbuja del evento de mayo (`bonus_2013_01`) TAL CUAL,
-                                   más el cartel «BONUS TIME» en la parte vacía y su recorte (frame 17).
-    rnr_script_bonus_time.pak    rnr_script/bonus.xml = el de fábrica con DOS cambios:
-                                   · el Sprite 10 apunta a la hoja nueva (las letras de mayo siguen igual: mismos recortes);
-                                   · los bonos 7 (columna EXP) y 8 (columna RCoin) dibujan el frame 17 de esa hoja.
+    rnr_ui_lt_bonus_time.pak     rnr_ui_lt/rnr_game/image/04.tga = la de fábrica, con el «Bono Duplicar» (recorte 81 de
+                                 `04.spr`, 138×86 en 134,5) cambiado por el cartel «BONUS TIME». Lo demás, igual.
+                                 rnr_ui_lt/rnr_ui/multi/04_3_kr.tga = la de fábrica, con «Bonus de pascua» (recorte 36)
+                                 cambiado por el GIF «EXP x2» y «Evento Bono» (recorte 1) por el GIF «RCOIN».
+                                 rnr_ui_lt/rnr_ui/gacha/gacha_bonus.tga = con «Bonificación de Carácter Nv.2 / Nv.3»
+                                 (recortes 2 y 3) cambiados por los GIF «Bono Soplón» y «Bono Sapo».
 
-★ El cartel NO está pintado a mano: son las letras B·O·N·U·S·T·I·M·E de la hoja de mayo del propio cliente.
-★ Por qué funciona (medido en R2Beat.exe, ver `dll_d3d9/fuente/isla_hora.c`): el juego monta `rnr_script.pak` primero y
-  después todos los `*.pak` ordenados por nombre; el último que trae una ruta gana ⇒ nuestro `bonus.xml` pisa al de fábrica.
-★ Sin los paks no se rompe nada: los bonos 7 y 8 dibujan el «Bono Duplicar» de fábrica (Image 0 frame 81).
+★ El server manda los bonos 7 (columna EXP) y 8 (columna RCoin); `bonus.xml` de fábrica ya los dibuja con ESE recorte
+  (Image 0 frame 81). ⇒ no hace falta tocar `bonus.xml`: con el pak dicen «BONUS TIME», sin él «Bono Duplicar».
+⛔ POR QUÉ NO SE TOCA `bonus.xml` (lo vio anonimo03 el 05-dic: salía «Bono Duplicar»): los archivos de `rnr_script/` se
+  leen SÓLO de los paks montados como guion (`0x67AE70(ruta, 1)`, ver `dll_d3d9/fuente/mision_nueva.c`); un
+  `rnr_script_….pak` suelto en la carpeta no pisa al de fábrica. Las IMÁGENES sí: los `*.pak` se montan ordenados por
+  nombre y gana el último (medido, `dll_d3d9/fuente/isla_hora.c`) ⇒ `rnr_ui_lt_bonus_time.pak` pisa a `rnr_ui_LT001.pak`.
+⚠ Todo lo que el cliente dibuje con ese recorte dice «BONUS TIME» (los bonos 4, 7 y 8; el server no manda el 4).
+★ El cartel NO está pintado a mano: son las letras B·O·N·U·S·T·I·M·E de la hoja de mayo del propio cliente, con un
+  resplandor y las estrellas doradas del «grand prix».
 ⛔ Sólo LEE la carpeta del juego. Escribe en la carpeta de salida (por defecto `exe/`, que ignora los .pak).
 
-    python herramientas/bonus_time/armar_paks.py --cliente "D:/eñe2bit/R2beat2013_PRUEBA"
+    python herramientas/bonus_time/armar_paks.py --cliente "D:/eñe2bit/R2beat2013_PRUEBA"  (los GIF: --gif-exp / --gif-rcoin)
 """
 import argparse
 import io
 import os
 import re
+import struct
 import sys
 
 from PIL import Image, ImageFilter
@@ -30,9 +36,10 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(AQUI))
 import pak  # noqa: E402  (el lector del repo)
 
-HOJA = "rnr_ui_lt/rnr_ui/multi/bonus_2013_01"
-NUEVA = "rnr_ui_lt/rnr_ui/multi/bonus_2013_01_bt"
-SPR_EN_XML = "rnr_ui/multi/bonus_2013_01_bt.spr"
+HOJA = "rnr_ui_lt/rnr_ui/multi/bonus_2013_01"          # de donde salen las letras
+IMAGEN = "rnr_ui_lt/rnr_game/image/04"                  # la de «Bono Duplicar» (Image 0 de bonus.xml)
+RECORTE = (134, 5, 138, 86)                             # su recorte 81: x, y, ancho, alto
+PAK = "rnr_ui_lt_bonus_time.pak"
 # las letras en la hoja de mayo: (x, y, ancho, alto) — sus recortes en `bonus_2013_01.spr`
 LETRAS = {"S": (1, 3, 73, 73), "E": (79, 3, 73, 73), "U": (233, 3, 73, 73), "N": (310, 3, 73, 73),
           "O": (386, 4, 76, 72), "I": (156, 79, 73, 73), "B": (3, 156, 71, 71), "T": (80, 157, 73, 70),
@@ -40,9 +47,26 @@ LETRAS = {"S": (1, 3, 73, 73), "E": (79, 3, 73, 73), "U": (233, 3, 73, 73), "N":
 ALTO = 76                      # las letras, como los otros carteles del resultado (Bono Duplicar 86, Bono Pareja 78)
 ALTO_FINAL = 92                # ya con el brillo y las estrellas alrededor
 ESTRELLAS = "rnr_ui_lt/rnr_ui/multi/04_3_kr.tga"   # las estrellas doradas del «grand prix» (Puntos de círculo)
-DONDE = (8, 250)               # la parte VACÍA de la hoja (las letras de mayo llegan hasta y=227)
-FRAME = 17                     # la hoja de mayo tiene los recortes 0..16
-TIPOS = (7, 8)                 # los bonos que pide el server (BONUS_TIME_TIPO_EXP / _RCOIN)
+FRAME = 81                     # el recorte de «Bono Duplicar» en 04.spr (bonos 4, 7 y 8)
+# ★ 05-dic, anonimo03 (pasó dos GIF): «bonus Time: cuando se habilitan los 2 exp y rcoin. expx2: cuando solo se habilita
+#   el x2 de exp  rcoin: cuando solo esta habilitada el x2 de rcoin». Van en la hoja 04_3_kr (Image 5 de bonus.xml), en
+#   dos recortes que el server no usa: el 36 «Bonus de pascua» (bono 126, columna EXP) y el 1 «Evento Bono» (bono 51,
+#   columna RCoin). Los GIF son del usuario y NO van al repo: se pasan con --gif-exp / --gif-rcoin.
+HOJA_EVENTO = "rnr_ui_lt/rnr_ui/multi/04_3_kr"
+HOJA_GACHA = "rnr_ui_lt/rnr_ui/gacha/gacha_bonus"
+# ★ 05-dic, anonimo03 (otros dos GIF): «bono soplon y bono sapo que te dan 1000 de exp cada uno», al azar y con horario
+#   desde el panel (`servidor/bonos_azar.py`). Van en la hoja del gacha (Image 7 de bonus.xml): los recortes 2 y 3
+#   («Bonificación de Carácter Nv.2 / Nv.3», bonos 101 y 103, columna EXP), que el server no manda.
+# cuál: (la imagen .tga, su .spr, el recorte, su (x, y, ancho, alto), el GIF por defecto)
+GIFS = {"exp":    (HOJA_EVENTO, "rnr_ui_lt/rnr_ui/multi/04_3_KR.spr", 36, (12, 389, 139, 72), "exp_x2.gif"),
+        "rcoin":  (HOJA_EVENTO, "rnr_ui_lt/rnr_ui/multi/04_3_KR.spr", 1, (6, 4, 140, 78), "rcoin.gif"),
+        "soplon": (HOJA_GACHA, HOJA_GACHA + ".spr", 2, (144, 6, 135, 89), "bono_soplon.gif"),
+        "sapo":   (HOJA_GACHA, HOJA_GACHA + ".spr", 3, (280, 6, 135, 89), "bono_sapo.gif"),
+        # ★ 05-dic, anonimo03: el «Bono Navidad» (EXP y RCoin x2.5 del 24 a las 12:00 al 25 a las 12:00). El recorte 1
+        #   («Bonificación de Carácter Nv.1»): lo usan el bono 99 (columna EXP) y el 100 (columna RCoin), un par como 7/8.
+        "navidad": (HOJA_GACHA, HOJA_GACHA + ".spr", 1, (9, 6, 135, 89), "bono_navidad.gif")}
+CUADRO = 0                     # el cuadro del GIF que se usa (la imagen del juego es fija; animarla pediría la dll)
+GIFS_POR_DEFECTO = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(AQUI))), "bonus_time_gifs")
 
 
 def _letra(hoja, c):
@@ -113,58 +137,174 @@ def _tga(im, original):
     return cab + Image.merge("RGBA", (b_, g, r, a)).tobytes() + cola
 
 
-def armar(cliente, salida, escritor):
-    """-> (pak de la imagen, pak del script, el cartel como imagen)."""
+def comprimir(datos):
+    """El LZ de los paks, COMO LO ESPERA EL JUEGO: [bandera u8: bit=1 copia] y la copia es u16 = distancia (12 bits) |
+    (largo-2) << 12, largo 2..17. ⛔ 05-dic (anonimo03: «se bugea»): con copias que SE SOLAPAN (distancia < largo, lo que
+    hace el LZ del Avatar Studio) el juego descomprime basura y toda la textura sale como ruido. Los paks de fábrica y los
+    de la misión de Navidad tienen 0 copias solapadas y distancia mínima 2 (medido) ⇒ acá: largo <= distancia."""
+    n, out, i = len(datos), bytearray(), 0
+    tabla = {}
+    while i < n:
+        flags_at = len(out)
+        out.append(0)
+        for b in range(8):
+            if i >= n:
+                break
+            mejor_l = mejor_d = 0
+            if i + 3 <= n:
+                k = datos[i:i + 3]
+                for pos in reversed(tabla.get(k, ())):
+                    d = i - pos
+                    if d > 0xFFF:
+                        break
+                    tope = min(17, d, n - i)
+                    if tope <= mejor_l:
+                        continue
+                    l = 0
+                    while l < tope and datos[pos + l] == datos[i + l]:
+                        l += 1
+                    if l > mejor_l:
+                        mejor_l, mejor_d = l, d
+                        if l == 17:
+                            break
+            if mejor_l >= 3:
+                out[flags_at] |= 1 << b
+                v = mejor_d | ((mejor_l - 2) << 12)
+                out += bytes((v & 0xFF, v >> 8))
+                paso = mejor_l
+            else:
+                out.append(datos[i])
+                paso = 1
+            for j in range(i, min(i + paso, n - 2)):
+                lst = tabla.setdefault(datos[j:j + 3], [])
+                lst.append(j)
+                if len(lst) > 48:
+                    del lst[:16]
+            i += paso
+    return bytes(out)
+
+
+def _descomprimir_sin_solape(c, n):
+    """Como lo hace el juego: una copia con distancia < largo no vale (se rechaza en vez de dar basura)."""
+    out, i = bytearray(), 0
+    while len(out) < n:
+        fl = c[i]
+        i += 1
+        for b in range(8):
+            if len(out) >= n:
+                break
+            if not (fl >> b) & 1:
+                out.append(c[i])
+                i += 1
+            else:
+                v = c[i] | c[i + 1] << 8
+                i += 2
+                d, l = v & 0xFFF, (v >> 12) + 2
+                assert 2 <= l <= d <= len(out), f"copia inválida para el juego (d={d}, l={l})"
+                out += out[len(out) - d:len(out) - d + l]
+    return bytes(out)
+
+
+def escribir_pak(ruta, archivos):
+    """Un .pak como los del cliente: [datos][tabla][u32 inicio de la tabla][u32 entradas][u8 0x12]. Las carpetas van
+    antes que sus archivos (tipo 2), los archivos con tipo 1 y LZ (`comprimir`, verificado sin solapes)."""
+    cuerpo, tabla, n, vistas = bytearray(), bytearray(), 0, set()
+
+    def entrada(nombre, tipo, off, guardado, original):
+        nonlocal n
+        raw = nombre.encode("cp949")
+        tabla.extend(struct.pack("<BBIII", len(raw), tipo, off, guardado, original) + raw + b"\0")
+        n += 1
+
+    for nombre in sorted(archivos):
+        partes = nombre.split("/")
+        for k in range(1, len(partes)):
+            carpeta = "/".join(partes[:k])
+            if carpeta not in vistas:
+                vistas.add(carpeta)
+                entrada(carpeta, 2, len(cuerpo), 0, 0)
+        crudo = archivos[nombre]
+        c = comprimir(crudo)
+        assert _descomprimir_sin_solape(c, len(crudo)) == crudo and pak.descomprimir(c, len(crudo)) == crudo
+        entrada(nombre, 1, len(cuerpo), len(c), len(crudo))
+        cuerpo += c
+    with open(ruta + ".tmp", "wb") as f:
+        f.write(cuerpo + tabla + struct.pack("<IIB", len(cuerpo), n, 0x12))
+    os.replace(ruta + ".tmp", ruta)
+
+
+def _recortes(spr):
+    return [(int(x or 0), int(y or 0), int(w), int(h))
+            for w, h, x, y in re.findall(r'<Cut Width="(\d+)" Height="(\d+)"(?: X="(\d+)" Y="(\d+)")?', spr)]
+
+
+def cuadro_gif(ruta, cuadro=CUADRO):
+    """Un cuadro del GIF, recortado a lo que tiene dibujo."""
+    from PIL import ImageSequence
+    im = [f.convert("RGBA") for f in ImageSequence.Iterator(Image.open(ruta))][cuadro]
+    return im.crop(im.getchannel("A").point(lambda a: 255 if a > 8 else 0).getbbox())
+
+
+def _pegar(hoja, im, rect):
+    """Borra el recorte y pega `im` achicada para que entre, centrada."""
+    x, y, w, h = rect
+    k = min(w / im.width, h / im.height)
+    im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+    hoja.paste((0, 0, 0, 0), (x, y, x + w, y + h))
+    hoja.alpha_composite(im, (x + (w - im.width) // 2, y + (h - im.height) // 2))
+    return im
+
+
+def armar(cliente, salida, gifs=None):
+    """-> (el pak, el cartel como quedó en la imagen). `gifs` = {"exp": ruta, "rcoin": ruta, "soplon": …, "sapo": …}; sin ellos, sólo BONUS TIME."""
     P = pak.Paks(cliente)
-    tga0 = P.sacar(HOJA + ".tga")
-    hoja = Image.open(io.BytesIO(tga0)).convert("RGBA")
+    hoja = Image.open(io.BytesIO(P.sacar(HOJA + ".tga"))).convert("RGBA")
     c = con_brillo(cartel(hoja), Image.open(io.BytesIO(P.sacar(ESTRELLAS))).convert("RGBA"))
-    x, y = DONDE
-    assert x + c.width <= hoja.width and y + c.height <= hoja.height
-    assert hoja.crop((x, y, x + c.width, y + c.height)).getchannel("A").getextrema()[1] == 0, "la zona no está vacía"
-    hoja.alpha_composite(c, (x, y))
-    nueva_tga = _tga(hoja, tga0)
 
-    spr = P.sacar(HOJA + ".spr").decode("cp949")
-    assert spr.count("<Cut ") == FRAME, f"la hoja de mayo cambió: {spr.count('<Cut ')} recortes"
-    spr = spr.replace("bonus_2013_01.tga", "bonus_2013_01_bt.tga", 1)
-    nl = "\r\n" if "\r\n" in spr else "\n"
-    cut = (f'<Cut Width="{c.width}" Height="{c.height}" X="{x}" Y="{y}" W="{c.width}" H="{c.height}" >{nl}</Cut>{nl}')
-    i = spr.rindex("</Cut>") + len("</Cut>")
-    i = spr.index(nl, i) + len(nl)
-    spr = spr[:i] + cut + spr[i:]
+    r = _recortes(P.sacar(IMAGEN + ".spr").decode("cp949"))[FRAME]
+    assert r == RECORTE, f"el recorte {FRAME} de 04.spr cambió: {r}"
+    tga0 = P.sacar(IMAGEN + ".tga")
+    hoja04 = Image.open(io.BytesIO(tga0)).convert("RGBA")
+    c = _pegar(hoja04, c, RECORTE)                                       # fuera «Bono Duplicar»
+    archivos = {IMAGEN + ".tga": _tga(hoja04, tga0)}
 
-    xml = P.sacar("rnr_script/bonus.xml")
-    viejo = b'<Sprite Index="10" name="rnr_ui/multi/bonus_2013_01.spr">'
-    assert xml.count(viejo) == 1
-    xml = xml.replace(viejo, b'<Sprite Index="10" name="' + SPR_EN_XML.encode() + b'">')
-    for t in TIPOS:
-        pat = re.compile(rb'(<bonus bonustype="%d" type="\d" x="-?\d+" y="-?\d+" Image=")0(" frame=")81(")' % t)
-        xml, n = pat.subn(rb"\g<1>10\g<2>%d\g<3>" % FRAME, xml)
-        assert n == 1, f"el bono {t} no es el «Bono Duplicar» de fábrica"
+    hojas = {}                                                           # .tga -> (original, imagen)
+    for cual, ruta in (gifs or {}).items():
+        tga, spr, frame, rect, _ = GIFS[cual]
+        cuts = _recortes(P.sacar(spr).decode("cp949"))
+        assert cuts[frame] == rect, f"el recorte {frame} de {spr} cambió: {cuts[frame]}"
+        pisa = [i for i, r in enumerate(cuts) if i not in (0, frame) and r[0] < rect[0] + rect[2]
+                and rect[0] < r[0] + r[2] and r[1] < rect[1] + rect[3] and rect[1] < r[1] + r[3]]
+        assert not pisa, f"el recorte {frame} de {spr} se cruza con {pisa}: se rompería otro dibujo"
+        if tga not in hojas:
+            crudo = P.sacar(tga + ".tga")
+            hojas[tga] = (crudo, Image.open(io.BytesIO(crudo)).convert("RGBA"))
+        _pegar(hojas[tga][1], cuadro_gif(ruta), rect)
+    for tga, (crudo, im) in hojas.items():
+        archivos[tga + ".tga"] = _tga(im, crudo)
 
-    sys.path.insert(0, os.path.dirname(os.path.dirname(escritor)))
-    from r2studio.formats.pak import write_pak  # el escritor del Avatar Studio (LZ verificado)
     os.makedirs(salida, exist_ok=True)
-    ui = os.path.join(salida, "rnr_ui_lt_bonus_time.pak")
-    sc = os.path.join(salida, "rnr_script_bonus_time.pak")
-    write_pak(ui, {NUEVA + ".tga": nueva_tga, NUEVA + ".spr": spr.encode("cp949")}, overwrite=True)
-    write_pak(sc, {"rnr_script/bonus.xml": xml}, overwrite=True)
-    return ui, sc, c
+    ui = os.path.join(salida, PAK)
+    escribir_pak(ui, archivos)
+    return ui, c
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cliente", default="D:/eñe2bit/R2beat2013_PRUEBA")
     ap.add_argument("--salida", default=os.path.join(os.path.dirname(os.path.dirname(AQUI)), "exe"))
-    ap.add_argument("--escritor", default=None, help="carpeta r2studio/formats del Avatar Studio")
     ap.add_argument("--muestra", default=None, help="guardar el cartel en este PNG (fuera del repo: el repo no lleva PNG)")
+    for cual, (*_, por_defecto) in GIFS.items():
+        ap.add_argument(f"--gif-{cual}", default=os.path.join(GIFS_POR_DEFECTO, por_defecto), help=f"el GIF de «{cual}»")
     a = ap.parse_args()
-    esc = a.escritor or os.path.join(a.cliente, "R2BeatAvatarStudio/python_ref/r2studio/formats")
-    ui, sc, c = armar(a.cliente, a.salida, esc)
+    gifs = {cual: getattr(a, f"gif_{cual}") for cual in GIFS}
+    for g in gifs.values():
+        if not os.path.isfile(g):
+            sys.exit(f"⛔ falta el GIF {g} (los GIF no van al repo: pásalos con --gif-…)")
+    ui, c = armar(a.cliente, a.salida, gifs)
     if a.muestra:
         c.save(a.muestra)
-    print(f"cartel {c.width}x{c.height} · {ui} · {sc}")
+    print(f"cartel {c.width}x{c.height} · {ui}")
 
 
 if __name__ == "__main__":

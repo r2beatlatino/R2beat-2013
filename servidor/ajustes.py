@@ -1588,16 +1588,46 @@ HORARIO_BONUS_CARTEL_TITULO = "SERVIDOR"
 HORARIO_BONUS_COLOR = 1
 #   ★ 05-dic: «En 10 minutos empieza el Bonus Time…» (chat en color + el cartel si `HORARIO_BONUS_CARTEL`). 0 = sin aviso.
 HORARIO_BONUS_AVISO_ANTES_MIN = 10
-HORARIO_BONUS_RECORDAR_MIN = 10                 # ★ anonimo03: mientras dura un x2, «¡Seguimos en evento x2!…» cada 10 min (0 = nunca)
+HORARIO_BONUS_RECORDAR_MIN = 15                 # ★ anonimo03: mientras dura un x2, «¡Seguimos en evento x2!…» cada 15 min con lo que falta (0 = nunca; 05-dic: «cuanto falta cada 15 min»)
 # ★ 05-dic · EL RENGLÓN «BONUS TIME» EN EL CARTEL DEL RESULTADO (anonimo03, con la captura del «Bono Pareja»):
 #   la columna muestra lo normal y un renglón con el ícono «Bono Duplicar» del cliente el «+…» del x2.
 #   Sólo dibujo: el saldo es el mismo. False = como antes (la columna con el x2 adentro, sin renglón).
 #   Los tipos salen de `rnr_script/bonus.xml`: 7 = columna EXP, 8 = columna RCoin (Image 0 frame 81).
-#   ★ Con los paks `rnr_*_bonus_time.pak` (herramientas/bonus_time/armar_paks.py, por la lista del launcher) esos
-#     mismos 7 y 8 dibujan el cartel «BONUS TIME»; sin ellos, el «Bono Duplicar» de fábrica.
+#   ★ Con el pak `rnr_ui_lt_bonus_time.pak` (herramientas/bonus_time/armar_paks.py, por la lista del launcher) esos
+#     mismos 7 y 8 dibujan el cartel «BONUS TIME» (pisa la imagen de «Bono Duplicar»); sin él, «Bono Duplicar».
 BONUS_TIME_RENGLON = True
 BONUS_TIME_TIPO_EXP = 7
 BONUS_TIME_TIPO_RCOIN = 8
+#   ★ 05-dic, anonimo03 (dos GIF): «BONUS TIME» sólo con los DOS x2. Con sólo uno, su propio cartel. Son bonos de
+#     `bonus.xml` de fábrica que el server no manda, cuyos recortes de la hoja 04_3_kr el mismo pak cambia por los GIF:
+#     126 = columna EXP, recorte 36 («Bonus de pascua» ⇒ «EXP x2»); 51 = columna RCoin, recorte 1 («Evento Bono» ⇒ «RCOIN»).
+BONUS_TIME_TIPO_SOLO_EXP = 126
+BONUS_TIME_TIPO_SOLO_RCOIN = 51
+# ★ 05-dic · LOS EVENTOS POR FECHA (anonimo03: «pondremos un bono mas para navidad que se activara el 24 al mediodía y
+#   acabara 25 a las 12 pm» · «sera exp y rcoin x2.5»). Hora de Perú. MANDAN sobre el horario semanal mientras duran
+#   (no se multiplican con él) y andan aunque el semanal esté apagado. Tienen sus avisos («¡Bono Navidad activo!»,
+#   10 min antes, cada 15 min cuánto falta) y su renglón en el cartel del resultado: `tipo_exp` / `tipo_rcoin` son
+#   bonos de `bonus.xml` (99 / 100 = el recorte «Bonificación de Carácter Nv.1» de la hoja del gacha, que el pak
+#   `rnr_ui_lt_bonus_time.pak` cambia por el GIF «Bono Navidad»). `que`: "exp" / "rcoin" / "ambos".
+HORARIO_ESPECIALES = [
+    {"nombre": "Bono Navidad", "desde": "2026-12-24 12:00", "hasta": "2026-12-25 12:00", "x": 2.5, "que": "ambos",
+     "tipo_exp": 99, "tipo_rcoin": 100},
+]
+# ★ 05-dic · «BONO SOPLÓN» y «BONO SAPO» (anonimo03: «que te dan 1000 de exp cada uno», «que sea al azar» y con horario
+#   desde el panel, «por ejemplo de 10 a 11 pm»). Ver `bonos_azar.py`. Esto es lo DE FÁBRICA: la pestaña «Eventos x2»
+#   del tablero lo pisa (tabla `bonos_azar`). Horas de Perú, `desde` incluida y `hasta` no (22-23 = de 22:00 a 22:59).
+BONOS_AZAR = {
+    "soplon": {"activo": False, "exp": 1000, "desde": 22, "hasta": 23,
+               "dias": ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]},
+    "sapo":   {"activo": False, "exp": 1000, "desde": 22, "hasta": 23,
+               "dias": ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]},
+}
+BONOS_AZAR_CARTEL = True       # ★ al empezar (y 10 min antes): también el cartel «SERVIDOR», como el Bonus Time
+BONOS_AZAR_COLOR = 2            # la línea del chat en VERDE (el Bonus Time va en amarillo y su recordatorio en naranja)
+BONOS_AZAR_MIN_JUGADORES = 2     # con menos que llegaron no se sortea (uno solo en la sala se lo llevaría siempre)
+#   El renglón del cartel: recortes «Bonificación de Carácter Nv.2 / Nv.3» de la hoja del gacha (Image 7 de bonus.xml),
+#   que `rnr_ui_lt_bonus_time.pak` cambia por los GIF. Columna EXP. Sin el pak se ven esos carteles de fábrica.
+BONOS_AZAR_TIPO = {"soplon": 101, "sapo": 103}
 HORARIO_BONUS_RECORDAR_CARTEL = False           # el recordatorio también con el cartel «SERVIDOR» (si no, sólo el chat)
 HORARIO_BONUS_RECORDAR_COLOR = 8                # ★ anonimo03: «un color bonito para que sea visible»: naranja, distinto
 #   del amarillo del anuncio. Colores del chat: 1 amarillo · 2 verde · 3 azul · 4 celeste · 6 rosa · 7 lila · 8 naranja
@@ -5638,7 +5668,7 @@ ANTITRAMPA_DLL_MD5 = {
     "01088ae98649", "103a74499923", "121850491df7", "162ace604e77", "1c240bb9af3d", "224e0db0d85c", "27fe1389a467",
     "28bf5b3c9329", "2bb451650232", "2f8e5aa4e7fc", "35eb1203bdee", "47083b640a6f", "47981edde78c", "4ab20e47f050",
     "52bffd24bbbe", "5e04c574ffc2", "5f50f055dfeb", "622f817e7398", "8597545c85bb", "916babe83573", "95e11e31304c",
-    "aa6838ceed5b", "c1d6fc43daa2", "cdc93f9cfa97", "f1199558a3f7", "f2f7b4ad3bce", "3538477ed424", "7e60e3e2e1b0", "6392d5936070", "4af5c2e4efbc", "2df15a9f0dfa", "8f72462ab49f", "1b53081a58ca", "faf6646f6e7d", "8e182b97c7ad", "eee7a8d5b5b1", "a410c12e0817", "a29b6b94b64f", "529d9e3593a7", "a38ec4cd8968", "fad942d3a595", "80225d14ca2c", "138db97c1138", "b447f6aecaaf", "be19b3c7e2b4", "b676c85c7973", "5bbbe5543a44",
+    "aa6838ceed5b", "c1d6fc43daa2", "cdc93f9cfa97", "f1199558a3f7", "f2f7b4ad3bce", "3538477ed424", "7e60e3e2e1b0", "6392d5936070", "4af5c2e4efbc", "2df15a9f0dfa", "8f72462ab49f", "1b53081a58ca", "faf6646f6e7d", "8e182b97c7ad", "eee7a8d5b5b1", "a410c12e0817", "a29b6b94b64f", "529d9e3593a7", "a38ec4cd8968", "fad942d3a595", "80225d14ca2c", "138db97c1138", "b447f6aecaaf", "be19b3c7e2b4", "b676c85c7973", "5bbbe5543a44", "e9a42146beea", "d7fbcaa04aaf", "e5cd1a110004",
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.

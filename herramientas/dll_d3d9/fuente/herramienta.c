@@ -65,6 +65,10 @@
 #define HT_OBST_DER   0x13
 #define HT_ESTR_IZQ   0x1A
 #define HT_ESTR_DER   0x1B
+/* ★ 05-dic: las notas especiales que Star->Obst también pasa a cono (anonimo03: «que la lucky y el huevo sean
+ *   considerados estrellas para que cambie a cono»). El ítem de la nota: 0xF2 la Lucky Star, 0xF1 el huevo «R». */
+#define HT_ITEM_HUEVO 0xF1
+#define HT_ITEM_LUCKY 0xF2
 #define HT_EFECTO_ESPEJO 0x18A      /* 1000206 Modo Espejo (los otros: 0x18B niebla, 0x18C locura, 0x278 sin piedras) */
 
 typedef WORD (HT_TC *HT_FMODELO)(void *tabla, int tipo);
@@ -337,8 +341,9 @@ static int g_ht_tecla_ver = VK_F12;
  *       a ser obstáculo (el juicio no se entera: sólo cambia cómo se VE).
  *     · Star -> Obst: corre la original PRIMERO (corazón o no) y recién después se pinta
  *       el obstáculo, con el mismo `modelo_de` que usa el juego (0x507A79).
- *     · Sólo las estrellas COMUNES ([nota+0xE] == 0): las especiales (relevo, monedas,
- *       la de la suerte) tienen su propio dibujo y no se tocan.
+ *     · Sólo las estrellas COMUNES ([nota+0xE] == 0): las especiales (relevo, monedas) tienen su
+ *       propio dibujo y no se tocan. ★ 05-dic: menos la Lucky Star y el huevo ([nota+0xE] = 0xF2 / 0xF1),
+ *       que Star->Obst también pinta de obstáculo: sólo el dibujo; agarrarlas sigue igual.
  *   ★ Y deja medido en el log, por carrera, cuántas estrellas fueron corazón: es la
  *     prueba con su control (sin pareja: 0 corazones).
  */
@@ -356,6 +361,7 @@ static int ht_en_carrera(void)
     return *(BYTE **)(app + 0xAFFC) == game;
 }
 static int g_ht_c_estr, g_ht_c_cor, g_ht_c_aobst, g_ht_c_aestr, g_ht_c_dichas;
+static int g_ht_c_esp, g_ht_c_esp_dichas;           /* ★ 05-dic: Lucky Star / huevo vistos (y cuántos se dijeron) */
 
 static int ht_modelo_de(int tipo)
 {
@@ -368,10 +374,10 @@ static void ht_teclado_informe(void);
 static void ht_cerrar_carrera(void)
 {
     ht_teclado_informe();
-    if (g_ht_c_estr || g_ht_c_aobst || g_ht_c_aestr)
-        apuntar("  [tool] carrera: %d estrellas comunes (%d de CORAZÓN) · Star->Obst %d · Obst->Star %d",
-                g_ht_c_estr, g_ht_c_cor, g_ht_c_aobst, g_ht_c_aestr);
-    g_ht_c_estr = g_ht_c_cor = g_ht_c_aobst = g_ht_c_aestr = g_ht_c_dichas = 0;
+    if (g_ht_c_estr || g_ht_c_aobst || g_ht_c_aestr || g_ht_c_esp)
+        apuntar("  [tool] carrera: %d estrellas comunes (%d de CORAZÓN) · %d Lucky/huevo · Star->Obst %d · Obst->Star %d",
+                g_ht_c_estr, g_ht_c_cor, g_ht_c_esp, g_ht_c_aobst, g_ht_c_aestr);
+    g_ht_c_estr = g_ht_c_cor = g_ht_c_aobst = g_ht_c_aestr = g_ht_c_dichas = g_ht_c_esp = g_ht_c_esp_dichas = 0;
 }
 
 static void HT_TC ht_mi_nota(void *jugador, BYTE *nota)
@@ -410,10 +416,18 @@ static void HT_TC ht_mi_nota(void *jugador, BYTE *nota)
 
     g_ht_nota_real(jugador, nota);
 
-    if (comun && (tipo == HT_ESTR_IZQ || tipo == HT_ESTR_DER)) {
+    BYTE esp = nota[0xE];
+    int lucky_huevo = esp == HT_ITEM_LUCKY || esp == HT_ITEM_HUEVO;
+    if (esp && g_ht_c_esp_dichas < 6) {                /* ★ 05-dic: lo especial que pasa, medido (para afinar) */
+        g_ht_c_esp_dichas++;
+        apuntar("  [tool] nota especial: tipo %02X ítem %02X modelo %d%s", tipo, esp, nota[8],
+                lucky_huevo ? (esp == HT_ITEM_LUCKY ? " (Lucky Star)" : " (huevo)") : "");
+    }
+    if ((comun || lucky_huevo) && (tipo == HT_ESTR_IZQ || tipo == HT_ESTR_DER)) {
         int m = ht_modelo_de(tipo);
-        g_ht_c_estr++;
-        if (m && nota[8] == m + 6) g_ht_c_cor++;
+        if (comun) g_ht_c_estr++;
+        else g_ht_c_esp++;
+        if (comun && m && nota[8] == m + 6) g_ht_c_cor++;
         if (a_obst) {
             int mo = ht_modelo_de(tipo == HT_ESTR_IZQ ? HT_OBST_IZQ : HT_OBST_DER);
             if (mo) {
