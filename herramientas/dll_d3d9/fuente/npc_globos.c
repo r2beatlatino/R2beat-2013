@@ -136,13 +136,26 @@ static int   g_ng_hay_normal = 0;
  *   del piso» pasaba por la de la charla — también la del minichar (y la de la carrera) — y ng_matriz la PISABA con la
  *   vista corregida de la sala. ⇒ sólo se toca la vista cuando la escena ACTIVA es la sala: [[0x9314CC]+0xAFFC] ==
  *   [0x9314C0] (cRoom), el mismo gate que usa el juego (0x5965D8). Medido: en carrera da «otra». */
+/* ★ 06-dic · EL LAG DESPUÉS DE LA SALA (laptop HD 5500, 12 jugadores: isla 60 → sala/carrera/isla al volver 24-46).
+ *   MEDIDO con un muestreador del hilo principal: en la sala el 59 % del tiempo estaba en ZwQueryVirtualMemory, llamado
+ *   desde ACÁ — ng_matriz corre con CADA SetTransform (decenas de miles por segundo: una matriz por objeto) y fl_leible
+ *   hacía un VirtualQuery (una llamada al núcleo) en cada una. Arranca al cargarse la sala (g_ng_cargada no vuelve a 0),
+ *   por eso la isla del principio andaba a 60 y todo lo de después no. ⇒ la respuesta se guarda mientras GetTickCount no
+ *   cambie (~16 ms: un cuadro) y los dos punteros del juego sean los mismos: ~60 VirtualQuery por segundo en vez de
+ *   decenas de miles. Un cuadro de atraso al cambiar de escena no se nota (la vista de la sala sólo se corrige en la sala). */
 static int ng_en_sala(void)
 {
-    static BYTE *b = NULL;
+    static BYTE *b = NULL, *g0 = NULL, *sala0 = NULL;
+    static DWORD t0 = 0;
+    static int r0 = 0;
     if (!b) b = (BYTE *)GetModuleHandleA(NULL);
     BYTE *g = *(BYTE **)(b + (0x9314CC - 0x400000));
     BYTE *sala = *(BYTE **)(b + (0x9314C0 - 0x400000));
-    return g && sala && fl_leible(g + 0xAFFC, 4) && *(BYTE **)(g + 0xAFFC) == sala;
+    DWORD t = GetTickCount();
+    if (g == g0 && sala == sala0 && t == t0) return r0;
+    g0 = g; sala0 = sala; t0 = t;
+    r0 = g && sala && fl_leible(g + 0xAFFC, 4) && *(BYTE **)(g + 0xAFFC) == sala;
+    return r0;
 }
 
 static const float *ng_matriz(DWORD estado, const float *m)
