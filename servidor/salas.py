@@ -1701,6 +1701,7 @@ def _ocupante_de(usn, slot):
       como local y al otro como remoto, sin armar un paquete distinto por espectador.
     """
     char = db_get_char(usn) or {}
+    from .progresion import bits_licencias_nuevas                           # noqa: PLC0415
     cid = char.get("char_id", 0x0001FF54)
     # ★ `mision` (el `rel4`) NO se ponía, así que `build_ff0c_2013_real` lo mandaba en 0 SIEMPRE.
     #   Es el campo donde el referente trae 0x0010 / 0x0100 según la licencia del jugador, y en
@@ -1716,7 +1717,9 @@ def _ocupante_de(usn, slot):
            "color_apodo": _color_apodo(usn, char),     # ★ el lápiz del apodo (`cola[13]`, 25-sep)
            "exp": int(char.get("exp", 0) or 0), "gender": sexo(cid),
            "mision": int(char.get("mission", 0) or 0),
-           "licencia": int(char.get("licencia", 0) or 0)}
+           "licencia": int(char.get("licencia", 0) or 0),
+           # ★ 07-dic: Luna Roja / Sol Nova en los bits libres del `rel6` (ver `paquetes.build_ff0c_2013_real`)
+           "licencia_extra": bits_licencias_nuevas(char)}
     # ★ Los nibbles van CRUDOS: la máscara del ícono la calcula `paquetes.mision_para_icono`.
     occ["mision_nibbles"] = list(char.get("mision_nibbles") or [])
     # ★★ EL MARCO DE ASIENTO sale de lo PUESTO de verdad (`parts` de la base), no de las prendas

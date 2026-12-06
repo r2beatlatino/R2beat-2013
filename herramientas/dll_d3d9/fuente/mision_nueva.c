@@ -205,6 +205,9 @@ typedef void (__fastcall *F_MN_ASIGNAR)(void *str, void *edx, const char *texto,
 static volatile DWORD g_mn_hasta = 0;            /* GetTickCount() en que se renueva (0 = libre) */
 static char g_mn_premio_libre[256];
 static volatile int g_mn_era_hecha = 0;      /* el server la tiene hecha (el sello vuelve al renovarse) */
+/* ★ 07-dic: las licencias Luna Roja (0x0F05 -> 1) / Sol Nova (0x0F06 -> 2) PROPIAS, del mismo FFFC (las misiones
+ *   hechas): las usa licencias.c para el ícono y las tarjetas de uno mismo. -1 = el server todavía no contestó. */
+static volatile int g_mn_lic_propias = -1;
 
 static void mn_aplicar_candado(void)
 {
@@ -443,8 +446,17 @@ static DWORD WINAPI mn_hilo(LPVOID nada)
                 continue;
             }
             hecha = 0;
-            for (int i = 0; i < r[1] && 2 + 2 * i + 2 <= n; i++)
-                if (*(WORD *)(r + 2 + 2 * i) == (WORD)g_mn_mascara) hecha = 1;
+            int lic = 0;
+            for (int i = 0; i < r[1] && 2 + 2 * i + 2 <= n; i++) {
+                WORD m = *(WORD *)(r + 2 + 2 * i);
+                if (m == (WORD)g_mn_mascara) hecha = 1;
+                if (m == 0x0F05) lic |= 1;
+                if (m == 0x0F06) lic |= 2;
+            }
+            if (lic != g_mn_lic_propias)
+                apuntar("  [mision_nueva] FFFC: licencias propias %s%s", (lic & 1) ? "Luna Roja " : "",
+                        (lic & 2) ? "Sol Nova" : (lic ? "" : "ninguna"));
+            g_mn_lic_propias = lic;
             int nuevo = usn != pedido_usn || vc != pedido_vc;
             pedido_usn = usn;
             pedido_vc = vc;

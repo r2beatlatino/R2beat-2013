@@ -662,7 +662,9 @@ def build_ff0c_2013_real(occ, k=2):
     #     con el grupo lunar puesto, `rel6=1` da "Novato Luna" y `rel6=3` da **Luna**.
     #     ⇒ La regla que deja: si un campo "no hace nada", puede que le falte el compañero.
     #     El grupo lo pone `salas.grupo_de_licencia`, donde está la tabla completa y su medición.
-    b += bytes([occ.get("licencia", 0) & 0xFF, 0, 0, 0, 0])       # rel6 = LA LICENCIA (0/1/3/7)
+    # ★ 07-dic: + 0x08 Luna Roja / 0x10 Sol Nova (`licencia_extra`, LICENCIAS_BITS). `0x484A40` sólo mira 1/2/4 y no
+    #   guarda el `rel6`: el exe los ignora y la dll (licencias.c, enganche en 0x5E8914) los lee por apodo.
+    b += bytes([(occ.get("licencia", 0) | occ.get("licencia_extra", 0)) & 0xFF, 0, 0, 0, 0])   # rel6 = LA LICENCIA (0/1/3/7)
     # ★ 2026-09-07 — EL `rel12` es EL EQUIPO (1 rojo / 2 azul), y lo mandábamos siempre en 0.
     #   Acá decía "SLOT + 2 ceros".
     #

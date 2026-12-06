@@ -5672,7 +5672,7 @@ ANTITRAMPA_DLL_MD5 = {
     "01088ae98649", "103a74499923", "121850491df7", "162ace604e77", "1c240bb9af3d", "224e0db0d85c", "27fe1389a467",
     "28bf5b3c9329", "2bb451650232", "2f8e5aa4e7fc", "35eb1203bdee", "47083b640a6f", "47981edde78c", "4ab20e47f050",
     "52bffd24bbbe", "5e04c574ffc2", "5f50f055dfeb", "622f817e7398", "8597545c85bb", "916babe83573", "95e11e31304c",
-    "aa6838ceed5b", "c1d6fc43daa2", "cdc93f9cfa97", "f1199558a3f7", "f2f7b4ad3bce", "3538477ed424", "7e60e3e2e1b0", "6392d5936070", "4af5c2e4efbc", "2df15a9f0dfa", "8f72462ab49f", "1b53081a58ca", "faf6646f6e7d", "8e182b97c7ad", "eee7a8d5b5b1", "a410c12e0817", "a29b6b94b64f", "529d9e3593a7", "a38ec4cd8968", "fad942d3a595", "80225d14ca2c", "138db97c1138", "b447f6aecaaf", "be19b3c7e2b4", "b676c85c7973", "5bbbe5543a44", "e9a42146beea", "d7fbcaa04aaf", "e5cd1a110004", "72e85fbf0b78", "6ffe3ca85dc0", "a03fb7bd1ab8", "ca37a3fc7d09", "ffddf94de220", "4eb41f3b642e",
+    "aa6838ceed5b", "c1d6fc43daa2", "cdc93f9cfa97", "f1199558a3f7", "f2f7b4ad3bce", "3538477ed424", "7e60e3e2e1b0", "6392d5936070", "4af5c2e4efbc", "2df15a9f0dfa", "8f72462ab49f", "1b53081a58ca", "faf6646f6e7d", "8e182b97c7ad", "eee7a8d5b5b1", "a410c12e0817", "a29b6b94b64f", "529d9e3593a7", "a38ec4cd8968", "fad942d3a595", "80225d14ca2c", "138db97c1138", "b447f6aecaaf", "be19b3c7e2b4", "b676c85c7973", "5bbbe5543a44", "e9a42146beea", "d7fbcaa04aaf", "e5cd1a110004", "72e85fbf0b78", "6ffe3ca85dc0", "a03fb7bd1ab8", "ca37a3fc7d09", "daeee69e2dc6", "ffddf94de220", "4eb41f3b642e",
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.
@@ -6053,7 +6053,12 @@ MISIONES_PROPIAS = {
              "requisito": {"nivel": 80, "con": 4, "sin": 0}},
 }
 # ★ 06-dic: los bits de ícono que manda `FFEE` por cada máscara ganada (la dll: 1 = Luna Roja, 2 = Sol Nova).
+#   ⚠ El FFEE queda SÓLO para las dll viejas (a03fb7bd / ca37a3fc): la nueva lee LICENCIAS_BITS.
 LICENCIAS_ICONO = {0x0F05: 1, 0x0F06: 2}
+# ★ 07-dic: Luna Roja / Sol Nova de los DEMÁS viajan DENTRO de la licencia nativa: el `rel6` del FF0C (y del perfil
+#   FF40), en bits que `0x484A40` no mira (sólo 1/2/4; LICENCIAS_NUEVAS.md §5.2). La de UNO MISMO sale del FFFC que la
+#   dll ya pide (misiones propias hechas). ⛔ NO van en `+0x664` (@19 del MyRecord): `0x486E90` elige el canal con él.
+LICENCIAS_BITS = {0x0F05: 0x08, 0x0F06: 0x10}
 # ★ La misión nº 20 COOPERATIVA (04-dic, prototipo, `mision_coop.py`): sala del gorila con GMs de ayudantes, START solo.
 #   `npcs` 2..5 (el gorila pide 3..6 ocupantes en total). Los nombres, como mucho 12 letras.
 MISION_COOP = {
