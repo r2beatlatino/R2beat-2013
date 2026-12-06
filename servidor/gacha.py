@@ -40,6 +40,17 @@ LO QUE SE MIDIÓ ANTES DE ESCRIBIR (2026-09-08) — cada número está contado, 
   CHARGACHA: darlos sería mandarle un ítem que no sabe dibujar.
   ⇒ Las 4 máquinas que los contienen se rechazan enteras. Ver `MAQUINAS_INCOMPLETAS`.
 
+★★ 06-dic · ⛔ LO DE ARRIBA ERA UNA LECTURA EQUIVOCADA (lo vio Eñeños: «los ítems sí existen: cada una trae un char f y m,
+  y ítems que sí están en la tienda» — la vista previa del cliente muestra a «Eros» y a «Afrodita»). En esas 4 máquinas
+  (658 / 694 / 695 / 772, las «económicas» y las Cupido) el `index` viene con el CÓDIGO DE PERÍODO de la tienda en la
+  cifra de los MILES, el mismo de un id de compra (`shop_catalog.period_code`): 119203 = Eros 110203 + 9 (PI,
+  permanente) · 129180 = Afrodita 120180 + 9 · 139026 = Observador(H) 130026 + 9 · 1002379 = Profecía 97% 1000379 + 2
+  (P30) · 32011 = Cupón EXP Up 30011 + 2 · 1205003 = Pack de Auto Impulsor 2 1200003 + 5 (P, pack) · 5185 = Campana de
+  Oro x10 185 + 5 · 6152 = 10.000 Rcoin 152 + 6. ⇒ `item_real` le saca el código (sólo si el número de la tabla NO está
+  en la tienda y el de sin código SÍ: medido, cambia SÓLO esos 38 premios de esas 4 máquinas, los nombres coinciden uno a
+  uno) y la entrega va como una COMPRA de ese ítem con ese período (`entregar`). Un CHARGACHA cuyo personaje SÍ está en
+  la tienda ya no deja la máquina incompleta. Las 318 cápsulas que la gente compró y no podía abrir, ahora abren.
+
   ⚠⚠ Y NO se resuelve "sorteando sólo los premios que sí sabemos dar": eso **cambia las
      probabilidades en silencio** y el jugador nunca se entera de que le sacamos algo del bombo.
      Un rechazo honesto es peor experiencia y mejor trato.
@@ -122,7 +133,15 @@ def cargar(path=None, verbose=False):
                 cl = _clase((re.search(r'Type="([^"]*)"', crudo) or [None, None])[1]
                             if re.search(r'Type="([^"]*)"', crudo) else None)
                 if cl not in CLASES_QUE_SABEMOS:
-                    faltan.add(cl)
+                    # ★ 06-dic: un CHARGACHA es un personaje con el código de período en los miles: si el personaje
+                    #   está en la tienda, se sabe dar (ver la nota de arriba).
+                    _idx = int(m.group(1))
+                    try:
+                        _sabe = cl == "CHARGACHA" and item_real({"item": _idx}) != _idx
+                    except Exception:                                # noqa: BLE001  (sin catálogo: como antes)
+                        _sabe = False
+                    if not _sabe:
+                        faltan.add(cl)
                 premios.append({
                     "item": int(m.group(1)),
                     "nombre": (re.search(r'Name="([^"]*)"', crudo) or ["", "?"])[1],
@@ -149,13 +168,40 @@ def cargar(path=None, verbose=False):
 def item_real(premio):
     """★ 04-dic · El ítem de la TIENDA que corresponde a un premio. Las joyas y el Refresh de la máquina «skate» vienen
     como 6000 + el ítem (6666 Refresh = 666 · 6673 Rubí avanzado = 673 · 6668 Eliminar joya = 668): si el número de la
-    tabla no está en la tienda y el de `GACHA_OFFSET_MEJORAS` menos sí, se entrega ése. Si no, el de la tabla."""
+    tabla no está en la tienda y el de `GACHA_OFFSET_MEJORAS` menos sí, se entrega ése. Si no, el de la tabla.
+    ★ 06-dic: en general, la cifra de los MILES es el código de período de la tienda (`shop_catalog.period_code`; el 6000
+    de arriba es el código 6): si el número de la tabla no está y sin esa cifra sí, es ése (ver la nota del módulo)."""
     from .ajustes import GACHA_OFFSET_MEJORAS                         # noqa: PLC0415
     it = int(premio.get("item") or 0)
     if (GACHA_OFFSET_MEJORAS and it > GACHA_OFFSET_MEJORAS and not shop_catalog.exists(it)
             and shop_catalog.exists(it - GACHA_OFFSET_MEJORAS)):
         return it - GACHA_OFFSET_MEJORAS
+    cod = shop_catalog.period_code(it)
+    if cod and it >= 1000 and not shop_catalog.exists(it) and shop_catalog.exists(it - cod * 1000):
+        return it - cod * 1000
     return it
+
+
+def entregar(usn, premio, db_add_inventory):
+    """★ 06-dic · Da un premio que es un ÍTEM. -> (ítem que entró, texto para el log).
+    · Con el código de período en los miles (las 4 máquinas de la nota del módulo, salvo el 6 de las joyas): como una
+      COMPRA de la tienda de ese ítem con ese período — el pack se abre en sus cargas, la Profecía dura 30 días, el
+      personaje es permanente (`catalogo.entregar_compra`).
+    · Si no, como siempre: permanente, y los packs con su cantidad en `Value`."""
+    valor = int(premio.get("valor") or 0)
+    real = item_real(premio)
+    cod = shop_catalog.period_code(premio["item"])
+    if real != premio["item"] and cod and cod != 6:
+        from .basedatos import compute_expiry                         # noqa: PLC0415
+        from .catalogo import entregar_compra                         # noqa: PLC0415
+        vence = compute_expiry(cod)
+        dentro, n = entregar_compra(usn, real, vence)
+        dur = shop_catalog.PERIOD_TO_ATTR.get(cod, str(cod))
+        return dentro, (f"el ítem {real} (en la tabla {premio['item']}, período {dur})"
+                        + (f" → {n} × {dentro}" if n and dentro != real else ""))
+    db_add_inventory(usn, real, 0, cant=(valor if valor > 0 else 0))
+    return real, (f"el ítem {real}" + (f" (en la tabla {premio['item']})" if real != premio["item"] else "")
+                  + (f" x{valor}" if valor > 0 else ""))
 
 
 def premios_de(capsula):

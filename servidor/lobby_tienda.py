@@ -875,9 +875,8 @@ def h_ff69_abrir_capsula(st, cmd, data):
         _cant = _valor if _valor > 0 else 1        # los packs traen su cantidad en `Value`
         # ★ 04-dic: las joyas y el Refresh vienen en la tabla como 6000 + el ítem (6666 = Refresh 666): se entrega el de
         #   la tienda. La animación (`FF122`) sigue con el número de la tabla, que es el que el cliente conoce.
-        _real = gacha.item_real(premio)
-        db_add_inventory(_usn, _real, 0, cant=(_valor if _valor > 0 else 0))
-        _entrega = f"el ítem {_real}" + (f" (en la tabla {premio['item']})" if _real != premio["item"] else "")             + (f" x{_valor}" if _valor > 0 else "")
+        # ★ 06-dic: con el código de período en los miles (Cupido, económicas) se entrega como una compra (`gacha.entregar`)
+        _real, _entrega = gacha.entregar(_usn, premio, db_add_inventory)
     # 6 · la respuesta que dispara la animación
     _ff122(0, premio["item"], saldo,
            f"cápsula {capsula} -> {premio['item']} ({premio['nombre']!r}) x{_cant} saldo={saldo}")
