@@ -36,8 +36,8 @@
  *     Ninguno de los tres sitios está en la lista de ganchos de at_revisar_ganchos().
  *
  *   ★ SEGURIDAD (como Ñ2Hock, más una guarda)
- *     · Sólo en carrera de práctica: cGame+0x0C (WORD) == 8 y fase cGame+8 < 4 (Anticaída: (modo & 0x7F) == 8 y
- *       fase == 3), con UN solo jugador en la carrera (NE_EXIGIR_UN_JUGADOR, guarda nuestra: Ñ2Hock confiaba en la
+ *     · Sólo en carrera de práctica o de MISIÓN (ne_modo_ok): cGame+0x0C (WORD) == 8 (práctica) o 0x20..0x23
+ *       (misión) y fase cGame+8 < 4 (Anticaída: lo mismo con fase == 3), con UN solo jugador en la carrera (NE_EXIGIR_UN_JUGADOR, guarda nuestra: Ñ2Hock confiaba en la
  *       casilla «Confirmo práctica offline»).
  *     · Audio a 44100 Hz, UNA muestra HSAM, vtable de sonido 0x889A04 con [+0x2C] == 0x66E910, MP3 MPEG1 L3 CBR.
  *     · Bytes esperados antes de enganchar; si no están, no se toca (¿Ñ2Hock ya enganchado? también se rechaza).
@@ -85,6 +85,10 @@
  * ═══════════════════════════════════════════════════════════════════════════ */
 #include <tlhelp32.h>
 
+/* ★ 06-dic (anonimo03: «habilitar el modo entrenamiento que tenemos en el hock en las misiones»): además de la
+ *   práctica (8), el Modo Misión. CalcGameFlags (0x56B680) arma la palabra de la misión en su 2.ª rama (la que lee la
+ *   misión en curso [0x931624]): 0x20, |1 con ítems, |2 con [+0x501] => 0x20..0x23. Ningún otro modo trae el 0x20. */
+static int ne_modo_ok(WORD modo) { return modo == 8 || (modo & 0xFFFC) == 0x20; }
 #define NE_EXIGIR_UN_JUGADOR 0      /* ★ guarda nuestra: la carrera de práctica tiene UN jugador */
 
 #define NE_U(a) (*(volatile DWORD *)(ULONG_PTR)(a))
@@ -155,7 +159,7 @@ static int ne_audio_propio(NE_MOTOR *s)
 static int ne_misma_cancion(NE_MOTOR *s)
 {
     if (!s->gestor || NE_U(s->imagen + NE_RVA_GESTOR) != s->gestor ||
-        NE_W(s->gestor + 12) != 8 || NE_B(s->gestor + 8) >= 4) return 0;
+        !ne_modo_ok(NE_W(s->gestor + 12)) || NE_B(s->gestor + 8) >= 4) return 0;
     DWORD ini = NE_U(s->gestor + 0xA64), fin = NE_U(s->gestor + 0xA68), indice = NE_U(s->gestor + 0xA70);
     if (!ini || fin <= ini || (fin - ini) % 28 || indice >= (fin - ini) / 28) return 0;
     return NE_U(ini + indice * 28) == s->pista && ne_audio_propio(s);
@@ -624,7 +628,7 @@ static int ne_capturar(NE_CAPTURA *f)
     if (!ne_lee(img + NE_RVA_GESTOR, &gestor) || !gestor || !ht_memoria_ok((const void *)(ULONG_PTR)(gestor + 8), 8, 0))
         return ne_falla(L"No hay una carrera de práctica activa.");
     modo = NE_W(gestor + 12); fase = NE_B(gestor + 8);
-    if (modo != 8 || fase >= 4) return ne_falla(L"No hay una carrera de práctica activa.");
+    if (!ne_modo_ok(modo) || fase >= 4) return ne_falla(L"No hay una carrera de práctica ni de misión activa.");
     if (!ne_lee(gestor + 0xA64, &ini) || !ne_lee(gestor + 0xA68, &fin) || !ne_lee(gestor + 0xA70, &indice) ||
         !ini || fin <= ini || (fin - ini) % 28 || (fin - ini) / 28 > 64 || indice >= (fin - ini) / 28)
         return ne_falla(L"La canción activa no está disponible.");
@@ -1228,7 +1232,8 @@ static int ne_asegurar_motor(int pct)
         return 0;
     }
     g_ne_pct_pedido = pct;
-    apuntar("  [entreno] ★ motor iniciado a %d %% (gestor 0x%08X, pista 0x%08X)", pct, ini.gestor, ini.pista);
+    apuntar("  [entreno] ★ motor iniciado a %d %% (gestor 0x%08X, pista 0x%08X, modo 0x%X%s)", pct, ini.gestor, ini.pista,
+            NE_W(ini.gestor + 12), (NE_W(ini.gestor + 12) & 0xFFFC) == 0x20 ? ": MISIÓN" : "");
     return 1;
 }
 
@@ -1325,7 +1330,8 @@ static int ne_carrera_ac(DWORD gestor)
     DWORD img = ne_imagen(), g;
     if (!img || !gestor || !ne_lee(img + NE_RVA_GESTOR, &g) || g != gestor ||
         !ht_memoria_ok((const void *)(ULONG_PTR)(gestor + 8), 8, 0)) return 0;
-    if ((NE_W(gestor + 12) & 0x7F) != 8 || NE_B(gestor + 8) != 3) return 0;
+    WORD modo_ac = NE_W(gestor + 12);
+    if (((modo_ac & 0x7F) != 8 && !ne_modo_ok(modo_ac)) || NE_B(gestor + 8) != 3) return 0;
 #if NE_EXIGIR_UN_JUGADOR
     DWORD a, b; int vivos = 0;
     if (!ne_lee(gestor + 0xA14, &a) || !ne_lee(gestor + 0xA18, &b) || !a || b <= a || (b - a) / 4 > 64) return 0;
