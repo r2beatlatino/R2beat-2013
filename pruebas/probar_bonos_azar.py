@@ -99,6 +99,15 @@ def main():
     ok(vistos == {1, 2, 3}, f"es al azar: en 60 sorteos el Soplón le tocó a los tres ({sorted(vistos)})")
     f = filas(2, fallo=(1,))
     ok(B.repartir(f, en(0, 22, 30)) == [], "revés: con 1 solo que llegó no hay sorteo (BONOS_AZAR_MIN_JUGADORES = 2)")
+    f = filas(1) + [{"usn": None, "exp": 500, "coin": 30, "fallo": False}]
+    ok(B.repartir(f, en(0, 22, 30)) == [] and all("bonos_azar" not in r for r in f),
+       "revés: 1 jugador + 1 NPC (usn None) no es «2 que llegaron»: nadie gana (el NPC no cuenta)")
+    for semilla in range(20):
+        f = filas(2) + [{"usn": None, "exp": 500, "coin": 30, "fallo": False}]
+        if any(r["usn"] is None for _k, r in B.repartir(f, en(0, 22, 30), random.Random(semilla))):
+            ok(False, f"semilla {semilla}: el bono le tocó a un NPC"); break
+    else:
+        ok(True, "con NPC en la carrera, el bono nunca le toca a un NPC (20 sorteos)")
     f = filas(2)
     g = B.repartir(f, en(0, 22, 30), random.Random(1))
     ok(len(g) == 2 and g[0][1] is not g[1][1], "con 2 que llegaron, uno cada uno")

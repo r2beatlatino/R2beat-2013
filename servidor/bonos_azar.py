@@ -151,7 +151,9 @@ def repartir(filas, ahora=None, azar=random):
     """Sortea cada bono activo entre los que LLEGARON y le suma la EXP a la fila. **Modifica las filas en el lugar**
     (como `aplicar_rates_de_evento`: son las mismas que se cobran). -> [(clave, fila), …]."""
     from .ajustes import BONOS_AZAR_MIN_JUGADORES
-    llegaron = [r for r in filas if not r.get("fallo")]
+    # ★ 05-dic: sólo los JUGADORES de verdad. Los NPC entran a las filas con `usn: None` (el cartel del cooperativo,
+    #   los NPC que corren): contarlos dejaba que uno solo con un NPC cumpliera el mínimo y se lo llevara siempre.
+    llegaron = [r for r in filas if not r.get("fallo") and r.get("usn")]
     if len(llegaron) < max(1, BONOS_AZAR_MIN_JUGADORES):
         return []
     c = config()
