@@ -6037,7 +6037,16 @@ REFRESH_AVISO_COLOR = 1
 #   la primera vez que se completa, en RCoin y exp (viajan en la respuesta del FF3A de fin, @2 saldo y @8 exp).
 MISIONES_PROPIAS = {
     0x40: {"nombre": "¡Reto de Navidad!", "rcoin": 1000, "exp": 500},
+    # ★ 06-dic (usuario): las licencias LUNA ROJA y SOL NOVA se GANAN con una misión (no por nivel). Sin canales nuevos:
+    #   sólo el ícono (la dll pregunta quién las tiene con `FFEE`, ver `misiones.responder_licencias`). Premio una vez.
+    #   `requisito`: nivel mínimo y bits de `chars.licencia` (2 = Luna, 4 = Sol) que debe tener / no tener.
+    0x0F05: {"nombre": "Licencia Luna Roja", "rcoin": 50000, "exp": 0,
+             "requisito": {"nivel": 50, "con": 2, "sin": 4}},
+    0x0F06: {"nombre": "Licencia Sol Nova", "rcoin": 150000, "exp": 0,
+             "requisito": {"nivel": 80, "con": 4, "sin": 0}},
 }
+# ★ 06-dic: los bits de ícono que manda `FFEE` por cada máscara ganada (la dll: 1 = Luna Roja, 2 = Sol Nova).
+LICENCIAS_ICONO = {0x0F05: 1, 0x0F06: 2}
 # ★ La misión nº 20 COOPERATIVA (04-dic, prototipo, `mision_coop.py`): sala del gorila con GMs de ayudantes, START solo.
 #   `npcs` 2..5 (el gorila pide 3..6 ocupantes en total). Los nombres, como mucho 12 letras.
 MISION_COOP = {

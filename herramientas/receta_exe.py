@@ -681,6 +681,20 @@ PARCHES = [
     (0x09262E, bytes.fromhex("6a46"), bytes.fromhex("6a32"),
      "★★ VA 0x49322E · misión «LICENCIA Sol» (0x0F04): nivel requerido 70 -> 50 (`push 0x32`)"),
 
+    # ═══════════════════════════════════════════════════════════════════════════════════════════
+    # ★★ QUE LOS DEMÁS TAMBIÉN TE VEAN NOVATO SOL / SOL DESDE EL NIVEL 50 — 2026-12-06
+    # ═══════════════════════════════════════════════════════════════════════════════════════════
+    # El parche de arriba (29-sep) baja el nivel de las MISIONES, pero la licencia que el cliente le
+    # calcula a OTRO jugador (FF0C → `0x484A40(rel4, exp, rel6)`, guardada en `[ocupante+0x1FED]` y
+    # dibujada por `0x413B20`) tiene sus niveles fijos: Novato Sol `nv > 59`, Sol `nv > 69`. Resultado:
+    # un Sol de nivel 50-69 se ve LUNA en la sala de los demás (y, con `licencias.c`, Luna Roja).
+    # Decisión del usuario (06-dic): Sol se sigue sacando desde el 50 ⇒ se igualan los dos umbrales.
+    # Doc: R2BEAT_RESEARCH/LICENCIAS_NUEVAS.md §5.2 y §6 (cliente).
+    (0x083EB5, bytes.fromhex("83f93c"), bytes.fromhex("83f932"),
+     "★★ VA 0x484AB5 · licencia de otros: Novato Sol desde nv 50 (`cmp ecx,60` -> `cmp ecx,50`)"),
+    (0x083ECB, bytes.fromhex("83f946"), bytes.fromhex("83f932"),
+     "★★ VA 0x484ACB · licencia de otros: Sol desde nv 50 (`cmp ecx,70` -> `cmp ecx,50`)"),
+
 ]
 
 

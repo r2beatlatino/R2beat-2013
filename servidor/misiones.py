@@ -24,6 +24,7 @@ from .ajustes import (
     CUENTA_NUEVA,
     LECCIONES,
     MASCARA_DE_MISION,
+    LICENCIAS_ICONO,
     MISIONES_PROPIAS,
     ORDEN_GRADOS,
     PREMIOS_MISION,
@@ -310,10 +311,71 @@ def db_mision_propia_hecha(usn, mask):
     hechas = ch.setdefault("misiones_mascaras", [])
     if mask in hechas:
         return False, 0, 0
+    if not cumple_requisito(ch, mask):
+        log("LOBBY", f"  ⛔ misión propia 0x{mask:04X}: usn={usn} no cumple el requisito "
+                     f"{MISIONES_PROPIAS[mask].get('requisito')} (nivel {nivel_de_exp(int(ch.get('exp', 0) or 0))}, "
+                     f"licencia {ch.get('licencia')}): no se marca ni se paga")
+        return False, 0, 0
     hechas.append(mask)
     db_save_uno(usn, ch)
     p = MISIONES_PROPIAS[mask]
     return True, int(p.get("rcoin", 0) or 0), int(p.get("exp", 0) or 0)
+
+
+def cumple_requisito(ch, mask):
+    """★ 06-dic: el `requisito` de una misión propia (Luna Roja / Sol Nova): nivel mínimo y bits de licencia ganada."""
+    req = (MISIONES_PROPIAS.get(int(mask)) or {}).get("requisito")
+    if not req:
+        return True
+    lic = int(ch.get("licencia", 0) or 0)
+    return (nivel_de_exp(int(ch.get("exp", 0) or 0)) >= int(req.get("nivel", 0))
+            and (lic & int(req.get("con", 0))) == int(req.get("con", 0))
+            and not (lic & int(req.get("sin", 0))))
+
+
+_LIC_CACHE = {"t": 0.0, "lista": []}
+
+
+def titulares_licencias(vida_s=10.0):
+    """★ 06-dic: `[(nick, bits)]` de todos los que ganaron Luna Roja / Sol Nova (bits de `LICENCIAS_ICONO`).
+    Una consulta a la DB cada `vida_s` segundos como mucho (la piden todas las dll cada tanto)."""
+    ahora = time.time()
+    if ahora - _LIC_CACHE["t"] < vida_s:
+        return _LIC_CACHE["lista"]
+    from .almacen import _lock, conectar                                   # noqa: PLC0415
+    marcas = ",".join(str(int(m)) for m in LICENCIAS_ICONO)
+    bits = {}
+    with _lock:
+        c = conectar()
+        for r in c.execute("SELECT ch.nickname, m.mascara FROM misiones_mascaras m JOIN chars ch ON ch.uid = m.uid "
+                           f"WHERE m.mascara IN ({marcas})"):
+            nick = r[0] or ""
+            if nick:
+                bits[nick] = bits.get(nick, 0) | LICENCIAS_ICONO.get(int(r[1]), 0)
+    _LIC_CACHE.update(t=ahora, lista=sorted(bits.items()))
+    return _LIC_CACHE["lista"]
+
+
+def responder_licencias(payload):
+    """FFEE `[usn:u32][vcode:u64]` -> `FFEE [st][n:u16]{[bits:u8][largo:u8][nick]}*n` (st 0 = bien, 1 = sesión inválida).
+    ★ 06-dic: quién tiene las licencias Luna Roja (bit 1) y Sol Nova (bit 2), para que la dll dibuje su ícono."""
+    import struct                                                          # noqa: PLC0415
+    from .basedatos import sesion_valida                                   # noqa: PLC0415
+    from .cifrado import frame                                             # noqa: PLC0415
+    if len(payload) < 12:
+        return frame(0xEE, b"\x01\x00\x00")
+    usn, vcode = struct.unpack_from("<IQ", payload)
+    if not sesion_valida(usn, vcode):
+        log("LOBBY", f"  ⛔ FFEE licencias: sesión inválida usn={usn}")
+        return frame(0xEE, b"\x01\x00\x00")
+    cuerpo, n = b"", 0
+    for nick, bits in titulares_licencias():
+        b = nick.encode("cp1252", "replace")[:24]
+        if len(cuerpo) + 2 + len(b) > 1900:                 # la dll lee hasta 2048 por pedido
+            break
+        cuerpo += bytes([bits & 0xFF, len(b)]) + b
+        n += 1
+    return frame(0xEE, bytes([0]) + struct.pack("<H", n) + cuerpo)
 
 
 def responder_propias(payload):
