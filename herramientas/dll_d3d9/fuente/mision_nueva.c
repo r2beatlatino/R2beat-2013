@@ -360,6 +360,9 @@ static BYTE mn_escena(void)
     return 0;
 }
 
+/* ★ 06-dic: ¿el server dice que estoy en la SALA DE LA MISIÓN? (byte 10 del FFFD). Sólo ahí se pregunta cada segundo. */
+static volatile int g_mn_en_mision = 0;
+
 /* pregunta FFFD [usn][vcode][escena] -> [st][pendiente][rcoin][exp]; si hay uno pendiente, pide la pantalla */
 static void mn_preguntar_fin(DWORD usn, unsigned long long vc)
 {
@@ -369,6 +372,8 @@ static void mn_preguntar_fin(DWORD usn, unsigned long long vc)
     c[12] = mn_escena();
     int n = sp_pedir(0xFD, c, 13, r, sizeof(r));
     if (n >= 11 && r[0] == 0) mn_globo_navidad(r[10] != 0);
+    /* ★ 06-dic: sin el byte 10 (un server viejo) se sigue como antes (cada segundo); sin respuesta, no se insiste */
+    g_mn_en_mision = (n >= 11 && r[0] == 0) ? r[10] != 0 : (n >= 10 && r[0] == 0);
     if (n < 10 || r[0] != 0 || !r[1]) return;
     DWORD rc = *(DWORD *)(r + 2), ex = *(DWORD *)(r + 6);
     DWORD item = n >= 15 ? *(DWORD *)(r + 11) : 0;
@@ -419,6 +424,11 @@ static DWORD WINAPI mn_hilo(LPVOID nada)
         {   static int tapar = 0;                      /* ★ 05-dic: ya en el lobby -> fluidez ya decidió si hay cueva */
             if (!tapar && g_ventana && !g_flu_cueva && g_mn_sala_n) { tapar = 1; PostMessageA(g_ventana, MN_WM_TAPAR, 0, 0); }
         }
+        {   /* ★ 06-dic: al SALIR de la sala de la misión se vuelve a preguntar el FFFC enseguida (la misión recién ganada) */
+            static int ant_en = 0;
+            if (ant_en && !g_mn_en_mision) proximo = GetTickCount();
+            ant_en = g_mn_en_mision;
+        }
         if (usn != pedido_usn || vc != pedido_vc || (int)(GetTickCount() - proximo) >= 0) {
             if (!sp_send && !sp_red_cargar()) { apuntar("  [mision_nueva] ⛔ sin red: no sé si está hecha"); return 0; }
             if (!g_sp_ip[0]) sp_linea_de_comandos();
@@ -438,7 +448,7 @@ static DWORD WINAPI mn_hilo(LPVOID nada)
             int nuevo = usn != pedido_usn || vc != pedido_vc;
             pedido_usn = usn;
             pedido_vc = vc;
-            proximo = GetTickCount() + 20000;
+            proximo = GetTickCount() + 60000;          /* ★ 06-dic: era cada 20 s (una conexión al login por jugador) */
             int fo = 2 + 2 * r[1];
             DWORD falta = (n >= fo + 4) ? *(DWORD *)(r + fo) : 0;
             DWORD antes = g_mn_hasta;
@@ -447,7 +457,18 @@ static DWORD WINAPI mn_hilo(LPVOID nada)
                 apuntar("  [mision_nueva] el server dice: misión 0x%X %s (usn %u)%s", g_mn_mascara, hecha ? "HECHA" : "sin hacer", usn,
                         falta ? " · CANDADO hasta que se renueve" : "");
         }
-        mn_preguntar_fin(usn, vc);
+        /* ★ 06-dic: el FFFD era CADA SEGUNDO para TODOS = una conexión nueva al puerto del login por segundo por jugador
+         *   (100 jugadores ≈ 100/s; el 20-nov el login se cayó por archivos abiertos). Sólo hace falta seguido en la sala
+         *   de la misión y su carrera (el «¡Misión cumplida!» vence a los 60 s; el «Salir» al lobby se ve con dos
+         *   escenas 0 seguidas): ahí cada segundo, como antes. En cualquier otro lado, cada 30 s. Al ENTRAR a una sala
+         *   se pregunta enseguida (arriba), así que se sabe al instante si es la de la misión. */
+        {
+            static DWORD t_fin = 0;
+            if (g_mn_en_mision || !t_fin || (int)(GetTickCount() - t_fin) >= 30000) {
+                mn_preguntar_fin(usn, vc);
+                t_fin = GetTickCount() | 1;
+            }
+        }
         {   /* el candado y su cuenta: una vez por minuto (o al cambiar de estado) en el hilo del juego */
             DWORD hasta = g_mn_hasta, ahora = GetTickCount();
             DWORD min = (hasta && (int)(hasta - ahora) > 0) ? (hasta - ahora) / 60000 + 1 : 0;
