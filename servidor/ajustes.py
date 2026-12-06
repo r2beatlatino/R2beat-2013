@@ -5668,7 +5668,7 @@ ANTITRAMPA_DLL_MD5 = {
     "01088ae98649", "103a74499923", "121850491df7", "162ace604e77", "1c240bb9af3d", "224e0db0d85c", "27fe1389a467",
     "28bf5b3c9329", "2bb451650232", "2f8e5aa4e7fc", "35eb1203bdee", "47083b640a6f", "47981edde78c", "4ab20e47f050",
     "52bffd24bbbe", "5e04c574ffc2", "5f50f055dfeb", "622f817e7398", "8597545c85bb", "916babe83573", "95e11e31304c",
-    "aa6838ceed5b", "c1d6fc43daa2", "cdc93f9cfa97", "f1199558a3f7", "f2f7b4ad3bce", "3538477ed424", "7e60e3e2e1b0", "6392d5936070", "4af5c2e4efbc", "2df15a9f0dfa", "8f72462ab49f", "1b53081a58ca", "faf6646f6e7d", "8e182b97c7ad", "eee7a8d5b5b1", "a410c12e0817", "a29b6b94b64f", "529d9e3593a7", "a38ec4cd8968", "fad942d3a595", "80225d14ca2c", "138db97c1138", "b447f6aecaaf", "be19b3c7e2b4", "b676c85c7973", "5bbbe5543a44", "e9a42146beea", "d7fbcaa04aaf", "e5cd1a110004", "72e85fbf0b78", "6ffe3ca85dc0",
+    "aa6838ceed5b", "c1d6fc43daa2", "cdc93f9cfa97", "f1199558a3f7", "f2f7b4ad3bce", "3538477ed424", "7e60e3e2e1b0", "6392d5936070", "4af5c2e4efbc", "2df15a9f0dfa", "8f72462ab49f", "1b53081a58ca", "faf6646f6e7d", "8e182b97c7ad", "eee7a8d5b5b1", "a410c12e0817", "a29b6b94b64f", "529d9e3593a7", "a38ec4cd8968", "fad942d3a595", "80225d14ca2c", "138db97c1138", "b447f6aecaaf", "be19b3c7e2b4", "b676c85c7973", "5bbbe5543a44", "e9a42146beea", "d7fbcaa04aaf", "e5cd1a110004", "72e85fbf0b78", "6ffe3ca85dc0", "a03fb7bd1ab8", "ca37a3fc7d09",
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.
@@ -5676,7 +5676,10 @@ ANTITRAMPA_EXE_MD5 = {"7b8626647231e715d3f2fe33eebe2c46",   # el de la receta (h
                       "0f79000e1f71162a0e45191ef7876076",   # ★ 18-nov: el R2Beat.exe/R2BeatMultiTest.exe que reparte el launcher
                       # ★ 05-dic: el mismo + el bit LARGE ADDRESS AWARE (1 byte, cabecera PE 0x156: 4 GB en vez de 2). Lo
                       #   reparten las listas desde el 05-dic 20:05 UTC (prod `…-05-prod3`): cortó los cierres por falta de memoria.
-                      "69e7a6068a8f36cab4ea380bb5a59572"}
+                      "69e7a6068a8f36cab4ea380bb5a59572",
+                      # ★ 06-dic: el de 4 GB + la licencia de otros desde nv 50 (receta_exe.py 0x083EB5/0x083ECB: los demás te
+                      #   ven Novato Sol / Sol desde el 50, como las misiones). Lo reparte la lista de prueba del 06-dic.
+                      "accc0879a7bbd33ee856eee8a76e3a52"}
 
 # ── ★ GANCHOS CONOCIDOS: el juego automático ───────────────────────────────────────────────────────────
 #   Ñ2Hock/ToolBit ponen el juego automático con un salto (E9 …) en R2Beat.exe+0x1080B5 (va 0x005080B5). La dll lo
@@ -6037,7 +6040,16 @@ REFRESH_AVISO_COLOR = 1
 #   la primera vez que se completa, en RCoin y exp (viajan en la respuesta del FF3A de fin, @2 saldo y @8 exp).
 MISIONES_PROPIAS = {
     0x40: {"nombre": "¡Reto de Navidad!", "rcoin": 1000, "exp": 500},
+    # ★ 06-dic (usuario): las licencias LUNA ROJA y SOL NOVA se GANAN con una misión (no por nivel). Sin canales nuevos:
+    #   sólo el ícono (la dll pregunta quién las tiene con `FFEE`, ver `misiones.responder_licencias`). Premio una vez.
+    #   `requisito`: nivel mínimo y bits de `chars.licencia` (2 = Luna, 4 = Sol) que debe tener / no tener.
+    0x0F05: {"nombre": "Licencia Luna Roja", "rcoin": 50000, "exp": 0,
+             "requisito": {"nivel": 50, "con": 2, "sin": 4}},
+    0x0F06: {"nombre": "Licencia Sol Nova", "rcoin": 150000, "exp": 0,
+             "requisito": {"nivel": 80, "con": 4, "sin": 0}},
 }
+# ★ 06-dic: los bits de ícono que manda `FFEE` por cada máscara ganada (la dll: 1 = Luna Roja, 2 = Sol Nova).
+LICENCIAS_ICONO = {0x0F05: 1, 0x0F06: 2}
 # ★ La misión nº 20 COOPERATIVA (04-dic, prototipo, `mision_coop.py`): sala del gorila con GMs de ayudantes, START solo.
 #   `npcs` 2..5 (el gorila pide 3..6 ocupantes en total). Los nombres, como mucho 12 letras.
 MISION_COOP = {

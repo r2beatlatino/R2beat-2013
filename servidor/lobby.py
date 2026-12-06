@@ -987,6 +987,11 @@ def handle_login(conn, addr):
                     #   FFFC [usn][vcode] -> [st][n][u16 máscara]*n. Ver `misiones.responder_propias`.
                     from .misiones import responder_propias
                     conn.sendall(responder_propias(payload))
+                elif magic == 0xFF and cmd == 0xEE:
+                    # ═══ ★ (06-dic) LAS LICENCIAS LUNA ROJA / SOL NOVA: la dll pregunta quién las ganó (con la SESIÓN) ═══
+                    #   FFEE [usn][vcode] -> [st][n:u16]{[bits][largo][nick]}*n. Ver `misiones.responder_licencias`.
+                    from .misiones import responder_licencias
+                    conn.sendall(responder_licencias(payload))
                 elif magic == 0xFF and cmd == 0xFD:
                     # ═══ ★ (04-dic) FIN DE LA MISIÓN COOP: la dll pregunta si hay un «¡Misión cumplida!» pendiente ═══
                     #   FFFD [usn][vcode] -> [st][pendiente][rcoin u32][exp u32]. Ver `mision_coop.responder_fin`.

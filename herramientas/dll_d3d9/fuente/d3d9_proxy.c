@@ -2667,6 +2667,7 @@ static int escribir_bytes(DWORD va, const BYTE *espera, const BYTE *nuevo, int n
 #include "estrellas.c"            /* ★ 05-nov: (157) más de 10★: la 2.ª fila, «x 10.5 … x 13» en el picker, el sorteo como 10★ (ESTRELLAS_EXTRA.md) */
 #include "campanas.c"             /* ★ 06-nov: (160) 778/783 entran a la lista de campanas del exe + su cartel (CAMPANAS_PLUS_NUEVAS.md) */
 #include "mision_nueva.c"          /* ★ 04-dic: PROTOTIPO — una misión nº 20 en la lista de misiones (MISSIONS.md) */
+#include "licencias.c"            /* ★ 06-dic: Luna Roja y Sol Nova: misiones, ícono animado para todos (LICENCIAS_NUEVAS.md) */
 #include "isla_hora.c"            /* ★ 17-nov: la isla de DÍA o de NOCHE según la hora de la PC (ISLA_DIA_Y_NOCHE.md) */
 #include "isla_fx.c"               /* ★ 17-nov: la capa 4 de la isla: nuestros sombreadores (APAGADA de fábrica; después de sala_alfa.c e isla_hora.c) */
 #include "npc_globos.c"          /* ★ 29-nov: los globos de los NPC de la sala de Navidad (después de isla_fx.c: usa sus typedefs; los llama fx_present) */
@@ -2950,6 +2951,8 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD razon, LPVOID reservado)
     campanas_iniciar();
     /* ★ 04-dic: PROTOTIPO — la misión nº 20. [mision_nueva] activo=0 lo apaga. */
     mision_nueva_iniciar();
+    /* ★ 06-dic: el ícono de Luna Roja y Sol Nova. [licencias] activo=0 lo apaga. */
+    licencias_iniciar();
     /* ★ 06-nov: (161) el chart del FF57 en una caja de 64 KB: entran los de más de 4096 B. [chart_grande] activo=0 lo apaga. */
     chart_grande_iniciar();
     /* ★ 17-nov: la isla del lobby de día o de noche por la hora de la PC (FindFirst/NextFileA por la IAT).

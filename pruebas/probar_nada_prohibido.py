@@ -13,7 +13,8 @@ Revisa los archivos que sigue git (o, sin git, todos). Lo prohibido (ver CONTRIB
 Las excepciones binarias son nuestra `exe/d3d9.dll` (el fuente está en herramientas/dll_d3d9/) y la imagen de la
 pantalla del antitrampa, `exe/antitrampa_pantalla.bmp` (hecha por nosotros, no es del juego). ★ 28-nov: y las piedras
 de Ñ2Hock, sólo PNG sueltos en `exe/n2hock_piedras/` (lo decidió anonimo03). ★ 05-dic: y el pak de los carteles
-de bonus, `exe/rnr_ui_lt_bonus_time.pak` (anonimo03: «súbelo al repo»), sólo ese.
+de bonus, `exe/rnr_ui_lt_bonus_time.pak` (anonimo03: «súbelo al repo»), sólo ese. ★ 06-dic: y las 3 imágenes de
+las licencias Luna Roja / Sol Nova (`herramientas/licencias/`: los 2 GIF del ícono y el retrato de Sue), sólo esas.
 
 ★ Con su revés: antes de mirar el repo se comprueba que el detector SÍ caza cada cosa prohibida.
 """
@@ -27,7 +28,11 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 BINARIOS_PERMITIDOS = {"exe/d3d9.dll", "despliegue/ejemplo.env",   # (el .env de ejemplo, sin claves)
                        "exe/antitrampa_pantalla.bmp",             # ★ 18-nov: la pantalla del antitrampa, hecha por nosotros (se pidió que el bmp entre)
-                       "exe/rnr_ui_lt_bonus_time.pak"}            # ★ 05-dic: el pak de los carteles de bonus (anonimo03: «súbelo al repo»)
+                       "exe/rnr_ui_lt_bonus_time.pak",            # ★ 05-dic: el pak de los carteles de bonus (anonimo03: «súbelo al repo»)
+                       # ★ 06-dic (Eñeños: «lo subes como ya hicimos con los otros pak»): las fuentes de los paks de las
+                       #   licencias nuevas, que arman herramientas/licencias/armar_pak.py y armar_misiones.py
+                       "herramientas/licencias/luna_roja.gif", "herramientas/licencias/sol_nova.gif",
+                       "herramientas/licencias/sue_retrato.webp"}
 #   ★ 28-nov (anonimo03 lo decidió: «agrégalos»): las piedras de Ñ2Hock, sólo PNG y sólo en esa carpeta
 #   ★ 28-nov: y los ejemplos del botón del booster (PNG o GIF, una carpeta por tipo: Boton, Marcos, Aura, Tenir)
 CARPETAS_PERMITIDAS = (("exe/n2hock_piedras/", (".png",), 0),
@@ -116,7 +121,9 @@ def main():
              "exe/n2hock_booster/x.png": "x", "exe/n2hock_booster/ejemplos/Aura/x.bmp": "x",
              "exe/n2hock_booster/ejemplos/Aura/sub/x.gif": "x",
              # ★ 05-dic: la excepción del pak de bonus es SÓLO ese archivo
-             "exe/rnr_ui_lt_otro.pak": "x"}
+             "exe/rnr_ui_lt_otro.pak": "x",
+             # ★ 06-dic: la excepción de las licencias es SÓLO esas 3 imágenes
+             "herramientas/licencias/otra.gif": "x", "herramientas/otra/luna_roja.gif": "x"}
     with tempfile.TemporaryDirectory() as tmp:
         for rel, contenido in casos.items():
             p = os.path.join(tmp, *rel.split("/"))
