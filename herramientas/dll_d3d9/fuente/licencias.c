@@ -11,7 +11,10 @@
  *
  *   1 · ¿QUIÉN LA TIENE? El server lo dice por el canal del selector: `FFEE [usn][vcode]` -> `[st][n:u16]{[bits][largo]
  *       [nick]}*n` (servidor/misiones.py responder_licencias; bits 1 = Luna Roja, 2 = Sol Nova). Un hilo lo pide al
- *       entrar y cada `refresco_s`; la tabla nick -> bits se cambia entera (dos tablas, se publica el índice).
+ *       entrar, al ENTRAR o SALIR de una sala ([0x9314C0] cambia; como mucho uno cada 10 s) y cada `refresco_s` (120);
+ *       la tabla nick -> bits se cambia entera (dos tablas, se publica el índice). ★ 06-dic: antes era cada 15 s
+ *       TODO el tiempo = una conexión nueva al puerto del login cada 15 s por jugador (100 jugadores ≈ 7/s); el
+ *       20-nov el login ya se cayó por archivos abiertos. Lo que importa es tenerla fresca al ver la sala.
  *   2 · ¿DE QUIÉN ES ESTE ÍCONO? Un único lugar dibuja el ícono de licencia de cualquiera: 0x413B20(x, y, nivel, código,
  *       z) → 0x413360 (thiscall, this = la UI, la hoja de íconos es el c2DImage en this+0x28B4, ret 0x14). No dice de
  *       quién es, así que se marca ANTES de llamarlo (medido con un diagnóstico de llamadores, 06-dic):
@@ -31,7 +34,7 @@
  *       el código propio y el nivel alcanzan; «hecha» (bit 1) si el server dice que ya la tiene. El guion
  *       rnr_script/mission/3845.txt y 3846.txt va en rnr_script_licencias.pak, montado en el mapa de rnr_script con
  *       0x67AE70(ruta, 1); las tarjetas rnr_mission/3845*.bmp, 3846*.bmp en rnr_ui_lt_licencias.pak.
- *   Perillas: [licencias] activo=1 · misiones=1 · refresco_s=15 · sol_nova_hasta=89 (de ahí arriba, el sol arcoíris)
+ *   Perillas: [licencias] activo=1 · misiones=1 · refresco_s=120 · sol_nova_hasta=89 (de ahí arriba, el sol arcoíris)
  *             luna_roja_nivel=50 · sol_nova_nivel=80 (para jugar la misión) · por_nivel=0 (1 = el prototipo: ícono por
  *             rango de nivel a cualquiera, luna_roja_desde/hasta, sol_nova_desde)
  *             luna_roja_escala=110 · sol_nova_escala=140 · mover_x=-3 · mover_y=-3
@@ -68,7 +71,7 @@ static int   g_lic_estado = 0;          /* 0 sin cargar · 1 lista · -1 no se u
 static int   g_lic_por_nivel = 0, g_lic_lr_desde = 50, g_lic_lr_hasta = 59, g_lic_sn_desde = 80, g_lic_sn_hasta = 89;
 static int   g_lic_lr_n = 9, g_lic_lr_ms = 140, g_lic_sn_n = 9, g_lic_sn_ms = 200;
 static int   g_lic_lr_esc = 110, g_lic_sn_esc = 140, g_lic_mx = -3, g_lic_my = -3; /* % del original (cada una) y corrimiento en px */
-static int   g_lic_lr_nivel = 50, g_lic_sn_nivel = 80, g_lic_refresco = 15, g_lic_misiones = 1;
+static int   g_lic_lr_nivel = 50, g_lic_sn_nivel = 80, g_lic_refresco = 120, g_lic_misiones = 1;
 static long  g_lic_dibujos = 0;
 
 static LIC_TIT g_lic_tab[2][LIC_MAX];   /* nick -> bits, dos tablas: el hilo llena la que no se usa y publica el índice */
@@ -272,7 +275,7 @@ static void __fastcall lic_armar(void *jugador, void *edx)
     apuntar("  [licencias] lista de misiones: +%d (Luna Roja 0x%X, Sol Nova 0x%X)", n, LIC_MASK_LR, LIC_MASK_SN);
 }
 
-/* ── 1 · el hilo: FFEE al entrar y cada refresco_s ────────────────────────────────────────────────────────────── */
+/* ── 1 · el hilo: FFEE al entrar, al entrar a una sala y cada refresco_s ────────────────────────────────────────────────────────────── */
 static int lic_pedir_tabla(DWORD usn, unsigned long long vc)
 {
     BYTE c[12], r[2048];
@@ -303,8 +306,18 @@ static DWORD WINAPI lic_hilo(LPVOID nada)
 {
     (void)nada;
     int ultimo = -2, falla = 0;
+    DWORD t_pedido = 0;                                   /* GetTickCount del último FFEE (0 = nunca) */
+    BYTE *sala_vista = NULL;
     for (;;) {
         Sleep(1000);
+        /* ★ 06-dic: se pide al ENTRAR o SALIR de una sala (mín. 10 s entre pedidos: al salir de la misión ya se ve el
+         *   ícono ganado) o cada refresco_s; si no, a esperar */
+        BYTE *sala = *(BYTE **)LICV(0x9314C0);
+        DWORD ahora = GetTickCount();
+        int sala_nueva = sala != sala_vista;
+        sala_vista = sala;
+        if (t_pedido && !(sala_nueva && ahora - t_pedido >= 10000u) && ahora - t_pedido < (DWORD)g_lic_refresco * 1000u)
+            continue;
         BYTE *u = *(BYTE **)LICV(0x9314E0);
         if (!u || !fl_leible(u, 0x1D0)) continue;
         DWORD usn = *(DWORD *)(u + 0x7C);
@@ -314,9 +327,12 @@ static DWORD WINAPI lic_hilo(LPVOID nada)
         if (!g_sp_ip[0]) sp_linea_de_comandos();
         if (!g_sp_ip[0]) { apuntar("  [licencias] ⛔ no sé cuál es el server: nadie tendrá el ícono nuevo"); return 0; }
         int m = lic_pedir_tabla(usn, vc);
+        t_pedido = GetTickCount();
+        if (!t_pedido) t_pedido = 1;
         if (m < 0) {
             if (falla++ < 3) apuntar("  [licencias] ⚠ FFEE sin respuesta buena: reintento en 10 s");
-            Sleep(9000);
+            t_pedido -= (DWORD)(g_lic_refresco - 10) * 1000u;        /* el próximo, a los 10 s (no a los refresco_s) */
+            if (!t_pedido) t_pedido = 1;
             continue;
         }
         if (m != ultimo) {
@@ -325,7 +341,6 @@ static DWORD WINAPI lic_hilo(LPVOID nada)
             ultimo = m;
         }
         if (g_lic_misiones) lic_estado_tarjetas(u);
-        for (int s = 1; s < g_lic_refresco; s++) Sleep(1000);
     }
 }
 
@@ -456,7 +471,7 @@ static void licencias_iniciar(void)
     g_lic_por_nivel = GetPrivateProfileIntA("licencias", "por_nivel", 0, ini);
     g_lic_misiones = GetPrivateProfileIntA("licencias", "misiones", 1, ini);
     g_lic_pd_mision = GetPrivateProfileIntA("licencias", "pd_mision", 1, ini);
-    g_lic_refresco = GetPrivateProfileIntA("licencias", "refresco_s", 15, ini);
+    g_lic_refresco = GetPrivateProfileIntA("licencias", "refresco_s", 120, ini);
     g_lic_lr_nivel = GetPrivateProfileIntA("licencias", "luna_roja_nivel", 50, ini);
     g_lic_sn_nivel = GetPrivateProfileIntA("licencias", "sol_nova_nivel", 80, ini);
     g_lic_lr_desde = GetPrivateProfileIntA("licencias", "luna_roja_desde", 50, ini);

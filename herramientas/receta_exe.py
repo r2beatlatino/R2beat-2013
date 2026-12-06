@@ -55,7 +55,10 @@ MD5_PRISTINO = "b8f2517ffd70fd60341d0a24c069a78c"
 #      al llegar el FFBF). ⛔ DESCARTADOS por anonimo03 antes de jugarlos: *"no edites el exe, si funcionaba así
 #      originalmente está bien como está"*. Ver TIRA_DE_ANUNCIOS.md §5.
 #   `0b69946cb2bf5e5e22760b355507cd45` = 29-sep, + «Mi record» del picker con decimales (commit 6a8fc69a).
-MD5_ESPERADO = "7b8626647231e715d3f2fe33eebe2c46"   # 2026-09-29: + Novato Sol y Sol desde el nivel 50
+#   `7b8626647231e715d3f2fe33eebe2c46` = 29-sep, + Novato Sol y Sol desde el nivel 50. El que se jugó hasta el 05-dic.
+MD5_ESPERADO = "4e7f8218f9de66ca250236efae3c22c5"   # 2026-12-06: + LARGE_ADDRESS_AWARE + licencia de otros desde nv 50
+#   (el de las listas es éste con la dirección del server en 0x484D08: prod 05-dic `69e7a606` = sin la licencia de otros,
+#   06-dic `accc0879` = con ella)
 
 # ── LA RECETA ──────────────────────────────────────────────────────────────────────────────
 # (offset_de_archivo, bytes_antes, bytes_despues, descripción)
@@ -694,6 +697,14 @@ PARCHES = [
      "★★ VA 0x484AB5 · licencia de otros: Novato Sol desde nv 50 (`cmp ecx,60` -> `cmp ecx,50`)"),
     (0x083ECB, bytes.fromhex("83f946"), bytes.fromhex("83f932"),
      "★★ VA 0x484ACB · licencia de otros: Sol desde nv 50 (`cmp ecx,70` -> `cmp ecx,50`)"),
+
+    # ★ 03-dic-2026 · «LARGE ADDRESS AWARE»: 4 GB de memoria en vez de 2 (Windows de 64 bits). La CABECERA, no código:
+    #   el campo Characteristics del encabezado PE (PE en 0x140 + 22) pasa de 0x0103 a 0x0123 (+ el bit 0x20).
+    #   POR QUÉ: los clientes se caían con `std::bad_alloc` (sin memoria) en la sala: medido, la sala llega a ~2037 MB de
+    #   direcciones de 2048. ★ EN LAS LISTAS DESDE EL 05-dic 20:05 UTC (prod `…-05-prod3`, exe 69e7a606): cortó los
+    #   cierres por falta de memoria (45 en 26 jugadores el 05-dic). ⛔ Todo exe nuevo que salga de esta receta LO LLEVA.
+    (0x000156, bytes.fromhex("0301"), bytes.fromhex("2301"),
+     "★★ CABECERA PE · Characteristics 0x0103 -> 0x0123: LARGE_ADDRESS_AWARE (4 GB en Windows de 64 bits; antes 2)"),
 
 ]
 
