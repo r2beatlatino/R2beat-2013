@@ -57,6 +57,9 @@ jobs:
       - name: los NPC vestidos (server de prueba, R2_NPC_VESTIDOS)
         run: python pruebas/probar_npc_vestidos.py
 
+      - name: las cápsulas Cupido y económicas se abren (código de período en los miles)
+        run: python pruebas/probar_gacha_codigo.py
+
       - name: el Refresh (mejoras de los patines, .refresh de la sala, stats en el GO)
         run: python pruebas/probar_refresh.py
 
