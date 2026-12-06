@@ -9,12 +9,17 @@
  *     3845 / 3846), premio 50 000 / 150 000 RCoin una sola vez; el ícono lo ve TODO el mundo pero sólo en quien la ganó;
  *     un Luna Roja que pasa el nivel 59 sigue con Luna Roja hasta que saca Sol. Sin canales nuevos.
  *
- *   1 · ¿QUIÉN LA TIENE? El server lo dice por el canal del selector: `FFEE [usn][vcode]` -> `[st][n:u16]{[bits][largo]
- *       [nick]}*n` (servidor/misiones.py responder_licencias; bits 1 = Luna Roja, 2 = Sol Nova). Un hilo lo pide al
- *       entrar, al ENTRAR o SALIR de una sala ([0x9314C0] cambia; como mucho uno cada 10 s) y cada `refresco_s` (120);
- *       la tabla nick -> bits se cambia entera (dos tablas, se publica el índice). ★ 06-dic: antes era cada 15 s
- *       TODO el tiempo = una conexión nueva al puerto del login cada 15 s por jugador (100 jugadores ≈ 7/s); el
- *       20-nov el login ya se cayó por archivos abiertos. Lo que importa es tenerla fresca al ver la sala.
+ *   1 · ¿QUIÉN LA TIENE? ★ 07-dic: viaja DENTRO de la licencia nativa, en los bits que el exe no usa (0x08 Luna Roja,
+ *       0x10 Sol Nova; servidor/ajustes.py LICENCIAS_BITS). Antes era un paquete propio, FFEE, pedido por un hilo con
+ *       una conexión nueva al login (el server lo sigue contestando sólo para las dll viejas).
+ *       · los DEMÁS: el `rel6` del FF0C (u32, la licencia 0/1/3/7). El exe lo pasa a 0x484A40(rel4, exp, rel6), que sólo
+ *         mira 1/2/4 y no lo guarda. Se enganchan las dos llamadas que saben de quién es: 0x5E8914 (el manejador del
+ *         FF0C; el apodo lo lee 0x5E84AC a [esp+0x164] del llamador; ⛔ 0x134 era otra estructura, medido 07-dic) y 0x44DC47 (0x44DBE0, la
+ *         actualización por apodo: EDI = el ocupante, apodo en +0x1FC8). Cada una anota apodo -> bits en la tabla.
+ *         Y las dos del PERFIL (FF40): 0x5EF8D7 / 0x5F022D (apodo en [esp+0x118] del llamador).
+ *       · UNO MISMO: el FFFC que mision_nueva.c YA pide (las misiones propias hechas: 0x0F05 / 0x0F06) ->
+ *         g_mn_lic_propias. Vale para el apodo propio (+0x1A8) en todas partes y para las tarjetas.
+ *         ⛔ NO en `+0x664` (@19 del MyRecord): 0x486E90 elige el canal con ese valor (y medido: queda en 0).
  *   2 · ¿DE QUIÉN ES ESTE ÍCONO? Un único lugar dibuja el ícono de licencia de cualquiera: 0x413B20(x, y, nivel, código,
  *       z) → 0x413360 (thiscall, this = la UI, la hoja de íconos es el c2DImage en this+0x28B4, ret 0x14). No dice de
  *       quién es, así que se marca ANTES de llamarlo (medido con un diagnóstico de llamadores, 06-dic):
@@ -34,20 +39,23 @@
  *       el código propio y el nivel alcanzan; «hecha» (bit 1) si el server dice que ya la tiene. El guion
  *       rnr_script/mission/3845.txt y 3846.txt va en rnr_script_licencias.pak, montado en el mapa de rnr_script con
  *       0x67AE70(ruta, 1); las tarjetas rnr_mission/3845*.bmp, 3846*.bmp en rnr_ui_lt_licencias.pak.
- *   Perillas: [licencias] activo=1 · misiones=1 · refresco_s=120 · sol_nova_hasta=89 (de ahí arriba, el sol arcoíris)
+ *   Perillas: [licencias] activo=1 · misiones=1 · sol_nova_hasta=89 (de ahí arriba, el sol arcoíris)
  *             luna_roja_nivel=50 · sol_nova_nivel=80 (para jugar la misión) · por_nivel=0 (1 = el prototipo: ícono por
  *             rango de nivel a cualquiera, luna_roja_desde/hasta, sol_nova_desde)
  *             luna_roja_escala=110 · sol_nova_escala=140 · mover_x=-3 · mover_y=-3
  *             luna_roja_cuadros=9 · luna_roja_ms=140 · sol_nova_cuadros=9 · sol_nova_ms=200 · pak_guion=rnr_script_licencias.pak
  *             pd_mision=1 (la PD de TODAS las misiones: 1 Valofe · 0 original · -1 no se toca)
+ *             propio_en= (★ 07-dic: llamadores de 0x413B20 que pintan el ícono PROPIO, en hex, los del log «ícono sin dueño»)
  */
 #define LICV(x) (g_lic_base + ((DWORD)(x) - 0x400000))
 #define LIC_TC __attribute__((thiscall))
 #define LIC_LADO 64
 #define LIC_POR_FILA 8
 #define LIC_MAX 600
-#define LIC_LR 1                         /* bits de FFEE */
+#define LIC_LR 1                         /* bits de la tabla */
 #define LIC_SN 2
+#define LIC_BIT_LR 0x08                  /* los de la licencia nativa (rel6 del FF0C / FF40) */
+#define LIC_BIT_SN 0x10
 #define LIC_MASK_LR 0x0F05
 #define LIC_MASK_SN 0x0F06
 
@@ -71,12 +79,18 @@ static int   g_lic_estado = 0;          /* 0 sin cargar · 1 lista · -1 no se u
 static int   g_lic_por_nivel = 0, g_lic_lr_desde = 50, g_lic_lr_hasta = 59, g_lic_sn_desde = 80, g_lic_sn_hasta = 89;
 static int   g_lic_lr_n = 9, g_lic_lr_ms = 140, g_lic_sn_n = 9, g_lic_sn_ms = 200;
 static int   g_lic_lr_esc = 110, g_lic_sn_esc = 140, g_lic_mx = -3, g_lic_my = -3; /* % del original (cada una) y corrimiento en px */
-static int   g_lic_lr_nivel = 50, g_lic_sn_nivel = 80, g_lic_refresco = 120, g_lic_misiones = 1;
+static int   g_lic_lr_nivel = 50, g_lic_sn_nivel = 80, g_lic_misiones = 1;
 static long  g_lic_dibujos = 0;
+/* ★ 07-dic: los llamadores de 0x413B20 que dibujan el ícono PROPIO (el vestíbulo no dice de quién es): [licencias]
+ *   propio_en=0x5ADD71,... (la dirección del CALL + 5, como sale en el log «ícono sin dueño»). */
+static DWORD g_lic_propio_en[8];
+static int   g_lic_npropio = 0;
+static DWORD g_lic_sin_dueno[24];
+static int   g_lic_nsin = 0;
 
-static LIC_TIT g_lic_tab[2][LIC_MAX];   /* nick -> bits, dos tablas: el hilo llena la que no se usa y publica el índice */
-static int     g_lic_ntab[2] = { 0, 0 };
-static volatile LONG g_lic_act = 0;
+static LIC_TIT g_lic_tab[LIC_MAX];      /* apodo -> bits: la llenan los FF0C (hilo del juego, el mismo que dibuja) */
+static int     g_lic_ntab = 0, g_lic_vistos = 0;
+
 static BYTE   *volatile g_lic_obj = NULL;   /* el objeto del jugador cuyo slot / panel se está dibujando */
 static BYTE   *volatile g_lic_fila = NULL;  /* EDI de 0x5980F0 (lo escribe el stub) */
 static BYTE   *g_lic_stub = NULL;
@@ -89,16 +103,49 @@ static int     g_lic_pd_mision = 1;         /* 1 = PD Valofe · 0 = la original 
 static int lic_bits_de(const char *nick)
 {
     if (!nick || !nick[0]) return 0;
-    int t = (int)g_lic_act;
-    for (int i = 0; i < g_lic_ntab[t]; i++)
-        if (!lstrcmpA(g_lic_tab[t][i].nick, nick)) return g_lic_tab[t][i].bits;
+    if (g_mn_lic_propias >= 0) {                               /* ★ 07-dic: uno mismo, por el FFFC */
+        BYTE *u = *(BYTE **)LICV(0x9314E0);
+        if (u && fl_leible(u + 0x1A8, 26) && !lstrcmpA((const char *)(u + 0x1A8), nick)) return g_mn_lic_propias;
+    }
+    for (int i = 0; i < g_lic_ntab; i++)
+        if (!lstrcmpA(g_lic_tab[i].nick, nick)) return g_lic_tab[i].bits;
     return 0;
 }
 
-static const char *lic_nick_propio(void)
+/* un apodo legible: 1..24 bytes imprimibles y el cero */
+static int lic_apodo_ok(const char *s)
 {
-    BYTE *u = *(BYTE **)LICV(0x9314E0);
-    return (u && fl_leible(u + 0x1A8, 16)) ? (const char *)(u + 0x1A8) : NULL;
+    if (!s || !fl_leible((void *)s, 26)) return 0;
+    int n = 0;
+    while (n < 25 && s[n]) {
+        if ((BYTE)s[n] < 0x20) return 0;
+        n++;
+    }
+    return n > 0 && n < 25;
+}
+
+/* ★ 07-dic: lo llaman los stubs de 0x5E8914 / 0x44DC47 antes de 0x484A40 (cdecl; el stub guarda ecx) */
+static const char *const g_lic_donde[4] = { "FF0C 0x5E8914", "act. 0x44DC47", "perfil 0x5EF8D7", "perfil 0x5F022D" };
+static void __cdecl lic_anotar(DWORD rel6, const char *nick, DWORD de_donde)
+{
+    if (!lic_apodo_ok(nick)) {
+        static int malos = 0;
+        if (malos++ < 4) apuntar("  [licencias] ⚠ %s: el apodo no se lee (rel6=%X): ¿offset?", g_lic_donde[de_donde & 3], rel6);
+        return;
+    }
+    BYTE bits = (BYTE)(((rel6 & LIC_BIT_LR) ? LIC_LR : 0) | ((rel6 & LIC_BIT_SN) ? LIC_SN : 0));
+    if (g_lic_vistos < 12) {
+        g_lic_vistos++;
+        apuntar("  [licencias] %s: «%s» rel6=%X -> %s%s", g_lic_donde[de_donde & 3], nick, rel6,
+                (bits & LIC_LR) ? "Luna Roja " : "", (bits & LIC_SN) ? "Sol Nova" : (bits ? "" : "nada"));
+    }
+    for (int i = 0; i < g_lic_ntab; i++)
+        if (!lstrcmpA(g_lic_tab[i].nick, nick)) { g_lic_tab[i].bits = bits; return; }
+    if (!bits) return;                                         /* sólo se guardan los que tienen algo */
+    if (g_lic_ntab >= LIC_MAX) g_lic_ntab = 0;                 /* llena: se recicla desde el principio */
+    lstrcpynA(g_lic_tab[g_lic_ntab].nick, nick, sizeof(g_lic_tab[0].nick));
+    g_lic_tab[g_lic_ntab].bits = bits;
+    g_lic_ntab++;
 }
 
 /* ── 2 · el dibujo ────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -139,6 +186,25 @@ static void __fastcall lic_icono(BYTE *self, void *edx, int x, int y, int nivel,
     int cod = codigo & 0xFF, primero = -1, cuantos = 0, ms = 100, orig = 0, esc = 100;
     (void)edx;
     const char *nick = lic_dueno();
+    if (!nick) {
+        /* la pila de 0x413B20: [ret 0x413B47][x y nivel código z][edi esi ebp ebx][ret del llamador] */
+        DWORD *p = (DWORD *)&x;
+        if (p[-1] == (DWORD)LICV(0x413B47) && fl_leible(p, 0x28)) {
+            DWORD quien = p[9] - ((DWORD)g_lic_base - 0x400000);
+            int k = 0;
+            while (k < g_lic_nsin && g_lic_sin_dueno[k] != quien) k++;
+            if (k == g_lic_nsin && g_lic_nsin < 24) {
+                g_lic_sin_dueno[g_lic_nsin++] = quien;
+                apuntar("  [licencias] ícono sin dueño: llamador 0x%X (nv %d, código %d)", quien, nivel, cod);
+            }
+            for (k = 0; k < g_lic_npropio; k++)
+                if (g_lic_propio_en[k] == quien) {
+                    BYTE *u = *(BYTE **)LICV(0x9314E0);
+                    if (u && fl_leible(u + 0x1A8, 26)) nick = (const char *)(u + 0x1A8);
+                    break;
+                }
+        }
+    }
     if (g_lic_por_nivel) {
         if (cod == 5 && nivel >= g_lic_lr_desde && nivel <= g_lic_lr_hasta) orig = 1;
         else if (cod == 7 && nivel >= g_lic_sn_desde && nivel <= g_lic_sn_hasta) orig = 2;
@@ -219,7 +285,7 @@ static void lic_estado_tarjetas(BYTE *jugador)
     if (!jugador || !fl_leible(jugador, 0x1D0)) return;
     int nivel = (int)(((F_LIC_JUG)LICV(0x4852A0))(jugador) & 0xFF);
     int cod = (int)(((F_LIC_JUG)LICV(0x4863C0))(jugador) & 0xFF);
-    int b = lic_bits_de((const char *)(jugador + 0x1A8));
+    int b = lic_bits_de((const char *)(jugador + 0x1A8));            /* ★ 07-dic: la propia sale del FFFC */
     BYTE *r = lic_registro(jugador, LIC_MASK_LR);
     if (r) {
         BYTE st = r[3] & ~3;
@@ -272,75 +338,19 @@ static void __fastcall lic_armar(void *jugador, void *edx)
     ((F_MN_ARMAR)g_lic_armar_orig)(jugador, NULL);                 /* las de fábrica (y la nº 20, si está) */
     lic_montar_guion();
     int n = lic_agregar((BYTE *)jugador);
-    apuntar("  [licencias] lista de misiones: +%d (Luna Roja 0x%X, Sol Nova 0x%X)", n, LIC_MASK_LR, LIC_MASK_SN);
+    apuntar("  [licencias] lista de misiones: +%d (Luna Roja 0x%X, Sol Nova 0x%X) · propias (FFFC) = %d", n, LIC_MASK_LR,
+            LIC_MASK_SN, g_mn_lic_propias);
 }
 
-/* ── 1 · el hilo: FFEE al entrar, al entrar a una sala y cada refresco_s ────────────────────────────────────────────────────────────── */
-static int lic_pedir_tabla(DWORD usn, unsigned long long vc)
-{
-    BYTE c[12], r[2048];
-    *(DWORD *)c = usn;
-    *(unsigned long long *)(c + 4) = vc;
-    int n = sp_pedir(0xEE, c, 12, r, sizeof(r));
-    if (n < 3 || r[0] != 0) return -1;
-    int total = r[1] | r[2] << 8, k = 3;
-    int t = 1 - (int)g_lic_act, m = 0;
-    for (int i = 0; i < total && k + 2 <= n && m < LIC_MAX; i++) {
-        int bits = r[k], largo = r[k + 1];
-        k += 2;
-        if (k + largo > n) break;
-        if (largo > 0 && largo < (int)sizeof(g_lic_tab[0][0].nick)) {
-            CopyMemory(g_lic_tab[t][m].nick, r + k, largo);
-            g_lic_tab[t][m].nick[largo] = 0;
-            g_lic_tab[t][m].bits = (BYTE)bits;
-            m++;
-        }
-        k += largo;
-    }
-    g_lic_ntab[t] = m;
-    InterlockedExchange(&g_lic_act, t);
-    return m;
-}
-
-static DWORD WINAPI lic_hilo(LPVOID nada)
+/* ── las tarjetas: un hilo que sólo MIRA la memoria (sin red) y acomoda «hecha» / «se puede» cada 2 s ─────────── */
+static DWORD WINAPI lic_hilo_tarjetas(LPVOID nada)
 {
     (void)nada;
-    int ultimo = -2, falla = 0;
-    DWORD t_pedido = 0;                                   /* GetTickCount del último FFEE (0 = nunca) */
-    BYTE *sala_vista = NULL;
     for (;;) {
-        Sleep(1000);
-        /* ★ 06-dic: se pide al ENTRAR o SALIR de una sala (mín. 10 s entre pedidos: al salir de la misión ya se ve el
-         *   ícono ganado) o cada refresco_s; si no, a esperar */
-        BYTE *sala = *(BYTE **)LICV(0x9314C0);
-        DWORD ahora = GetTickCount();
-        int sala_nueva = sala != sala_vista;
-        sala_vista = sala;
-        if (t_pedido && !(sala_nueva && ahora - t_pedido >= 10000u) && ahora - t_pedido < (DWORD)g_lic_refresco * 1000u)
-            continue;
+        Sleep(2000);
         BYTE *u = *(BYTE **)LICV(0x9314E0);
         if (!u || !fl_leible(u, 0x1D0)) continue;
-        DWORD usn = *(DWORD *)(u + 0x7C);
-        unsigned long long vc = *(unsigned long long *)(u + 0x1C8);
-        if (!usn || !vc) continue;
-        if (!sp_send && !sp_red_cargar()) { apuntar("  [licencias] ⛔ sin red: nadie tendrá el ícono nuevo"); return 0; }
-        if (!g_sp_ip[0]) sp_linea_de_comandos();
-        if (!g_sp_ip[0]) { apuntar("  [licencias] ⛔ no sé cuál es el server: nadie tendrá el ícono nuevo"); return 0; }
-        int m = lic_pedir_tabla(usn, vc);
-        t_pedido = GetTickCount();
-        if (!t_pedido) t_pedido = 1;
-        if (m < 0) {
-            if (falla++ < 3) apuntar("  [licencias] ⚠ FFEE sin respuesta buena: reintento en 10 s");
-            t_pedido -= (DWORD)(g_lic_refresco - 10) * 1000u;        /* el próximo, a los 10 s (no a los refresco_s) */
-            if (!t_pedido) t_pedido = 1;
-            continue;
-        }
-        if (m != ultimo) {
-            const char *yo = lic_nick_propio();
-            apuntar("  [licencias] FFEE: %d con Luna Roja / Sol Nova · yo «%s» = %d", m, yo ? yo : "?", lic_bits_de(yo));
-            ultimo = m;
-        }
-        if (g_lic_misiones) lic_estado_tarjetas(u);
+        lic_estado_tarjetas(u);
     }
 }
 
@@ -469,9 +479,21 @@ static void licencias_iniciar(void)
     }
     g_lic_base = (BYTE *)GetModuleHandleA(NULL);
     g_lic_por_nivel = GetPrivateProfileIntA("licencias", "por_nivel", 0, ini);
+    {
+        char lista[200], *s = lista;
+        GetPrivateProfileStringA("licencias", "propio_en", "", lista, sizeof(lista), ini);
+        while (*s && g_lic_npropio < 8) {
+            while (*s == ' ' || *s == ',') s++;
+            if (!*s) break;
+            char *fin;
+            DWORD v = strtoul(s, &fin, 16);
+            if (fin == s) break;
+            if (v) g_lic_propio_en[g_lic_npropio++] = v;
+            s = fin;
+        }
+    }
     g_lic_misiones = GetPrivateProfileIntA("licencias", "misiones", 1, ini);
     g_lic_pd_mision = GetPrivateProfileIntA("licencias", "pd_mision", 1, ini);
-    g_lic_refresco = GetPrivateProfileIntA("licencias", "refresco_s", 120, ini);
     g_lic_lr_nivel = GetPrivateProfileIntA("licencias", "luna_roja_nivel", 50, ini);
     g_lic_sn_nivel = GetPrivateProfileIntA("licencias", "sol_nova_nivel", 80, ini);
     g_lic_lr_desde = GetPrivateProfileIntA("licencias", "luna_roja_desde", 50, ini);
@@ -486,7 +508,6 @@ static void licencias_iniciar(void)
     g_lic_sn_esc = GetPrivateProfileIntA("licencias", "sol_nova_escala", 140, ini);
     g_lic_mx = GetPrivateProfileIntA("licencias", "mover_x", -3, ini);
     g_lic_my = GetPrivateProfileIntA("licencias", "mover_y", -3, ini);
-    if (g_lic_refresco < 5) g_lic_refresco = 5;
     if (g_lic_lr_esc < 50 || g_lic_lr_esc > 300) g_lic_lr_esc = 110;
     if (g_lic_sn_esc < 50 || g_lic_sn_esc > 300) g_lic_sn_esc = 140;
     if (g_lic_lr_n < 1 || g_lic_sn_n < 1 || g_lic_lr_n + g_lic_sn_n > 32) {
@@ -513,16 +534,40 @@ static void licencias_iniciar(void)
             FlushInstructionCache(GetCurrentProcess(), g_lic_stub, 16);
             if (lic_pisar_call(0x598E82, 0x413B20, g_lic_stub, "la fila de 6")) quien |= 4;
         }
+        /* ★ 07-dic: quién la tiene = los bits 0x08/0x10 del rel6, en las dos llamadas a 0x484A40 que saben de quién es.
+         *   stub: push ecx · lea eax,[apodo] · push de_donde · push eax · push [rel6] · call lic_anotar · add esp,0xC ·
+         *         pop ecx · jmp 0x484A40   (al entrar: [esp+4] rel4, [esp+8] exp, [esp+0xC] rel6) */
+        static const DWORD llam[4] = { 0x5E8914, 0x44DC47, 0x5EF8D7, 0x5F022D };
+        static const char *const que[4] = { "el FF0C", "la actualización por apodo", "el perfil (FF40)", "el perfil (FF40 bis)" };
+        for (int k = 0; k < 4; k++) {
+            BYTE *s = (BYTE *)VirtualAlloc(NULL, 48, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+            if (!s) break;
+            BYTE *q = s;
+            *q++ = 0x51;                                                                    /* push ecx                 rel6 en [esp+0x10] */
+            if (k == 1) { *q++ = 0x8D; *q++ = 0x87; *(DWORD *)q = 0x1FC8; q += 4; }              /* lea eax,[edi+0x1FC8] */
+            else { *q++ = 0x8D; *q++ = 0x84; *q++ = 0x24; *(DWORD *)q = (k == 0 ? 0x164 : 0x118) + 0x14; q += 4; }
+                                                                                            /* lea eax,[esp+X+0x14] = [esp+X] del llamador (X: FF0C 0x164, perfil 0x118) */
+            *q++ = 0x6A; *q++ = (BYTE)k;                                                    /* push de_donde (arg 3)    rel6 en [esp+0x14] */
+            *q++ = 0x50;                                                                    /* push eax = apodo (arg 2) rel6 en [esp+0x18] */
+            *q++ = 0xFF; *q++ = 0x74; *q++ = 0x24; *q++ = 0x18;                             /* push [esp+0x18] = rel6 (arg 1) */
+            *q++ = 0xE8; *(int *)q = (int)((DWORD)lic_anotar - ((DWORD)q + 4)); q += 4;     /* call lic_anotar */
+            *q++ = 0x83; *q++ = 0xC4; *q++ = 0x0C;                                          /* add esp,0xC */
+            *q++ = 0x59;                                                                    /* pop ecx */
+            *q++ = 0xE9; *(int *)q = (int)((DWORD)LICV(0x484A40) - ((DWORD)q + 4)); q += 4; /* jmp 0x484A40 */
+            FlushInstructionCache(GetCurrentProcess(), s, 48);
+            if (lic_pisar_call(llam[k], 0x484A40, s, que[k])) quien |= 8 << k;
+        }
     }
     if (g_lic_misiones) lic_misiones_iniciar(ini);
     lic_pd_mision_iniciar();
     if (g_lic_misiones) lic_retrato_iniciar();
-    if (!g_lic_por_nivel) {
-        HANDLE h = CreateThread(NULL, 0, lic_hilo, NULL, 0, NULL);
+    if (g_lic_misiones && !g_lic_por_nivel) {
+        HANDLE h = CreateThread(NULL, 0, lic_hilo_tarjetas, NULL, 0, NULL);
         if (h) CloseHandle(h);
     }
-    apuntar("  [licencias] ok: %s · dueños: slot %s, panel %s, fila %s · Luna Roja %d cuadros/%d ms · Sol Nova %d cuadros/%d ms (hasta nv %d)",
+    apuntar("  [licencias] ok: %s · quién la tiene: FF0C %s, por apodo %s, perfil %s/%s · dueños: slot %s, panel %s, fila %s · Luna Roja %d cuadros/%d ms · Sol Nova %d cuadros/%d ms (hasta nv %d)",
             g_lic_por_nivel ? "POR NIVEL (prototipo)" : "las que se ganan con misión",
+            (quien & 8) ? "sí" : "NO", (quien & 16) ? "sí" : "NO", (quien & 32) ? "sí" : "NO", (quien & 64) ? "sí" : "NO",
             (quien & 1) ? "sí" : "NO", (quien & 2) ? "sí" : "NO", (quien & 4) ? "sí" : "NO",
             g_lic_lr_n, g_lic_lr_ms, g_lic_sn_n, g_lic_sn_ms, g_lic_sn_hasta);
 }

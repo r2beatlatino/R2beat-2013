@@ -59,6 +59,19 @@ def char_para_banda(usn):
     """
     return db_get_char(usn) or dict(CUENTA_NUEVA)
 
+def bits_licencias_nuevas(char):
+    """★ 07-dic: 0x08 (Luna Roja) | 0x10 (Sol Nova) según las máscaras ganadas del personaje (`LICENCIAS_BITS`).
+    Van pegados a la licencia nativa (0/1/3/7) en el `rel6` del FF0C: `0x484A40` sólo mira los bits 1/2/4.
+    ⛔ NO en `+0x664` (@19 del MyRecord / F del login / FF111): `0x486E90` decide el canal con ese valor."""
+    from .ajustes import LICENCIAS_BITS                                    # noqa: PLC0415
+    hechas = {int(m) for m in ((char or {}).get("misiones_mascaras") or [])}
+    b = 0
+    for m, bit in LICENCIAS_BITS.items():
+        if m in hechas:
+            b |= bit
+    return b
+
+
 def nibbles_a_campoE(n):
     """[n0,n1,n2] -> el u16 del campo E del RESP-1."""
     return (n[0] & 0xF) | ((n[1] & 0xF) << 4) | ((n[2] & 0xF) << 8)
