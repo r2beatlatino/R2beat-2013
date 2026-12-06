@@ -182,6 +182,11 @@ def h_00_ff03(st, cmd, data):
         horario_bonus.al_entrar(st)
     except Exception as _e_hb:                                       # noqa: BLE001
         log("LOBBY", f"  ⚠ horario bonus al entrar: {_e_hb!r}")
+    try:                                                             # ★ 05-dic: Bono Soplón / Bono Sapo andando
+        from . import bonos_azar
+        bonos_azar.al_entrar(st)
+    except Exception as _e_ba:                                       # noqa: BLE001
+        log("LOBBY", f"  ⚠ bonos al azar al entrar: {_e_ba!r}")
 
 
 

@@ -1193,6 +1193,12 @@ def h_21_ff28(st, cmd, data):
     #   va después del bono de sala.
     aplicar_bono_de_mascota(_todos)
     aplicar_rates_de_evento(_todos, _rid28)
+    # ★ 05-dic: el «Bono Soplón» / «Bono Sapo» (`bonos_azar.py`): DESPUÉS del x2, que no lo dobla.
+    try:
+        from . import bonos_azar as _ba28
+        _ba28.repartir(_todos)
+    except Exception as _e_ba:                                       # noqa: BLE001
+        log("LOBBY", f"  ⚠ bonos al azar: {_e_ba!r}")
     # ★ EL PUESTO 7 ES "NO LLEGÓ" (medido: en los 13 carteles del referente, las filas con puesto 7
     #   traen `frame = 0xFFFFFFFF`). Los que llegaron van 1..6.
     # ★★★★★ LOS PUNTOS DE RANKING SON DOS ESCALERAS DISTINTAS (2026-09-05, de dos capturas del
@@ -2113,22 +2119,36 @@ def renglon_bonus_time(fila, mision=False):
     «Bono Duplicar» del propio cliente (`bonus.xml`: 7 = columna EXP, 8 = columna RCoin, Image 0 frame 81).
     ⚠ SÓLO ES DIBUJO: la fila ya trae el x2 adentro (`aplicar_rates_de_evento`) y el cobro paga la fila
       como siempre; los tipos 7 y 8 no los suma ningún cobro ⇒ el saldo no cambia, se paga una vez.
-    ⚠ Un renglón en 0 deja un «+0» colgado: va sólo lo que suma. Con un rate < 1 no hay renglón."""
-    from .ajustes import BONUS_TIME_RENGLON, BONUS_TIME_TIPO_EXP, BONUS_TIME_TIPO_RCOIN
+    ⚠ Un renglón en 0 deja un «+0» colgado: va sólo lo que suma. Con un rate < 1 no hay renglón.
+    ★ 05-dic, anonimo03 (con dos GIF): «bonus Time: cuando se habilitan los 2 exp y rcoin. expx2: cuando solo se
+      habilita el x2 de exp  rcoin: cuando solo esta habilitada el x2 de rcoin». ⇒ con los DOS x2, 7/8 («BONUS TIME»);
+      con sólo el de EXP, `BONUS_TIME_TIPO_SOLO_EXP` (cartel «EXP x2»); con sólo el de RCoin, `BONUS_TIME_TIPO_SOLO_RCOIN`
+      (cartel «RCOIN»). Lo decide el RATE (`bonus_ev["ambos"]`), no lo que salió en la fila: en la misión, con los dos
+      x2, la columna de EXP sigue diciendo «BONUS TIME» aunque no haya renglón de RCoin."""
+    from .ajustes import (BONUS_TIME_RENGLON, BONUS_TIME_TIPO_EXP, BONUS_TIME_TIPO_RCOIN,
+                          BONUS_TIME_TIPO_SOLO_EXP, BONUS_TIME_TIPO_SOLO_RCOIN)
+    from .bonos_azar import renglones as _azar
     xp, rc = int(fila.get("exp") or 0), int(fila.get("coin") or 0)
     ev = fila.get("bonus_ev") or {}
+    resta, azar = _azar(fila)                 # ★ 05-dic: «Bono Soplón» / «Bono Sapo», su propio renglón (siempre)
+    xp -= resta
     if not BONUS_TIME_RENGLON or fila.get("fallo"):
-        return xp, rc, []
+        return xp, rc, azar
+    ambos = bool(ev.get("ambos"))
+    t_exp = BONUS_TIME_TIPO_EXP if ambos else BONUS_TIME_TIPO_SOLO_EXP
+    t_rc = BONUS_TIME_TIPO_RCOIN if ambos else BONUS_TIME_TIPO_SOLO_RCOIN
+    if ev.get("especial_tipos"):              # ★ 05-dic: el Bono Navidad (o el evento por fecha que sea), su GIF
+        t_exp, t_rc = ev["especial_tipos"]
     renglones = []
     de_mas = max(0, int(ev.get("exp") or 0))
     if de_mas:
         xp -= de_mas
-        renglones.append((BONUS_TIME_TIPO_EXP, min(de_mas, 0xFFFF)))
+        renglones.append((t_exp, min(de_mas, 0xFFFF)))
     de_mas = 0 if mision else max(0, int(ev.get("coin") or 0))
     if de_mas:
         rc -= de_mas
-        renglones.append((BONUS_TIME_TIPO_RCOIN, min(de_mas, 0xFFFF)))
-    return xp, rc, renglones
+        renglones.append((t_rc, min(de_mas, 0xFFFF)))
+    return xp, rc, renglones + azar
 
 
 def aplicar_rates_de_evento(filas, rid=None):
@@ -2154,6 +2174,7 @@ def aplicar_rates_de_evento(filas, rid=None):
             _antes = int(r.get("exp") or 0)
             r["exp"] = max(0, int(_antes * rexp))
             r.setdefault("bonus_ev", {})["exp"] = r["exp"] - _antes   # ★ 05-dic: lo DE MÁS, para la línea del chat
+            r["bonus_ev"]["x_exp"] = rexp                                  # (y de qué evento: `horario_bonus.nombre`)
         log("LOBBY", f"  🎉 RATE: exp x{rexp:g}  (server x{rate_de('exp'):g}"
                      f" · sala x{rate_sala_de(rid, 'exp'):g})")
     rcoin = rate_efectivo("coin", rid)
@@ -2169,8 +2190,23 @@ def aplicar_rates_de_evento(filas, rid=None):
             _antes = int(r.get("coin") or 0)
             r["coin"] = max(0, int(total * rcoin) - FF28_BASECOIN)
             r.setdefault("bonus_ev", {})["coin"] = r["coin"] - _antes   # ★ 05-dic: lo DE MÁS
+            r["bonus_ev"]["x_coin"] = rcoin
         log("LOBBY", f"  🎉 RATE: monedas x{rcoin:g}  (server x{rate_de('coin'):g}"
                      f" · sala x{rate_sala_de(rid, 'coin'):g})")
+    if rexp > 1.0 and rcoin > 1.0:            # ★ 05-dic: los dos x2 ⇒ el cartel «BONUS TIME» (ver `renglon_bonus_time`)
+        for r in filas:
+            r.setdefault("bonus_ev", {})["ambos"] = True
+    if rexp > 1.0 or rcoin > 1.0:             # ★ 05-dic: un evento POR FECHA (el Bono Navidad): su nombre y su renglón
+        try:
+            from .horario_bonus import especial_vigente
+            _esp = especial_vigente()
+        except Exception:                                                  # noqa: BLE001
+            _esp = None
+        if _esp:
+            for r in filas:
+                ev = r.setdefault("bonus_ev", {})
+                ev["especial"] = _esp["nombre"]
+                ev["especial_tipos"] = (int(_esp["tipo_exp"]), int(_esp["tipo_rcoin"]))
     return filas
 
 

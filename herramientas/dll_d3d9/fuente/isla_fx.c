@@ -1836,6 +1836,10 @@ static void fx_samp_sacar(void *dev)
 }
 
 /* ── la carga de texturas: el trampolín de 0x641620 ─────────────────────────────────────────────────────── */
+/* ★ 05-dic: el gancho lo COMPARTE carteles_anim.c (los carteles del resultado animados): si isla_fx está apagado lo
+ *   pone él, y entonces lo de la isla no corre (g_fx_usa_carga = 0). */
+static void ca_textura_cargada(BYTE *obj);
+static int g_fx_usa_carga = 0;
 static void fx_textura_cargada(BYTE *obj)
 {
     if (!obj || IsBadReadPtr(obj, 0x48)) return;
@@ -1920,7 +1924,10 @@ static char __fastcall fx_cargar(void *obj, void *edx, void *nombre, void *mem)
 {
     (void)edx;
     char r = g_fx_cargar_real(obj, NULL, nombre, mem);
-    if (r) fx_textura_cargada((BYTE *)obj);
+    if (r) {
+        if (g_fx_usa_carga) fx_textura_cargada((BYTE *)obj);
+        ca_textura_cargada((BYTE *)obj);
+    }
     return r;
 }
 
@@ -1930,6 +1937,7 @@ static int fx_enganchar_carga(void)
 {
     static const BYTE e_entrada[13] = { 0x6A, 0xFF, 0x68, 0xF6, 0xC7, 0x86, 0x00, 0x64, 0xA1, 0x00, 0x00, 0x00, 0x00 };
     static const BYTE e_ret[3] = { 0xC2, 0x08, 0x00 };
+    if (g_fx_cargar_real) return 1;                                /* ★ 05-dic: ya está (lo puso el otro módulo) */
     g_fx_trampolin_intentos++;
     BYTE *base = (BYTE *)GetModuleHandleA(NULL);
     BYTE *f = base + (FX_VA_CARGAR - 0x400000), *ret = base + (FX_VA_CARGAR_RET - 0x400000);
@@ -5072,7 +5080,8 @@ static void isla_fx_iniciar(void)
             g_fx_nluz, g_fx_brillo ? "" : ", sin brillo",
             (int)g_fx_cercano, g_fx_cercano > 0.0f ? "" : " (apagado: queda el del juego)");
     if (g_fx_activo) fx_ocultar_leer(ini);                     /* ★ 21-nov: antes de que se carguen las texturas */
-    if (!fx_enganchar_carga()) { g_fx_activo = 0; g_fx_sonda = 0; return; }
+    g_fx_usa_carga = 1;
+    if (!fx_enganchar_carga()) { g_fx_usa_carga = 0; g_fx_activo = 0; g_fx_sonda = 0; return; }
     /* ★ turno 5 · las campanillas: la textura del trineo tiene que estar en el perfil (si no, no se sabe cuándo aparece) */
     if (g_fx_camp && g_fx_activo && g_fx_perfil_ok) {
         char tx[FX_LARGO_NOM * 2], base[FX_LARGO_NOM];

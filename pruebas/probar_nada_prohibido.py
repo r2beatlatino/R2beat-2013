@@ -12,7 +12,8 @@ Revisa los archivos que sigue git (o, sin git, todos). Lo prohibido (ver CONTRIB
     las conocidas del juego, un hash de contraseña.
 Las excepciones binarias son nuestra `exe/d3d9.dll` (el fuente está en herramientas/dll_d3d9/) y la imagen de la
 pantalla del antitrampa, `exe/antitrampa_pantalla.bmp` (hecha por nosotros, no es del juego). ★ 28-nov: y las piedras
-de Ñ2Hock, sólo PNG sueltos en `exe/n2hock_piedras/` (lo decidió anonimo03).
+de Ñ2Hock, sólo PNG sueltos en `exe/n2hock_piedras/` (lo decidió anonimo03). ★ 05-dic: y el pak de los carteles
+de bonus, `exe/rnr_ui_lt_bonus_time.pak` (anonimo03: «súbelo al repo»), sólo ese.
 
 ★ Con su revés: antes de mirar el repo se comprueba que el detector SÍ caza cada cosa prohibida.
 """
@@ -25,7 +26,8 @@ import tempfile
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 BINARIOS_PERMITIDOS = {"exe/d3d9.dll", "despliegue/ejemplo.env",   # (el .env de ejemplo, sin claves)
-                       "exe/antitrampa_pantalla.bmp"}             # ★ 18-nov: la pantalla del antitrampa, hecha por nosotros (se pidió que el bmp entre)
+                       "exe/antitrampa_pantalla.bmp",             # ★ 18-nov: la pantalla del antitrampa, hecha por nosotros (se pidió que el bmp entre)
+                       "exe/rnr_ui_lt_bonus_time.pak"}            # ★ 05-dic: el pak de los carteles de bonus (anonimo03: «súbelo al repo»)
 #   ★ 28-nov (anonimo03 lo decidió: «agrégalos»): las piedras de Ñ2Hock, sólo PNG y sólo en esa carpeta
 #   ★ 28-nov: y los ejemplos del botón del booster (PNG o GIF, una carpeta por tipo: Boton, Marcos, Aura, Tenir)
 CARPETAS_PERMITIDAS = (("exe/n2hock_piedras/", (".png",), 0),
@@ -112,7 +114,9 @@ def main():
              # ★ 28-nov: la excepción de las piedras es SÓLO para PNG sueltos en exe/n2hock_piedras/
              "exe/otra/x.png": "x", "exe/n2hock_piedras/x.tga": "x", "exe/n2hock_piedras/sub/x.png": "x",
              "exe/n2hock_booster/x.png": "x", "exe/n2hock_booster/ejemplos/Aura/x.bmp": "x",
-             "exe/n2hock_booster/ejemplos/Aura/sub/x.gif": "x"}
+             "exe/n2hock_booster/ejemplos/Aura/sub/x.gif": "x",
+             # ★ 05-dic: la excepción del pak de bonus es SÓLO ese archivo
+             "exe/rnr_ui_lt_otro.pak": "x"}
     with tempfile.TemporaryDirectory() as tmp:
         for rel, contenido in casos.items():
             p = os.path.join(tmp, *rel.split("/"))

@@ -12,9 +12,11 @@ r"""probar_horario_bonus — el «Bonus Time» semanal (`servidor/horario_bonus.
     §9 el aviso al EMPEZAR (05-dic): cartel de sistema del server + línea en color, «hasta las…», y al que entra con el x2 andando
                                                                  ⟲ al terminar, sin cartel · ⟲ al entrar sin x2, nada
     §11 el recordatorio cada 10 minutos mientras dura el x2 («¡Seguimos en evento x2!…»)
-    §12 el renglón «Bonus Time» del cartel (columna normal + «Bono Duplicar» con lo del x2; el saldo igual)
+    §12 el renglón «Bonus Time» del cartel (columna normal + el cartel del x2: BONUS TIME / EXP x2 / RCOIN; el saldo igual)
     §10 «.bonus» (ahora / el próximo / hoy), la línea «Bonus Time: +… de más» y la EXP de CÍRCULO por ronda ganada
         (1.º 2.000 · 2.º 1.000 · 3.º 500 · equipo ganador 2.000 · x2 en el Bonus Time · el tope del nivel)
+    §13 cada evento con su aviso: «Bonus Time» (los dos) · «Evento EXP x2» · «Evento RCoin x2» · el «En 10 minutos…» UNA vez
+    §14 el Bono Navidad (24-dic 12:00 → 25-dic 12:00, x2.5): manda sobre el semanal, sus avisos y su renglón
     §8 la ventana: guardar (manda sobre ajustes, queda en la base y en «Acciones admin»), apagar, volver al de fábrica
 
     python pruebas/probar_horario_bonus.py
@@ -120,7 +122,7 @@ def main():
     m = H.vuelta(en(0, 19, 10))
     ok(m.get("coin") == 2.0 and ajustes.rate_de("coin") == 2.0 and ajustes.rate_de("exp") == 1.0,
        "lunes 19:10: RCoin x2 (la perilla del .rate)")
-    ok(AVISOS == ["Bonus Time: EXP normal · RCoin x2 (hasta las 21:00)"], f"y se avisa a todos, con hasta cuándo ({AVISOS})")
+    ok(AVISOS == ["Evento RCoin x2 (hasta las 21:00)"], f"y se avisa a todos, con hasta cuándo ({AVISOS})")
     AVISOS.clear()
     ok(H.vuelta(en(0, 20, 30)) == {} and not AVISOS, "revés: dentro de la misma franja no toca nada ni avisa")
     ok(H.vuelta(en(0, 20, 50)) == {} and AVISOS == ["En 10 minutos empieza el Bonus Time: EXP y RCoin x2 (de 21:00 a 23:00)"],
@@ -130,7 +132,8 @@ def main():
     ok(not AVISOS, "revés: el aviso de antes sale una sola vez")
     m = H.vuelta(en(0, 21, 0))
     ok(m == {"exp": 2.0} and ajustes.rate_de("exp") == 2.0, "lunes 21:00: se suma la EXP (sólo esa perilla se mueve)")
-    ok(AVISOS == ["Bonus Time: EXP y RCoin x2 (hasta las 23:00)"], f"«EXP y RCoin x2 (hasta las 23:00)» ({AVISOS})")
+    ok(AVISOS == ["Terminó el evento RCoin x2 · ahora: Bonus Time: EXP y RCoin x2 (hasta las 23:00)"],
+       f"se suma la EXP: «… ahora: Bonus Time: EXP y RCoin x2 (hasta las 23:00)» ({AVISOS})")
     ok(all(len(t.encode("cp1252")) < 0xFF for t in (H.texto({"exp": 1.0, "coin": 1.0}), H.texto({"exp": 2.0, "coin": 1.0}))),
        "los avisos entran en una línea de chat (cp1252, < 255)")
 
@@ -144,7 +147,7 @@ def main():
     AVISOS.clear()
     H.vuelta(en(0, 23, 0))
     ok(ajustes.rate_de("exp") == 1.0 and ajustes.rate_de("coin") == 1.0, "a las 23:00 el horario vuelve a mandar")
-    ok(AVISOS == ["Bonus Time terminó: EXP y RCoin vuelven a lo normal"], f"y avisa que terminó ({AVISOS})")
+    ok(AVISOS == ["Terminó el Bonus Time: EXP y RCoin vuelven a lo normal"], f"y avisa que terminó ({AVISOS})")
     H.vuelta(en(1, 12, 0))                                       # martes 12: RCoin x2
     ajustes.poner_rate("exp", 1.5)
     H.vuelta(en(1, 19, 0))                                       # martes 19: EXP x2, RCoin normal
@@ -238,18 +241,18 @@ def main():
     AVISOS.clear()
     CARTELES.clear()
     H.vuelta(en(0, 19, 10))
-    ok(CARTELES == ["¡Empezó el Bonus Time! RCoin x2 hasta las 21:00"], f"empieza: el cartel del server ({CARTELES})")
+    ok(CARTELES == ["¡Bono RCoin x2 activo!"], f"empieza: el cartel del server ({CARTELES})")
     CARTELES.clear()
     H.vuelta(en(0, 21, 0))
-    ok(CARTELES == ["¡Empezó el Bonus Time! EXP y RCoin x2 hasta las 23:00"], f"se suma la EXP: otro cartel ({CARTELES})")
+    ok(CARTELES == ["¡Bonus Time activo!"], f"se suma la EXP: otro cartel ({CARTELES})")
     CARTELES.clear()
     AVISOS.clear()
     H.vuelta(en(0, 23, 0))
-    ok(not CARTELES and AVISOS == ["Bonus Time terminó: EXP y RCoin vuelven a lo normal"],
+    ok(not CARTELES and AVISOS == ["Terminó el Bonus Time: EXP y RCoin vuelven a lo normal"],
        "revés: al terminar, sólo la línea del chat (sin cartel)")
     ajustes.HORARIO_BONUS_CARTEL = False
     H.vuelta(en(1, 12, 0))
-    ok(not CARTELES and AVISOS[-1].startswith("Bonus Time: EXP normal · RCoin x2"), "revés: con el cartel apagado, sólo el chat")
+    ok(not CARTELES and AVISOS[-1].startswith("Evento RCoin x2"), "revés: con el cartel apagado, sólo el chat")
     ajustes.HORARIO_BONUS_CARTEL = True
     ok(H.hasta(en(4, 19, 30)) == "00:00" and H.hasta(en(6, 23, 59)) == "00:00", "el viernes de 19 a 24: «hasta las 00:00»")
     # lo de verdad: la línea en color y el cartel por la red, a cada conectado
@@ -297,10 +300,10 @@ def main():
     H._CACHE.clear()
     lin = H.para_jugador(en(0, 21, 30))
     ok(lin[0] == "Bonus Time AHORA: EXP y RCoin x2 hasta las 23:00", f"«.bonus» en una franja: lo de ahora ({lin[0]})")
-    ok(lin[1] == "Próximo: mañana a las 12:00 (hasta las 14:00): RCoin x2", f"y el próximo ({lin[1]})")
+    ok(lin[1] == "Próximo: mañana a las 12:00 (hasta las 14:00): Evento RCoin x2", f"y el próximo ({lin[1]})")
     ok(lin[2] == "Hoy (x2): 12-14 EXP · 19-21 RCoin · 21-23 EXP y RCoin", f"y el de hoy ({lin[2]})")
     lin = H.para_jugador(en(0, 15, 0))
-    ok(lin[0] == "Ahora no hay Bonus Time." and lin[1] == "Próximo: hoy a las 19:00 (hasta las 21:00): RCoin x2",
+    ok(lin[0] == "Ahora no hay ningún evento x2." and lin[1] == "Próximo: hoy a las 19:00 (hasta las 21:00): Evento RCoin x2",
        f"«.bonus» fuera de franja: «ahora no» y el próximo de hoy ({lin[:2]})")
     lin = H.para_jugador(en(0, 20, 0))
     ok(lin[1].startswith("Próximo: hoy a las 21:00") and "EXP y RCoin x2" in lin[1],
@@ -312,7 +315,7 @@ def main():
     H.vuelta(en(6, 22, 0))
     filas = [{"exp": 1000, "coin": 100}, {"exp": 0, "coin": 0}]
     lobby_carrera.aplicar_rates_de_evento(filas)
-    ok(filas[0]["bonus_ev"] == {"exp": 1000, "coin": 100 + ajustes.FF28_BASECOIN},
+    ok(filas[0]["bonus_ev"] == {"exp": 1000, "x_exp": 2.0, "coin": 100 + ajustes.FF28_BASECOIN, "x_coin": 2.0, "ambos": True},
        f"el cobro anota lo de más ({filas[0]['bonus_ev']})")
     ok(H.linea_de_carrera(filas[0]) == f"Bonus Time: +1.000 EXP · +{100 + ajustes.FF28_BASECOIN} RCoin de más",
        f"la línea: «Bonus Time: +1.000 EXP · +… RCoin de más» ({H.linea_de_carrera(filas[0])})")
@@ -364,7 +367,7 @@ def main():
     H.vuelta(en(0, 21, 5))
     ok(len(AVISOS) == 1, "a los 5 minutos todavía nada")
     H.vuelta(en(0, 21, 10))
-    ok(AVISOS[-1] == "¡Seguimos en evento x2! EXP y RCoin x2 · faltan 1 h 50 min para que termine (23:00)",
+    ok(AVISOS[-1] == "¡Seguimos en el Bonus Time! EXP y RCoin x2 · faltan 1 h 50 min para que termine (23:00)",
        f"a los 10 minutos: «¡Seguimos en evento x2! …» ({AVISOS[-1]})")
     ok(len(CARTELES) == 1, "el recordatorio va sólo al chat (sin cartel)")
     ok(COLORES[-1] == ajustes.HORARIO_BONUS_RECORDAR_COLOR == 8 and COLORES[0] == ajustes.HORARIO_BONUS_COLOR == 1,
@@ -382,7 +385,7 @@ def main():
     reiniciar()
     H.vuelta(en(0, 19, 0))
     H.vuelta(en(0, 20, 10))
-    ok(AVISOS[-1] == "¡Seguimos en evento x2! RCoin x2 · faltan 50 min para el cambio de las 21:00",
+    ok(AVISOS[-1] == "¡Seguimos en el evento RCoin x2! · faltan 50 min para el cambio de las 21:00",
        f"si a las 21:00 no termina sino que cambia (se suma la EXP), no dice «termine» ({AVISOS[-1]})")
     H.vuelta(en(0, 23, 0))
     n = len(AVISOS)
@@ -417,7 +420,20 @@ def main():
     H.vuelta(en(0, 19, 30))                                       # sólo RCoin x2
     fila = {"exp": 773, "coin": 0}
     LC.aplicar_rates_de_evento([fila])
-    ok(LC.renglon_bonus_time(fila) == (773, 0, [(8, 400)]), "con RCoin x2 solo: sólo el renglón de RCoin")
+    ok(LC.renglon_bonus_time(fila) == (773, 0, [(51, 400)]),
+       "con RCoin x2 solo: sólo el renglón de RCoin, con el cartel «RCOIN» (51), no «BONUS TIME»")
+    reiniciar()
+    H.vuelta(en(0, 12, 0))                                        # sólo EXP x2
+    fila = {"exp": 773, "coin": 0}
+    LC.aplicar_rates_de_evento([fila])
+    ok(LC.renglon_bonus_time(fila) == (773, 0, [(126, 773)]), "con EXP x2 solo: el cartel «EXP x2» (126), no «BONUS TIME»")
+    ok(LC.renglon_bonus_time(fila, mision=True)[2] == [(126, 773)], "y en la misión, igual")
+    reiniciar()
+    H.vuelta(en(0, 22, 0))
+    fila = {"exp": 773, "coin": 0}
+    LC.aplicar_rates_de_evento([fila])
+    ok(LC.renglon_bonus_time(fila, mision=True)[2] == [(7, 773)],
+       "con los DOS x2 en la misión (sin renglón de RCoin) la EXP sigue diciendo «BONUS TIME» (7)")
     reiniciar()
     fila = {"exp": 773, "coin": 0}
     LC.aplicar_rates_de_evento([fila])
@@ -434,7 +450,79 @@ def main():
     from servidor.ajustes import CUPONES_PREMIO, BONO_DERROTA, PAREJA_BONO_TIPO_EXP, PAREJA_BONO_TIPO_RCOIN
     usados = ({t for _q, t in CUPONES_PREMIO.values()} | {t for t, _v in BONO_DERROTA.values()}
               | {PAREJA_BONO_TIPO_EXP, PAREJA_BONO_TIPO_RCOIN, ajustes.CIRCULO_BONO_TIPO_EXP})
-    ok(not usados & {7, 8}, "los tipos 7 y 8 no los cobra nadie más (sólo dibujo: no se paga dos veces)")
+    ok(not usados & {7, 8, 51, 126}, "los tipos 7, 8, 51 y 126 no los cobra nadie más (sólo dibujo: no se paga dos veces)")
+
+    print("§13 cada evento con su aviso (anonimo03: «Bonus Time» sólo con los dos) y el aviso previo UNA vez")
+    reiniciar()
+    H.vuelta(en(0, 11, 0), avisar=False)                          # lunes 11:00: nada · 12:00 EXP x2
+    AVISOS.clear()
+    for k in range(30):                                           # cada 20 s, con los decimales del reloj real
+        H.vuelta(en(0, 11, 50) + 20 * k + 0.437 * (k % 7))
+    previos = [a for a in AVISOS if a.startswith("En ")]
+    ok(previos == ["En 10 minutos empieza el evento EXP x2 (de 12:00 a 14:00)"],
+       f"el «En 10 minutos…» sale UNA vez aunque el reloj tenga decimales ({previos})")
+    reiniciar()
+    AVISOS.clear()
+    CARTELES.clear()
+    H.vuelta(en(0, 12, 0))
+    ok(AVISOS[0] == "Evento EXP x2 (hasta las 14:00)" and CARTELES == ["¡Bono EXP x2 activo!"],
+       f"EXP x2 solo: «Evento EXP x2», no «Bonus Time» ({AVISOS[0]} · {CARTELES})")
+    H.vuelta(en(0, 12, 10))
+    ok(AVISOS[-1] == "¡Seguimos en el evento EXP x2! · faltan 1 h 50 min para que termine (14:00)", f"su recordatorio ({AVISOS[-1]})")
+    AVISOS.clear()
+    H.vuelta(en(0, 14, 0))
+    ok(AVISOS == ["Terminó el evento EXP x2: EXP y RCoin vuelven a lo normal"], f"y su final ({AVISOS})")
+    ok(H.nombre({"exp": 2.0, "coin": 2.0}) == "Bonus Time" and H.nombre({"exp": 1.0, "coin": 2.0}) == "evento RCoin x2"
+       and H.nombre({"exp": 1.0, "coin": 1.0}) is None, "los tres nombres: Bonus Time · evento EXP x2 · evento RCoin x2")
+    ok(H.linea_de_carrera({"bonus_ev": {"exp": 773, "x_exp": 2.0}}) == "Evento EXP x2: +773 EXP de más",
+       "la línea al terminar la carrera también dice de qué evento")
+    reiniciar()
+
+    print("§14 el Bono Navidad: EXP y RCoin x2.5 del 24 a las 12:00 al 25 a las 12:00 (manda sobre el semanal)")
+    NAV = 17                                                      # 24-dic-2026 es jueves: LUNES + 17 días
+    ok(H.que_toca(en(NAV, 11, 59)) == {"exp": 1.0, "coin": 1.0}, "24-dic 11:59: todavía lo de siempre")
+    r = H.que_toca(en(NAV, 12, 0))
+    ok(dict(r) == {"exp": 2.5, "coin": 2.5} and r.especial and H.nombre(r) == "Bono Navidad",
+       "24-dic 12:00: EXP y RCoin x2.5, «Bono Navidad» (y no el RCoin x2 del jueves)")
+    ok(dict(H.que_toca(en(NAV + 1, 11, 59))) == {"exp": 2.5, "coin": 2.5}, "25-dic 11:59: sigue")
+    ok(H.nombre(H.que_toca(en(NAV + 1, 12, 0))) == "Bonus Time", "revés: 25-dic 12:00 vuelve el semanal (viernes: Bonus Time)")
+    ok(H.que_toca(en(NAV + 1, 12, 0)) != H.que_toca(en(NAV + 1, 11, 59)), "el reloj ve el cambio")
+    reiniciar()
+    ajustes.HORARIO_BONUS_RECORDAR_MIN = 15
+    try:
+        H.vuelta(en(NAV, 11, 0), avisar=False)
+        AVISOS.clear()
+        CARTELES.clear()
+        for k in range(30):
+            H.vuelta(en(NAV, 11, 50) + 20 * k + 0.37)
+        ok(AVISOS == ["En 10 minutos empieza el Bono Navidad: EXP y RCoin x2.5 (de 12:00 a 12:00 del 25/12)"]
+           and CARTELES == ["¡Bono Navidad en 10 minutos!"], f"10 minutos antes, una vez ({AVISOS} · {CARTELES})")
+        AVISOS.clear()
+        CARTELES.clear()
+        H.vuelta(en(NAV, 12, 0))
+        ok(AVISOS == ["Bono Navidad: EXP y RCoin x2.5 (hasta las 12:00 del 25/12)"] and CARTELES == ["¡Bono Navidad activo!"],
+           f"al empezar: «¡Bono Navidad activo!» y hasta cuándo ({AVISOS} · {CARTELES})")
+        ok(ajustes.rate_de("exp") == 2.5 and ajustes.rate_de("coin") == 2.5, "las perillas en x2.5")
+        H.vuelta(en(NAV, 12, 15))
+        ok(AVISOS[-1] == "¡Seguimos en el Bono Navidad! EXP y RCoin x2.5 · faltan 23 h 45 min para el cambio de las 12:00 del 25/12",
+           f"cada 15 minutos, cuánto falta ({AVISOS[-1]})")
+        fila = {"exp": 1000, "coin": 0}
+        from servidor import lobby_carrera as LC
+        LC.aplicar_rates_de_evento([fila])
+        xp, rc, bt = LC.renglon_bonus_time(fila)
+        ok(fila["exp"] == 2500 and (99, 1500) in bt and (100, fila["coin"] - rc) in bt and xp == 1000,
+           f"el resultado: x2.5 y su renglón «Bono Navidad» (99 EXP / 100 RCoin) ({fila} · {bt})")
+        ok(H.linea_de_carrera(fila).startswith("Bono Navidad: +1.500 EXP"), f"la línea: {H.linea_de_carrera(fila)!r}")
+        AVISOS.clear()
+        CARTELES.clear()
+        H.vuelta(en(NAV + 1, 12, 0))
+        ok(AVISOS == ["Terminó el Bono Navidad · ahora: Bonus Time: EXP y RCoin x2 (hasta las 14:00)"],
+           f"al terminar, lo dice y sigue el semanal ({AVISOS})")
+        ok(H.especial_vigente() is None, "y el resultado ya no dice Navidad")
+    finally:
+        ajustes.HORARIO_BONUS_RECORDAR_MIN = 10
+        reiniciar()
+        H._ESP_AHORA["e"] = None
 
     print("\ntodo bien" if not FALLAS else f"\n⛔ {len(FALLAS)} fallas")
     return 1 if FALLAS else 0

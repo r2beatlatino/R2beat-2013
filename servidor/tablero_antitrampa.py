@@ -248,6 +248,9 @@ class _Manejador(BaseHTTPRequestHandler):
             if url.path == "/api/horario":                         # ★ 03-dic: la pestaña «Eventos x2»
                 from . import horario_bonus
                 return self._json(200, horario_bonus.estado())
+            if url.path == "/api/bonos_azar":                      # ★ 05-dic: Bono Soplón / Bono Sapo
+                from . import bonos_azar
+                return self._json(200, bonos_azar.estado())
             if url.path == "/api/catalogo":
                 from .ajustes import ANTITRAMPA_CATEGORIAS, ANTITRAMPA_CLASIFICACION, ANTITRAMPA_REGLAS
                 return self._json(200, {"categorias": ANTITRAMPA_CATEGORIAS, "reglas": {
@@ -298,6 +301,17 @@ class _Manejador(BaseHTTPRequestHandler):
                     ok, msj = horario_bonus.guardar({k: d.get(k) for k in ("activo", "x", "dias")}, s["admin"])
             except Exception as e:                                     # noqa: BLE001
                 log("TRAMP", f"  ⚠ tablero horario: {e!r}")
+                return self._json(500, {"error": "error interno"})
+            return self._json(200 if ok else 400, {"ok": ok, "mensaje": msj})
+        if url.path == "/api/bonos_azar":                          # ★ 05-dic: guardar o volver a lo de fábrica
+            from . import bonos_azar
+            try:
+                if d.get("restablecer"):
+                    ok, msj = bonos_azar.restablecer(s["admin"])
+                else:
+                    ok, msj = bonos_azar.guardar({k: d.get(k) for k in bonos_azar.BONOS}, s["admin"])
+            except Exception as e:                                     # noqa: BLE001
+                log("TRAMP", f"  ⚠ tablero bonos al azar: {e!r}")
                 return self._json(500, {"error": "error interno"})
             return self._json(200 if ok else 400, {"ok": ok, "mensaje": msj})
         if url.path == "/api/accion":
@@ -416,7 +430,11 @@ dialog::backdrop{background:#000a}.acciones{display:flex;gap:6px;flex-wrap:wrap;
 <div class="est" id="h-horas"></div><table class="grilla" id="h-grilla"></table>
 <div class="acciones"><button class="btn verde" id="h-guardar">Guardar</button><button class="btn" id="h-descartar">Descartar cambios</button>
 <button class="btn rojo" id="h-fabrica">Volver al de fábrica</button><span id="h-cambios"></span></div>
-<div class="est">Hora de Perú. Cada casilla es una hora (12:00 = de 12:00 a 12:59). Lo guardado se aplica al instante y se avisa por el chat.</div></div></section>
+<div class="est">Hora de Perú. Cada casilla es una hora (12:00 = de 12:00 a 12:59). Lo guardado se aplica al instante y se avisa por el chat.</div></div>
+<div class="panel"><b>Bonos al azar</b> <span id="ba-ahora"></span><div class="est" id="ba-origen"></div>
+<table id="ba-tabla"></table>
+<div class="acciones"><button class="btn verde" id="ba-guardar">Guardar</button><button class="btn rojo" id="ba-fabrica">Volver al de fábrica</button></div>
+<div class="est">En cada carrera, dentro del horario, UN jugador al azar de los que llegaron se lleva la EXP (con 2 o más que llegaron). Hora de Perú: 22 a 23 = de 22:00 a 22:59. Va después del x2 (no se dobla).</div></div></section>
 <section id="v-acciones" class="oculto"><table><thead><tr><th>Cuándo</th><th>Admin</th><th>Acción</th><th>Cuenta</th><th>Detalle</th></tr></thead>
 <tbody id="acc"></tbody></table></section>
 </main></div>
@@ -457,7 +475,7 @@ async function cargar(){try{
    tr.addEventListener("click",()=>jugador(j.cuenta));t.appendChild(tr)}}
  else if(VISTA==="eventos")buscar();
  else if(VISTA==="estad"){const s=await api("/api/estadisticas");barras("e-cat",s.categoria,CAT);barras("e-riesgo",s.riesgo);barras("e-regla",s.regla);barras("e-dia",s.dia);barras("e-estado",s.estado);barras("e-origen",s.origen)}
- else if(VISTA==="horario")horario(false);
+ else if(VISTA==="horario"){horario(false);bonosAzar()}
  else if(VISTA==="acciones"){const d=await api("/api/acciones");const t=$("acc");t.textContent="";for(const a of d)t.appendChild(fila([a.cuando,a.admin,a.accion,a.cuenta,a.detalle]))}
 }catch(e){if(e.message!=="sin sesión")msj("error: "+e.message)}}
 function tarjetas(d){const t=$("tarj");t.textContent="";const c=d.conectados;
@@ -536,6 +554,26 @@ $("h-guardar").addEventListener("click",async()=>{const d=await api("/api/horari
  msj((d.ok?"✔ ":"✖ ")+(d.mensaje||d.error));if(d.ok){marcar(false);horario(true)}});
 $("h-fabrica").addEventListener("click",async()=>{if(!confirm("¿Volver al horario de fábrica? Se pierde lo editado en esta ventana."))return;
  const d=await api("/api/horario",{restablecer:true});msj((d.ok?"✔ ":"✖ ")+(d.mensaje||d.error));if(d.ok){marcar(false);horario(true)}});
+// ★ 05-dic · «Bonos al azar» (Bono Soplón / Bono Sapo, `bonos_azar.py`)
+const BNOM={soplon:"Bono Soplón",sapo:"Bono Sapo"},DCORTO=["Lu","Ma","Mi","Ju","Vi","Sá","Do"];
+function horas(sel,de,a,v){for(let h=de;h<=a;h++)sel.appendChild(new Option(String(h).padStart(2,"0")+":00",String(h)));sel.value=String(v)}
+async function bonosAzar(){const e=await api("/api/bonos_azar");const t=$("ba-tabla");t.textContent="";
+ t.appendChild(fila(["Bono","Activo","EXP","Desde","Hasta","Días"]));
+ for(const k of ["soplon","sapo"]){const b=e[k],tr=el("tr");tr.dataset.k=k;tr.appendChild(el("td",BNOM[k]));
+  const td1=el("td"),ac=el("input");ac.type="checkbox";ac.checked=!!b.activo;ac.className="ba-activo";td1.appendChild(ac);tr.appendChild(td1);
+  const td2=el("td"),ex=el("input");ex.type="number";ex.min="1";ex.max="65535";ex.value=b.exp;ex.className="ba-exp";ex.style.width="6em";td2.appendChild(ex);tr.appendChild(td2);
+  const td3=el("td"),de=el("select");de.className="ba-desde";horas(de,0,23,b.desde);td3.appendChild(de);tr.appendChild(td3);
+  const td4=el("td"),ha=el("select");ha.className="ba-hasta";horas(ha,1,24,b.hasta);td4.appendChild(ha);tr.appendChild(td4);
+  const td5=el("td");DIAS.forEach((d,i)=>{const l=el("label"),c=el("input");c.type="checkbox";c.value=d;c.className="ba-dia";c.checked=b.dias.includes(d);l.appendChild(c);l.appendChild(document.createTextNode(DCORTO[i]+" "));td5.appendChild(l)});tr.appendChild(td5);
+  t.appendChild(tr)}
+ $("ba-ahora").textContent="· Ahora: "+(e.ahora.length?e.ahora.map(k=>BNOM[k]).join(" y "):"ninguno");
+ $("ba-origen").textContent=e.de_fabrica?"De fábrica (ajustes.py)":"Editado por "+e.por+" el "+e.cuando}
+$("ba-guardar").addEventListener("click",async()=>{const d={};for(const tr of $("ba-tabla").querySelectorAll("tr[data-k]")){const q=c=>tr.querySelector(c);
+  d[tr.dataset.k]={activo:q(".ba-activo").checked,exp:parseInt(q(".ba-exp").value,10),desde:parseInt(q(".ba-desde").value,10),hasta:parseInt(q(".ba-hasta").value,10),
+   dias:[...tr.querySelectorAll(".ba-dia")].filter(c=>c.checked).map(c=>c.value)}}
+ const r=await api("/api/bonos_azar",d);msj((r.ok?"✔ ":"✖ ")+(r.mensaje||r.error));if(r.ok)bonosAzar()});
+$("ba-fabrica").addEventListener("click",async()=>{if(!confirm("¿Volver a los bonos al azar de fábrica?"))return;
+ const r=await api("/api/bonos_azar",{restablecer:true});msj((r.ok?"✔ ":"✖ ")+(r.mensaje||r.error));if(r.ok)bonosAzar()});
 async function iniciar(admin){$("entrar").classList.add("oculto");$("app").classList.remove("oculto");$("yo").textContent=admin;
  const cat=await api("/api/catalogo");CAT=cat.categorias;const s=$("f-categoria");for(const [k,v] of Object.entries(CAT))s.appendChild(new Option(v,k));
  cargar();setInterval(()=>{if(VISTA==="vivo"||VISTA==="conectados")cargar()},3000)}
