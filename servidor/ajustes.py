@@ -3178,6 +3178,7 @@ COOP_NOMBRES_EFECTO = {
     17: "impulsor CELESTE (MEDIDO)",
     18: "booster (leído: 0x571860)",
     19: "booster, ranura del 5 (leído)",
+    25: "⛔ automático de la TIENDA (0x19, ítem 1000659) — en el cooperativo no debería salir (gorila_auto.c)",
     28: "JETPACK / cohete (MEDIDO ×2)",
     29: "arena del gorila (leído)",
     32: "arena del gorila (leído)",
@@ -5678,6 +5679,7 @@ ANTITRAMPA_DLL_MD5 = {
     "50c03fb52577",                   # 06-dic: misión 20, Enter sale de «Misión Cumplida» (mision_nueva.c)
     "8dd39411d965",                   # 07-dic: misiones ordenadas, premio sólo RCoin y Luna Roja / Sol Nova repetibles
     "c41e9b751a99",                   # 07-dic: la misma con el Enter de la misión 20 (#79): la que reparte develop
+    "e508a7139d03",                   # 07-dic: + gorila sin el automático de la tienda (#77): la que reparte develop
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.

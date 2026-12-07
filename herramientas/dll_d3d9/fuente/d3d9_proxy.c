@@ -2666,6 +2666,7 @@ static int escribir_bytes(DWORD va, const BYTE *espera, const BYTE *nuevo, int n
 #include "sala_alfa.c"            /* ★ 02-nov: las piezas con alfa de las escenas traídas se ven (la sala Parque 2026) */
 #include "estrellas.c"            /* ★ 05-nov: (157) más de 10★: la 2.ª fila, «x 10.5 … x 13» en el picker, el sorteo como 10★ (ESTRELLAS_EXTRA.md) */
 #include "campanas.c"             /* ★ 06-nov: (160) 778/783 entran a la lista de campanas del exe + su cartel (CAMPANAS_PLUS_NUEVAS.md) */
+#include "gorila_auto.c"          /* ★ 06-dic: el juego automático de la TIENDA (1000659) no carga usos en el modo gorila */
 #include "mision_nueva.c"          /* ★ 04-dic: PROTOTIPO — una misión nº 20 en la lista de misiones (MISSIONS.md) */
 #include "licencias.c"            /* ★ 06-dic: Luna Roja y Sol Nova: misiones, ícono animado para todos (LICENCIAS_NUEVAS.md) */
 #include "isla_hora.c"            /* ★ 17-nov: la isla de DÍA o de NOCHE según la hora de la PC (ISLA_DIA_Y_NOCHE.md) */
@@ -2949,6 +2950,8 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD razon, LPVOID reservado)
     estrellas_iniciar();
     /* ★ 06-nov: (160) las campanas nuevas 778/783 funcionan como campanas. [campanas] activo=0 lo apaga. */
     campanas_iniciar();
+    /* ★ 06-dic: el automático de la tienda no va en el gorila (el ítem 0x0A del modo sí). [gorila_auto] activo=0 lo apaga. */
+    gorila_auto_iniciar();
     /* ★ 04-dic: PROTOTIPO — la misión nº 20. [mision_nueva] activo=0 lo apaga. */
     mision_nueva_iniciar();
     /* ★ 06-dic: el ícono de Luna Roja y Sol Nova. [licencias] activo=0 lo apaga. */
