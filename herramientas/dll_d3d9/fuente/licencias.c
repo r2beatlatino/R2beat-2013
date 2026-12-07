@@ -58,6 +58,8 @@
 #define LIC_BIT_SN 0x10
 #define LIC_MASK_LR 0x0F05
 #define LIC_MASK_SN 0x0F06
+#define LIC_TRAS_LR 0x0030  /* Luna Roja va tras «¡Revancha con King!» (y antes de «Novato Sol», 0x0100) */
+#define LIC_TRAS_SN 0x0F04  /* Sol Nova va tras la tarjeta de fábrica «Licencia Sol» */
 
 typedef void (LIC_TC *F_LIC_ICONO)(void *self, int x, int y, int nivel, int codigo, float z);   /* 0x413360 */
 typedef void *(LIC_TC *F_LIC_CREAR)(void *self);                                              /* 0x64E560 */
@@ -289,14 +291,14 @@ static void lic_estado_tarjetas(BYTE *jugador)
     BYTE *r = lic_registro(jugador, LIC_MASK_LR);
     if (r) {
         BYTE st = r[3] & ~3;
-        if (b & LIC_LR) st |= 1;
+        if (b & LIC_LR) st |= 3;                                       /* ★ 07-dic: cumplida = se puede repetir (sin premio) */
         if (cod == 5 && nivel >= g_lic_lr_nivel) st |= 2;              /* Luna (no Sol), nivel 50+ */
         r[3] = st;
     }
     r = lic_registro(jugador, LIC_MASK_SN);
     if (r) {
         BYTE st = r[3] & ~3;
-        if (b & LIC_SN) st |= 1;
+        if (b & LIC_SN) st |= 3;                                       /* ★ 07-dic: cumplida = se puede repetir */
         if (cod == 7 && nivel >= g_lic_sn_nivel) st |= 2;              /* Sol, nivel 80+ */
         r[3] = st;
     }
@@ -324,12 +326,41 @@ static int lic_agregar(BYTE *jugador)
     int n = 0;
     n += lic_agregar_una(jugador, LIC_MASK_LR, 6, (DWORD)g_lic_lr_nivel, "Licencia Luna Roja",
                          "Objetivo: Obtener la\nLicencia Luna Roja",
-                         "Premio:\n50000 RCoin y el \xED" "cono\nLuna Roja");
+                         "Premio:\n50k de RCoin");
     n += lic_agregar_una(jugador, LIC_MASK_SN, 6, (DWORD)g_lic_sn_nivel, "Licencia Sol Nova",
                          "Objetivo: Obtener la\nLicencia Sol Nova",
-                         "Premio:\n150000 RCoin y el \xED" "cono\nSol Nova");
+                         "Premio:\n150k de RCoin");
     lic_estado_tarjetas(jugador);
     return n;
+}
+
+/* ★ 07-dic: pone la tarjeta `mascara` justo detrás de la tarjeta `tras` (mover bit a bit es seguro: el std::string de
+ * MSVC release no apunta a sí mismo). Si falta alguna de las dos, no toca nada. */
+static void lic_mover_tras(BYTE *jugador, WORD mascara, WORD tras)
+{
+    BYTE *a = lic_registro(jugador, mascara), *t = lic_registro(jugador, tras);
+    if (!a || !t || a == t + 0x7C) return;
+    BYTE tmp[0x7C];
+    memcpy(tmp, a, 0x7C);
+    if (a > t) {                                   /* sube: corre hacia abajo lo que hay entre t+1 y a-1 */
+        memmove(t + 0x7C * 2, t + 0x7C, (size_t)(a - (t + 0x7C)));
+        memcpy(t + 0x7C, tmp, 0x7C);
+    } else {                                       /* baja: corre hacia arriba lo que hay entre a+1 y t */
+        memmove(a, a + 0x7C, (size_t)(t + 0x7C - (a + 0x7C)));
+        memcpy(t, tmp, 0x7C);
+    }
+}
+
+static void lic_apuntar_orden(BYTE *jugador)
+{
+    BYTE *p = *(BYTE **)(jugador + 0x3C), *fin = *(BYTE **)(jugador + 0x40);
+    char buf[512];
+    int n = 0;
+    buf[0] = 0;
+    if (!p || !fin || fin < p) return;
+    for (; p + 0x7C <= fin && n < (int)sizeof(buf) - 8; p += 0x7C)
+        n += wsprintfA(buf + n, " %X", *(WORD *)p);
+    apuntar("  [licencias] orden de la lista:%s", buf);
 }
 
 static void __fastcall lic_armar(void *jugador, void *edx)
@@ -338,6 +369,9 @@ static void __fastcall lic_armar(void *jugador, void *edx)
     ((F_MN_ARMAR)g_lic_armar_orig)(jugador, NULL);                 /* las de fábrica (y la nº 20, si está) */
     lic_montar_guion();
     int n = lic_agregar((BYTE *)jugador);
+    lic_mover_tras((BYTE *)jugador, LIC_MASK_LR, LIC_TRAS_LR);
+    lic_mover_tras((BYTE *)jugador, LIC_MASK_SN, LIC_TRAS_SN);
+    lic_apuntar_orden((BYTE *)jugador);
     apuntar("  [licencias] lista de misiones: +%d (Luna Roja 0x%X, Sol Nova 0x%X) · propias (FFFC) = %d", n, LIC_MASK_LR,
             LIC_MASK_SN, g_mn_lic_propias);
 }

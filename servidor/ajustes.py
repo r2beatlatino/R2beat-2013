@@ -5676,6 +5676,8 @@ ANTITRAMPA_DLL_MD5 = {
     "fbf120c24c2d", "a7075b7c683d",   # 06-dic: Entreno de Ñ2Hock también en Modo Misión (las 2 de prueba de Hysteria)
     "d96698c27a4c",                   # 06-dic: la misma, rearmada encima de las licencias del #74 (la que reparte develop)
     "50c03fb52577",                   # 06-dic: misión 20, Enter sale de «Misión Cumplida» (mision_nueva.c)
+    "8dd39411d965",                   # 07-dic: misiones ordenadas, premio sólo RCoin y Luna Roja / Sol Nova repetibles
+    "c41e9b751a99",                   # 07-dic: la misma con el Enter de la misión 20 (#79): la que reparte develop
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.
