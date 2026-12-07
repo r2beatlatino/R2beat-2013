@@ -51,6 +51,7 @@ from .ajustes import (
     REFRESH_ACTIVO,
     REFRESH_ITEM,
     REFRESH_PESOS,
+    REFRESH_SIEMPRE_CAMBIA,
     REFRESH_RES_ITEM_NO_VALE,
     REFRESH_RES_NO_HECHO,
     REFRESH_RES_OK,
@@ -147,10 +148,19 @@ def opciones_refresh(item):
 
 def sortear_refresh(item, actual=0, rnd=random):
     """Un índice de Refresh para el ítem, según `REFRESH_PESOS` (los que no están pesan 1). `None` si no hay.
-    ⚠ Puede repetir el que ya tenía: así es una tirada de verdad (el original no garantizaba cambio)."""
+    ★ Con `REFRESH_SIEMPRE_CAMBIA` no salen ni el que ya tenía (`actual`) ni el que tiene las mismas stats que el
+    `<Spec>` del ítem: si no, se gastaba el Refresh y quedaba todo igual."""
     ops = opciones_refresh(item)
     if not ops:
         return None
+    if REFRESH_SIEMPRE_CAMBIA:
+        base = SPEC.get(int(item))
+        def _igual(ix):
+            u = UPGRADES.get(ix, {})
+            return base is not None and (u.get("vel"), u.get("time"), u.get("judge"), u.get("delay")) == tuple(base)
+        distintos = [ix for ix in ops if ix != int(actual or 0) and not _igual(ix)]
+        if any(max(0, int(REFRESH_PESOS.get(ix, 1))) for ix in distintos):
+            ops = distintos
     pesos = [max(0, int(REFRESH_PESOS.get(ix, 1))) for ix in ops]
     if not any(pesos):
         pesos = [1] * len(ops)
@@ -422,7 +432,7 @@ def usar_joya(uid, objetivo, joya, rnd=random):
 
 def _ff69_refresh(st, item=REFRESH_ITEM):
     """El TOTAL que le queda de `item` (el armario dibuja la cantidad desde el `FF69`), como `lucky_star._ff69`.
-    Con 0 no se manda: el cliente ya se lo restó solo."""
+    Con 0, `FF3E`: el ítem sale de la lista (si no, el ícono quedaba aunque ya no lo tuviera)."""
     from .basedatos import db_get_rcoin                               # noqa: PLC0415
     from .lucky_star import cuantas                                  # noqa: PLC0415
     n = cuantas(st.usn, item)
@@ -430,6 +440,12 @@ def _ff69_refresh(st, item=REFRESH_ITEM):
         st.send_ff55(0x69, bytes([1]) + struct.pack("<IHI", int(item), n & 0xFFFF,
                                                     db_get_rcoin(int(st.usn)) & 0xFFFFFFFF),
                      name=f"FF69 {item}: quedan {n}")
+    else:
+        # ★ 06-dic (usuario: «el refresh o la piedra al usarlo no desaparece»): el cliente NO se lo saca solo. Al
+        #   gastar la última, `FF3E` (CmdDelInventoryItem, `[u32 item]` -> `0x5CE940` -> `0x48F870`) borra la fila
+        #   y repinta la escena actual. Un `FF69` con 0 la resucitaría (el cliente lee 0 como 1: ver ajustes.py, la
+        #   nota del `FF69` de las campanas).
+        st.send_ff55(0x3E, struct.pack("<I", int(item) & 0xFFFFFFFF), name=f"FF3E {item}: se terminó, fuera de la lista")
 
 
 def _h_joya(st, uid, objetivo, joya):

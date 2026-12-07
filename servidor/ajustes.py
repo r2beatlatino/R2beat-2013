@@ -6008,6 +6008,10 @@ JOYA_RES_FALLO = 9
 REFRESH_14A_MODO_ALTA = 1
 #   El sorteo: {índice de Refresh: peso}. Los que no estén pesan 1 (vacío = todos con la misma chance).
 REFRESH_PESOS = {}
+#   ★ 06-dic (usuario: «el refresh no modificó nada»): con 9 opciones por grado, 1 de cada 9 tiradas salía la que es
+#   IGUAL a las stats de fábrica (100001 = 28/28/28/28, 200001 = 30/30/30/30) y otra la que ya tenía: se gastaba el
+#   Refresh sin cambiar nada. True = el sorteo deja afuera esas dos (si no queda ninguna, vuelve a la tabla entera).
+REFRESH_SIEMPRE_CAMBIA = True
 #   Cómo nace una sala: False = SIN Refresh (las mejoras se apagan al entrar) hasta que el anfitrión escriba
 #   `.refresh on`. La lista de salas marca SÓLO las que lo tienen prendido.
 REFRESH_SALA_POR_DEFECTO = False
