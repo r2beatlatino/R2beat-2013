@@ -3178,6 +3178,7 @@ COOP_NOMBRES_EFECTO = {
     17: "impulsor CELESTE (MEDIDO)",
     18: "booster (leído: 0x571860)",
     19: "booster, ranura del 5 (leído)",
+    25: "⛔ automático de la TIENDA (0x19, ítem 1000659) — en el cooperativo no debería salir (gorila_auto.c)",
     28: "JETPACK / cohete (MEDIDO ×2)",
     29: "arena del gorila (leído)",
     32: "arena del gorila (leído)",

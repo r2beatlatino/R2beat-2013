@@ -1615,6 +1615,11 @@ def handle_lobby(conn, addr):
                                           (_A >> 8) & 0xFF)
                         except Exception as e:
                             log("LOBBY", f"  ⚠ no pude anotar el efecto: {e!r}")
+                        # ★ 06-dic: el automático de la TIENDA (1000659, efecto 0x19) no va en el cooperativo. La dll ya no le
+                        #   carga usos ahí (`gorila_auto.c`); si igual llega, el cliente trae una dll vieja o tocada.
+                        if ((_A >> 8) & 0xFF) == 0x19 and getattr(st, "room_colab", False):
+                            log("LOBBY", f"  ⛔ AUTOMÁTICO DE TIENDA EN EL GORILA: usn={getattr(st, 'usn', '?')} "
+                                         f"(slot {(_A >> 16) & 0xFF}, sala {_rid32}) — dll sin `gorila_auto`")
                     _v4e = st.crudos.get(0x4E, 0) + 1
                     st.crudos[0x4E] = _v4e
                     # ★★ LOS SUBS DE `FF4E_SUBS_SIEMPRE` NO SE MUESTREAN. El muestreo (8 + uno cada
