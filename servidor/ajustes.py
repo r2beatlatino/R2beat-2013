@@ -5676,6 +5676,10 @@ ANTITRAMPA_DLL_MD5 = {
     "aa6838ceed5b", "c1d6fc43daa2", "cdc93f9cfa97", "f1199558a3f7", "f2f7b4ad3bce", "3538477ed424", "7e60e3e2e1b0", "6392d5936070", "4af5c2e4efbc", "2df15a9f0dfa", "8f72462ab49f", "1b53081a58ca", "faf6646f6e7d", "8e182b97c7ad", "eee7a8d5b5b1", "a410c12e0817", "a29b6b94b64f", "529d9e3593a7", "a38ec4cd8968", "fad942d3a595", "80225d14ca2c", "138db97c1138", "b447f6aecaaf", "be19b3c7e2b4", "b676c85c7973", "5bbbe5543a44", "e9a42146beea", "d7fbcaa04aaf", "e5cd1a110004", "72e85fbf0b78", "6ffe3ca85dc0", "a03fb7bd1ab8", "ca37a3fc7d09", "daeee69e2dc6", "ffddf94de220", "4eb41f3b642e",
     "fbf120c24c2d", "a7075b7c683d",   # 06-dic: Entreno de Ñ2Hock también en Modo Misión (las 2 de prueba de Hysteria)
     "d96698c27a4c",                   # 06-dic: la misma, rearmada encima de las licencias del #74 (la que reparte develop)
+    "50c03fb52577",                   # 06-dic: misión 20, Enter sale de «Misión Cumplida» (mision_nueva.c)
+    "8dd39411d965",                   # 07-dic: misiones ordenadas, premio sólo RCoin y Luna Roja / Sol Nova repetibles
+    "c41e9b751a99",                   # 07-dic: la misma con el Enter de la misión 20 (#79): la que reparte develop
+    "e508a7139d03",                   # 07-dic: + gorila sin el automático de la tienda (#77): la que reparte develop
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.
@@ -6009,6 +6013,10 @@ JOYA_RES_FALLO = 9
 REFRESH_14A_MODO_ALTA = 1
 #   El sorteo: {índice de Refresh: peso}. Los que no estén pesan 1 (vacío = todos con la misma chance).
 REFRESH_PESOS = {}
+#   ★ 06-dic (usuario: «el refresh no modificó nada»): con 9 opciones por grado, 1 de cada 9 tiradas salía la que es
+#   IGUAL a las stats de fábrica (100001 = 28/28/28/28, 200001 = 30/30/30/30) y otra la que ya tenía: se gastaba el
+#   Refresh sin cambiar nada. True = el sorteo deja afuera esas dos (si no queda ninguna, vuelve a la tabla entera).
+REFRESH_SIEMPRE_CAMBIA = True
 #   Cómo nace una sala: False = SIN Refresh (las mejoras se apagan al entrar) hasta que el anfitrión escriba
 #   `.refresh on`. La lista de salas marca SÓLO las que lo tienen prendido.
 REFRESH_SALA_POR_DEFECTO = False
