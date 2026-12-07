@@ -339,9 +339,40 @@ static void mn_cueva_propia(void)
     if (mn_pisar(0x4989E8, nue, 6)) apuntar("  [mision_nueva] ok: cueva propia en 0x4989E8 (sin fluidez): la sala de la misi\xF3n no se ve");
 }
 
+/* ★ 06-dic (usuario): «al final podemos presionar ENTER para salir de la misión: el mouse no sale cuando esta misión
+ *   termina para darle click». Con NUESTRO popup abierto (g_mn_nuestro, en la carrera), Enter hace lo mismo que el
+ *   botón «Salir» de cPopup_MissionResult (0x429D0F..0x429D4B): sólo usa objetos globales, sin el this del popup:
+ *     [0x9314E4]->0x40B800(1) (el sonido) · [0x9314B4]->0x417470() (cierra el popup) · [0x9314E0]->0x4885D0()
+ *     · ([0x9314C4]+0xC588)->0x49ECE0(1) · [0x9314CC]->0x413730() (vuelve a la sala). */
+static BYTE mn_escena(void);
+typedef void (__fastcall *F_MN_C1)(void *self, void *edx, int a);
+typedef void (__fastcall *F_MN_C0)(void *self, void *edx);
+static int mn_salir_con_enter(void)
+{
+    static const BYTE e_salir[8] = { 0x8B, 0x0D, 0xE4, 0x14, 0x93, 0x00, 0x6A, 0x01 };   /* mov ecx,[0x9314E4]; push 1 */
+    if (memcmp(MNV(0x429D0F), e_salir, 8)) {
+        apuntar("  [mision_nueva] ⚠ Enter: el «Salir» del popup no es el de fábrica, no lo imito");
+        return 0;
+    }
+    void *son = *(void **)MNV(0x9314E4), *ui = *(void **)MNV(0x9314B4), *jug = *(void **)MNV(0x9314E0);
+    BYTE *lob = *(BYTE **)MNV(0x9314C4);
+    void *esc = *(void **)MNV(0x9314CC);
+    if (!ui || !jug || !lob || !esc) return 0;
+    g_mn_nuestro = 0;
+    if (son) ((F_MN_C1)MNV(0x40B800))(son, NULL, 1);
+    ((F_MN_C0)MNV(0x417470))(ui, NULL);
+    ((F_MN_C0)MNV(0x4885D0))(jug, NULL);
+    ((F_MN_C1)MNV(0x49ECE0))(lob + 0xC588, NULL, 1);
+    ((F_MN_C0)MNV(0x413730))(esc, NULL);
+    apuntar("  [mision_nueva] Enter en «Misión Cumplida»: salgo como con el botón Salir");
+    return 1;
+}
+
 static int mn_mensaje(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 {
     (void)h; (void)wp; (void)lp;
+    if (msg == WM_KEYDOWN && wp == VK_RETURN && !(lp & (1 << 30)) && g_mn_nuestro && mn_escena() == 2)
+        return mn_salir_con_enter();
     if (msg == MN_WM_TAPAR) { mn_cueva_propia(); return 1; }
     if (msg == MN_WM_CANDADO) { mn_aplicar_candado(); return 1; }
     if (msg != MN_WM_CUMPLIDA) return 0;
