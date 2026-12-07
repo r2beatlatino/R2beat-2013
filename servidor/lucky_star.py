@@ -41,7 +41,9 @@ LLAVES = {776: "oro", 777: "plata", 299: "oro", 300: "plata", 301: "bronce"}
 TIERS = ("oro", "plata", "bronce")
 # ⚠ Un cliente tocado puede mandar byte 56 = 1 en TODAS las carreras. El tope de 10 sin abrir ya lo frena (y abrir
 #   cuesta una llave), pero además: como mucho tantas estrellas por día por personaje.
-TOPE_POR_DIA = 30
+# ★ 06-dic: 30 -> 60 (Eñeños: «subamos el cap a 60»). Con el launcher abriéndolas, el cliente nunca llega a 10 y los que
+#   juegan mucho ganan 30 de verdad (un jugador: 30 el 06-dic, repartidas en el día) y les salía «error al ganarla».
+TOPE_POR_DIA = 60
 BYTE_FF28 = 56
 
 RES_OK, RES_SIN_ESTRELLA, RES_SIN_LLAVE, RES_ERROR = 0, 1, 2, 3
