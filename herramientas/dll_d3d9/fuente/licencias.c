@@ -90,7 +90,7 @@ static DWORD g_lic_propio_en[8];
 static int   g_lic_npropio = 0;
 static DWORD g_lic_sin_dueno[24];
 static int   g_lic_estrella_ver = 20, g_lic_novluna_ver = 30, g_lic_luna_ver = 40;   /* ★ 07-dic: nivel desde el que se VE */
-static int   g_lic_novsol_ver = 60, g_lic_sol_ver = 70;                              /*   cada ícono (con el número)     */
+static int   g_lic_novsol_ver = 50, g_lic_sol_ver = 50;                              /*   cada ícono (con el número)     */
 static int   g_lic_sin_tope = 0;                            /* 1 mientras se pinta el ícono del muñeco (sin esperar al nivel) */
 static int   g_lic_perfil_icono = 1,g_lic_perfil_dx = -77, g_lic_perfil_dy = -24;
 static DWORD g_lic_llam[32];                /* ★ 07-dic (temporal): quién dibuja cada ícono y dónde (para el perfil) */
@@ -236,8 +236,10 @@ static void __fastcall lic_icono(BYTE *self, void *edx, int x, int y, int nivel,
     const int codigo_real = codigo;
     const int tope = !g_lic_sin_tope;                         /* 0 = el ícono del muñeco: la licencia ganada, sin esperar */
     /* ★ 07-dic (usuario): «tengo licencia Luna pero soy nv 25 y mi ícono de nivel es Estrella». El ícono CON número muestra
-     * la licencia que tiene, pero nunca más alta que la que da su nivel (20 Estrella · 30 Novato Luna · 40 Luna · 60 Novato
-     * Sol · 70 Sol; Luna Roja 50 y Sol Nova 80 van más abajo). 0x413360 usa el código como cuadro. */
+     * la licencia que tiene, pero nunca más alta que la que da su nivel (20 Estrella · 30 Novato Luna · 40 Luna · 50 Novato
+     * Sol y Sol; Luna Roja 50 y Sol Nova 80 van más abajo). 0x413360 usa el código como cuadro.
+     * ★ 08-dic (usuario, «en el server vivo me bajó a Luna y soy Novato Sol»): Novato Sol y Sol desde el 50, como ya los
+     * daba el server (la receta): los que los sacaron en 50-69 no quedan rebajados. */
     if (tope && nivel >= 1 && nivel <= 99 && lic_rango(cod) >= 0) {
         int maximo = lic_codigo_de_nivel(nivel);
         if (lic_rango(cod) > lic_rango(maximo)) cod = maximo;
@@ -790,8 +792,8 @@ static void licencias_iniciar(void)
     g_lic_estrella_ver = GetPrivateProfileIntA("licencias", "estrella_ver", 20, ini);
     g_lic_novluna_ver = GetPrivateProfileIntA("licencias", "novato_luna_ver", 30, ini);
     g_lic_luna_ver = GetPrivateProfileIntA("licencias", "luna_ver", 40, ini);
-    g_lic_novsol_ver = GetPrivateProfileIntA("licencias", "novato_sol_ver", 60, ini);
-    g_lic_sol_ver = GetPrivateProfileIntA("licencias", "sol_ver", 70, ini);
+    g_lic_novsol_ver = GetPrivateProfileIntA("licencias", "novato_sol_ver", 50, ini);
+    g_lic_sol_ver = GetPrivateProfileIntA("licencias", "sol_ver", 50, ini);
     g_lic_posiciones = GetPrivateProfileIntA("licencias", "posiciones", 1, ini);
     g_lic_perfil_icono = GetPrivateProfileIntA("licencias", "perfil_icono", 1, ini);
     g_lic_perfil_dx = (int)GetPrivateProfileIntA("licencias", "perfil_dx", -77, ini);
