@@ -5682,6 +5682,7 @@ ANTITRAMPA_DLL_MD5 = {
     "e508a7139d03",                   # 07-dic: + gorila sin el automático de la tienda (#77): la que reparte develop
     "bd16a7673a33",                   # 07-dic: licencias por nivel (Luna desde el 1, las demás desde el 40, ícono por nivel)
     "346b448b00c2",                   # 08-dic: Sol Nova, Lindsey usa el booster 1 s después de tenerlo listo
+    "7bfce0a23e95",                   # 08-dic: el ícono con nivel muestra Novato Sol / Sol desde el 50 (no 60 / 70)
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.
