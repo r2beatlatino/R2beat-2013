@@ -328,8 +328,10 @@ def cumple_requisito(ch, mask):
     if not req:
         return True
     lic = int(ch.get("licencia", 0) or 0)
+    alguna = int(req.get("alguna", 0))                    # ★ 08-dic: basta UNA de estas (Luna Roja: Luna o Sol)
     return (nivel_de_exp(int(ch.get("exp", 0) or 0)) >= int(req.get("nivel", 0))
             and (lic & int(req.get("con", 0))) == int(req.get("con", 0))
+            and (not alguna or (lic & alguna))
             and not (lic & int(req.get("sin", 0))))
 
 

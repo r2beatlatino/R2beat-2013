@@ -1937,8 +1937,8 @@ MISIONES_2013 = [
     (  0, 0x0020, 30, "Nuevos retos"),
     (  0, 0x0030, 40, "Revancha con King"),
     (  0, 0x0F02,  1, "LICENCIA Luna"),                 # ★ 07-dic: desde que se crea la cuenta (la dll: luna_nivel)
-    (  0, 0x0100, 40, "Licencia Canal Novato Sol"),     # ★ 07-dic: la dll las baja al 40 (licencias.c)
-    (  0, 0x0F04, 40, "LICENCIA Sol"),
+    (  0, 0x0100, 50, "Licencia Canal Novato Sol"),     # ★ 08-dic: desde el 50 (licencias.c: sol_nivel); las demás
+    (  0, 0x0F04, 50, "LICENCIA Sol"),                  #   misiones, abiertas desde nv 1 (todas_abiertas)
 ]
 MASCARA_DE_MISION = {m[0]: m[1] for m in MISIONES_2013 if m[0]}
 NOMBRE_DE_MISION  = {m[0]: m[3] for m in MISIONES_2013 if m[0]}
@@ -5683,6 +5683,8 @@ ANTITRAMPA_DLL_MD5 = {
     "bd16a7673a33",                   # 07-dic: licencias por nivel (Luna desde el 1, las demás desde el 40, ícono por nivel)
     "346b448b00c2",                   # 08-dic: Sol Nova, Lindsey usa el booster 1 s después de tenerlo listo
     "7bfce0a23e95",                   # 08-dic: el ícono con nivel muestra Novato Sol / Sol desde el 50 (no 60 / 70)
+    "08951cb57183",                   # 08-dic: Luna Roja también con Novato Sol / Sol; ícono LR/SN en carrera y tabla;
+                                      #   todas las misiones desde nv 1 y LR / Novato Sol / Sol / Sol Nova desde el 50
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.
@@ -6060,11 +6062,15 @@ MISIONES_PROPIAS = {
     0x40: {"nombre": "¡Reto de Navidad!", "rcoin": 1000, "exp": 500},
     # ★ 06-dic (usuario): las licencias LUNA ROJA y SOL NOVA se GANAN con una misión (no por nivel). Sin canales nuevos:
     #   sólo el ícono (la dll pregunta quién las tiene con `FFEE`, ver `misiones.responder_licencias`). Premio una vez.
-    #   `requisito`: nivel mínimo y bits de `chars.licencia` (2 = Luna, 4 = Sol) que debe tener / no tener.
+    #   `requisito`: nivel mínimo y bits de `chars.licencia` (2 = Luna, 4 = Sol) que debe tener (`con`: todos;
+    #   `alguna`: al menos uno) / no tener (`sin`).
     0x0F05: {"nombre": "Licencia Luna Roja", "rcoin": 50000, "exp": 0,
-             "requisito": {"nivel": 40, "con": 2, "sin": 4}},   # ★ 07-dic: todo desde el 40
+             # ★ 07-dic: todo desde el 40 · ★ 08-dic (usuario, «soy 72 y quiero hacer Luna Roja»): también con Novato
+             #   Sol o Sol, no sólo Luna. El ícono no baja: con Sol se sigue viendo Sol.
+             # ★ 08-dic (usuario): Luna Roja, Novato Sol, Sol y Sol Nova desde el 50; las demás, desde que se crea la cuenta.
+             "requisito": {"nivel": 50, "alguna": 6}},
     0x0F06: {"nombre": "Licencia Sol Nova", "rcoin": 150000, "exp": 0,
-             "requisito": {"nivel": 40, "con": 4, "sin": 0}},
+             "requisito": {"nivel": 50, "con": 4, "sin": 0}},
 }
 # ★ 06-dic: los bits de ícono que manda `FFEE` por cada máscara ganada (la dll: 1 = Luna Roja, 2 = Sol Nova).
 #   ⚠ El FFEE queda SÓLO para las dll viejas (a03fb7bd / ca37a3fc): la nueva lee LICENCIAS_BITS.
