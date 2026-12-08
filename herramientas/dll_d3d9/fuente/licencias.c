@@ -658,6 +658,75 @@ static void lic_retrato_iniciar(void)
     apuntar("  [licencias] retrato de la misión: Sue (10120906) -> %s", g_lic_img_sue);
 }
 
+/* ★ 08-dic (usuario): «en la licencia Sol Nova, que Lindsey corra 2 segundos después de llenar el booster» (luego: «1 segundo»). La IA del rival
+ *   de una misión usa el booster cuando su contador [npc+0x142] llega a 1 (lo baja una vez por nota, 0x505555; vuelve a
+ *   empezar desde el `Boost` del guion = [[0x931664]+0x50A]). La comprobación está en 0x50A2B9 (bit 2 de [npc+0x140] y
+ *   [npc+0x142] == 1); ahí va un JMP a un stub que le pregunta a lic_npc_boost: en Sol Nova espera g_lic_boost_ms
+ *   desde que lo tuvo listo; en las demás misiones contesta lo mismo que el juego. */
+static int    g_lic_boost_ms = 1000;
+static BYTE  *g_lic_boost_npc = NULL;
+static DWORD  g_lic_boost_t0 = 0;
+
+static WORD lic_mision_actual(void)                     /* la máscara de la misión en curso: word [[0x931624]+2] */
+{
+    BYTE *m = *(BYTE **)LICV(0x931624);
+    return (m && fl_leible(m, 4)) ? *(WORD *)(m + 2) : 0;
+}
+
+static int __cdecl lic_npc_boost(BYTE *npc)
+{
+    if (!(npc[0x140] & 2) || npc[0x142] != 1) {            /* todavía no lo tiene listo */
+        if (npc == g_lic_boost_npc) g_lic_boost_npc = NULL;
+        return 0;
+    }
+    WORD mision = lic_mision_actual();
+    if (g_lic_boost_ms <= 0 || mision != LIC_MASK_SN) return 1;
+    DWORD ahora = GetTickCount();
+    if (g_lic_boost_npc != npc) {                           /* recién se llenó: arranca la espera */
+        static int vistas = 0;
+        g_lic_boost_npc = npc;
+        g_lic_boost_t0 = ahora;
+        if (vistas++ < 3) apuntar("  [licencias] Sol Nova: el rival tiene el booster listo; lo usa en %d ms", g_lic_boost_ms);
+        return 0;
+    }
+    if (ahora - g_lic_boost_t0 < (DWORD)g_lic_boost_ms) return 0;
+    g_lic_boost_npc = NULL;
+    return 1;
+}
+
+static void lic_boost_iniciar(void)
+{
+    static const BYTE fabrica[18] = { 0xF6, 0x86, 0x40, 0x01, 0x00, 0x00, 0x02, 0x74, 0x40,     /* test [esi+140],2 · jz */
+                                      0x80, 0xBE, 0x42, 0x01, 0x00, 0x00, 0x01, 0x75, 0x37 };   /* cmp [esi+142],1 · jnz */
+    BYTE *s = LICV(0x50A2B9);
+    if (g_lic_boost_ms <= 0) return;
+    if (memcmp(s, fabrica, sizeof(fabrica))) {
+        apuntar("  [licencias] ⛔ 0x50A2B9 (el booster del rival) no es el de fábrica: Lindsey usa el booster al toque");
+        return;
+    }
+    BYTE *c = (BYTE *)VirtualAlloc(NULL, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!c) return;
+    BYTE *q = c;
+    *q++ = 0x60;                                                                       /* pushad              */
+    *q++ = 0x56;                                                                       /* push esi            */
+    *q++ = 0xE8; *(int *)q = (int)((DWORD)lic_npc_boost - ((DWORD)q + 4)); q += 4;    /* call lic_npc_boost  */
+    *q++ = 0x83; *q++ = 0xC4; *q++ = 0x04;                                             /* add esp,4           */
+    *q++ = 0x85; *q++ = 0xC0;                                                          /* test eax,eax        */
+    *q++ = 0x61;                                                                       /* popad (no toca ZF)  */
+    *q++ = 0x0F; *q++ = 0x84; *(int *)q = (int)((DWORD)LICV(0x50A302) - ((DWORD)q + 4)); q += 4;   /* jz 0x50A302 */
+    *q++ = 0xE9; *(int *)q = (int)((DWORD)LICV(0x50A2CB) - ((DWORD)q + 4)); q += 4;   /* jmp 0x50A2CB (usar) */
+    FlushInstructionCache(GetCurrentProcess(), c, 32);
+    BYTE p[18];
+    FillMemory(p, sizeof(p), 0x90);
+    p[0] = 0xE9; *(int *)(p + 1) = (int)((DWORD)c - ((DWORD)s + 5));
+    DWORD viejo = 0;
+    if (!VirtualProtect(s, sizeof(p), PAGE_EXECUTE_READWRITE, &viejo)) return;
+    CopyMemory(s, p, sizeof(p));
+    VirtualProtect(s, sizeof(p), viejo, &viejo);
+    FlushInstructionCache(GetCurrentProcess(), s, sizeof(p));
+    apuntar("  [licencias] Sol Nova: el rival usa el booster %d ms después de tenerlo listo", g_lic_boost_ms);
+}
+
 static void lic_misiones_iniciar(const char *ini)
 {
     BYTE *call = LICV(0x493F8C);
@@ -713,6 +782,7 @@ static void licencias_iniciar(void)
     }
     g_lic_misiones = GetPrivateProfileIntA("licencias", "misiones", 1, ini);
     g_lic_pd_mision = GetPrivateProfileIntA("licencias", "pd_mision", 1, ini);
+    g_lic_boost_ms = GetPrivateProfileIntA("licencias", "sol_nova_boost_ms", 1000, ini);   /* 0 = como el juego */
     g_lic_lr_nivel = GetPrivateProfileIntA("licencias", "luna_roja_nivel", 40, ini);
     g_lic_sn_nivel = GetPrivateProfileIntA("licencias", "sol_nova_nivel", 40, ini);
     g_lic_sol_nivel = GetPrivateProfileIntA("licencias", "sol_nivel", 40, ini);          /* 0 = no tocar */
@@ -795,6 +865,7 @@ static void licencias_iniciar(void)
     if (g_lic_misiones) lic_misiones_iniciar(ini);
     lic_pd_mision_iniciar();
     if (g_lic_misiones) lic_retrato_iniciar();
+    if (g_lic_misiones) lic_boost_iniciar();
     if (g_lic_misiones && !g_lic_por_nivel) {
         HANDLE h = CreateThread(NULL, 0, lic_hilo_tarjetas, NULL, 0, NULL);
         if (h) CloseHandle(h);

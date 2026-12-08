@@ -5681,6 +5681,7 @@ ANTITRAMPA_DLL_MD5 = {
     "c41e9b751a99",                   # 07-dic: la misma con el Enter de la misión 20 (#79): la que reparte develop
     "e508a7139d03",                   # 07-dic: + gorila sin el automático de la tienda (#77): la que reparte develop
     "bd16a7673a33",                   # 07-dic: licencias por nivel (Luna desde el 1, las demás desde el 40, ícono por nivel)
+    "346b448b00c2",                   # 08-dic: Sol Nova, Lindsey usa el booster 1 s después de tenerlo listo
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.
