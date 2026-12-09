@@ -149,7 +149,8 @@ def llevar(st):
         # ⚠ 04-dic 23:56: con el FF46 de aviso, apretada la tarjeta bloqueada, el cliente se cerró. Ahora la tarjeta
         #   tiene CANDADO (la dll, con los segundos del FFFC): si igual llega el pedido, se ignora en silencio.
         return [f"BLOQUEADA: ya la cobró, faltan {_h} h {_m} min"]
-    rid = nuevo_roomid()
+    _desde, _hasta = MISION_COOP.get("salas") or (1, 0x7FF)
+    rid = nuevo_roomid(_desde, _hasta) or nuevo_roomid()     # ★ 09-dic: número alto, aparte de las salas normales
     st.mision_coop_pagada = None                    # rid se REUSA: la marca de la sala anterior no vale
     st.mision_coop_fin = None
     a = _subir(st, rid, HOST_SLOT)
@@ -285,7 +286,9 @@ def _ayudar(st, rid, ayudantes):
     usados = 0
     av0 = None
     log("LOBBY", f"  🦍 MISIÓN COOP: los GM {ayudantes} agarran cajas al cruzar las filas (avance {f0}, cada {f_cada})")
-    while (getattr(st, "en_carrera", False) and getattr(st, "room_id", None) == rid
+    # ★ 09-dic `rid in SALAS_MISION`: si la sala se cerró (el jugador se cayó), los ayudantes paran. Antes seguían
+    #   ~1,5 min tirando ítems a una conexión muerta («no pude mandar el ítem del GM: Bad file descriptor»).
+    while (getattr(st, "en_carrera", False) and getattr(st, "room_id", None) == rid and rid in SALAS_MISION
            and not getattr(st, "cerrado", False) and time.time() - t0 < 600):
         with _mesa_lock:
             if (CARRERAS.get(rid) or {}).get("cajas"):              # ya lo atraparon: se terminó

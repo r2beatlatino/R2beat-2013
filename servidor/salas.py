@@ -2125,19 +2125,21 @@ def gente_en(tipo, numero):
         lg = LUGARES.get((tipo, numero))
         return len(lg["ocupantes"]) if lg else 0
 
-def nuevo_roomid():
+def nuevo_roomid(desde=1, hasta=0x7FF):
     """Nº de sala LIBRE MAS CHICO. Va en 11 bits (`A & 0x7FF` del FF6E/FF11) ⇒ 1..2046.
 
     ⚠ Antes `room_id` estaba CLAVADO en 1 ⇒ los dos jugadores creaban "la sala 001" y se pisaban en
     `SALAS_VIVAS`. Se toma el menor libre (y no un contador que sube) para que, sin otras salas, la
     primera vuelva a ser la 001 — el CBT hizo el mismo cambio y por el mismo motivo.
+    ★ 09-dic `desde`/`hasta`: un RANGO propio (la misión coop usa 700–799, `MISION_COOP["salas"]`). `None` si el
+      rango está lleno — sólo cuando se pidió un rango; el llamado de siempre sigue devolviendo un número.
     """
     with _mesa_lock:
         usados = set(SALAS_VIVAS) | {d["roomid"] for d in SALAS_DEMO}
-        for rid in range(1, 0x7FF):
+        for rid in range(max(1, int(desde)), min(int(hasta), 0x7FF)):
             if rid not in usados:
                 return rid
-    return 1
+    return 1 if (desde, hasta) == (1, 0x7FF) else None
 
 def olvidar_conexion(st):
     if CONEXIONES.get(getattr(st, "usn", None)) is st:
@@ -3370,6 +3372,13 @@ def desregistrar_rid(rid):
         ANFITRION.pop(rid, None)                 # …y el dueño de la sala
         CLAVE_SALA.pop(rid, None)                # …y su contraseña: un rid reusado nace abierto
         ANFITRION_PENDIENTE.pop(rid, None)       # …y el aviso que le quedaba debiendo
+        # ★★ 09-dic …y la MARCA DE MISIÓN COOP. ⛔ EL BUG (prod, 09-dic): la marca sólo se borraba al cumplir, al
+        #   «Salir» o si se escapaba el gorila. El que se DESCONECTA a mitad de la misión dejaba `SALAS_MISION[rid]`
+        #   para siempre ⇒ toda sala que después tomaba ese número nacía PRIVADA: fuera de la lista
+        #   (`salas_publicadas`), y «unirse» / «jugar juntos» rebotaban con el popup 65. Le pasó a la sala 6 desde las
+        #   17:04 (un jugador se cayó en la misión) hasta que se reinicie el juego.
+        from .mision_coop import SALAS_MISION    # (import acá: mision_coop importa de salas)
+        SALAS_MISION.pop(rid, None)
     if SALAS_VIVAS.pop(rid, None) is not None:
         log("LOBBY", f"  ★★ MATCHER: sala {rid} SACADA de la lista — quedan {len(SALAS_VIVAS)}")
                                       #   El slot_mask 0x3F abre los 0-5 y el host se queda con el 2.
