@@ -6084,6 +6084,10 @@ LICENCIAS_BITS = {0x0F05: 0x08, 0x0F06: 0x10}
 MISION_COOP = {
     "mascara": 0x40,
     "sala": "Misión: ¡Atrapa al gorila!",
+    # ★ 09-dic (Eñeños: «que el número de sala para esa misión sea uno alto que no choque con las salas normales»):
+    #   [desde, hasta) — las normales reparten del 1 para arriba, las de mentira usan 800–999 (`salas_falsas`, los
+    #   maniquíes 900/901). 700–799: 3 cifras como cualquier sala, 100 misiones a la vez. Lleno ⇒ el menor libre.
+    "salas": (700, 800),
     "npcs": 3,
     "nombres": ["King", "Marie", "Naree", "Silver", "Lindsey"],
     # ★ el PERSONAJE de cada ayudante (hero.txt: modelos propios rnr_char/SP/…, como en «Carrera de picnic»,

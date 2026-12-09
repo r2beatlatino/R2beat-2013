@@ -69,6 +69,9 @@ jobs:
       - name: la ventana de crear sala con dúo (la tabla de resúmenes; las reglas de la dll van en el job dll)
         run: python pruebas/probar_ventana_duo.py
 
+      - name: la sala de la misión coop se olvida al cerrarse y usa números altos (700–799)
+        run: python pruebas/probar_sala_mision_se_olvida.py
+
   docker:
     runs-on: ubuntu-latest
     steps:
