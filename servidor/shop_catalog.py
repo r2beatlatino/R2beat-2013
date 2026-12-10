@@ -316,6 +316,7 @@ def load(path=None, verbose=False):
         CATALOG[_it]["family"] = _fam
     MASCOTAS_PAREJA.clear()
     MASCOTAS_PAREJA.update(i for i in _leer_mascotas_pareja() if i in CATALOG)
+    aplicar_precios_fijos()
     _LOADED = True
     if verbose:
         print(f"[shop_catalog] {len(CATALOG)} items cargados de {p}")
@@ -385,6 +386,16 @@ def familias_seed(path_wing=None):
 def _ensure():
     if not _LOADED:
         load()
+
+
+def aplicar_precios_fijos():
+    """★ 10-dic: los precios del server que pisan a los de `shop_lt` (`ajustes.PRECIOS_FIJOS`, {ítem: rcoin}).
+    Se cambian TODOS los plazos que tenga el ítem, así `precio_de_compra` y los demás lectores ven el mismo."""
+    from .ajustes import PRECIOS_FIJOS                           # noqa: PLC0415
+    for iid, precio in PRECIOS_FIJOS.items():
+        it = CATALOG.get(int(iid))
+        if it and it.get("durations"):
+            it["durations"] = {k: int(precio) for k in it["durations"]}
 
 
 def exists(idx):
