@@ -92,7 +92,7 @@ static DWORD g_lic_propio_en[8];
 static int   g_lic_npropio = 0;
 static DWORD g_lic_sin_dueno[24];
 static int   g_lic_estrella_ver = 20, g_lic_novluna_ver = 30, g_lic_luna_ver = 40;   /* ★ 07-dic: nivel desde el que se VE */
-static int   g_lic_novsol_ver = 50, g_lic_sol_ver = 50;                              /*   cada ícono (con el número)     */
+static int   g_lic_novsol_ver = 60, g_lic_sol_ver = 70;                              /*   cada ícono (con el número)     */
 static int   g_lic_sin_tope = 0;                            /* 1 mientras se pinta el ícono del muñeco (sin esperar al nivel) */
 static int   g_lic_perfil_icono = 1,g_lic_perfil_dx = -77, g_lic_perfil_dy = -24;
 /* 08-dic, el usuario: en la lista de la carrera (0x501009) el número del nivel tapaba el ícono LR/SN: se sube. */
@@ -244,10 +244,10 @@ static void __fastcall lic_icono(BYTE *self, void *edx, int x, int y, int nivel,
      * Sol y Sol; Luna Roja 50 y Sol Nova 80 van más abajo). 0x413360 usa el código como cuadro.
      * ★ 08-dic (usuario, «en el server vivo me bajó a Luna y soy Novato Sol»): Novato Sol y Sol desde el 50, como ya los
      * daba el server (la receta): los que los sacaron en 50-69 no quedan rebajados. */
-    if (tope && nivel >= 1 && nivel <= 99 && lic_rango(cod) >= 0) {
-        int maximo = lic_codigo_de_nivel(nivel);
-        if (lic_rango(cod) > lic_rango(maximo)) cod = maximo;
-    }
+    /* ★ 09-dic (usuario): «el de lvl era según el nivel» · «cuando seamos lvl 40 el ícono tenía que ser Luna, pero mi
+     * licencia sería Sol». El ícono CON número va SÓLO por el nivel (40 Luna · 50 Luna Roja · 60 Novato Sol · 70 Sol ·
+     * 80 Sol Nova · 90 Sol animado); la licencia ganada se ve en el otro ícono (el del muñeco, sin número). */
+    if (tope && nivel >= 1 && nivel <= 99 && lic_rango(cod) >= 0) cod = lic_codigo_de_nivel(nivel);
     codigo = (codigo & ~0xFF) | cod;
     DWORD quien = 0;                                         /* el que llamó a 0x413B20 (0 = otro camino, p. ej. nosotros) */
     {
@@ -319,6 +319,9 @@ static void __fastcall lic_icono(BYTE *self, void *edx, int x, int y, int nivel,
     if (g_lic_por_nivel) {
         if (cod == 5 && nivel >= g_lic_lr_desde && nivel <= g_lic_lr_hasta) orig = 1;
         else if (cod == 7 && nivel >= g_lic_sn_desde && nivel <= g_lic_sn_hasta) orig = 2;
+    } else if (tope) {
+        if (cod == 5 && nivel >= g_lic_lr_desde) orig = 1;                                        /* 50-59 */
+        else if (cod == 7 && nivel >= g_lic_sn_desde && nivel <= g_lic_sn_hasta) orig = 2;      /* 80-89 */
     } else if (nick) {
         /* ★ 07-dic (usuario): la misión se hace desde el 40, pero el ícono «se gana y espera al nivel»: Luna Roja se ve
          * desde el 50 y Sol Nova desde el 80; antes queda el ícono de fábrica (Luna / Sol). */
@@ -431,6 +434,25 @@ static void lic_estado_tarjetas(BYTE *jugador)
             }
         static int avisos = 0;
         if (abiertas && avisos < 4) { avisos++; apuntar("  [licencias] misiones abiertas desde el nivel 1: %d tarjeta(s)", abiertas); }
+    }
+    /* ★ 09-dic (usuario, Miyuki nv 54 con Novato Sol cumplida: «sigue fallando», la tarjeta Sol gris). El exe no abre
+     * Novato Sol / Sol por sí solo con la lista cambiada: se abren acá, desde g_lic_sol_nivel y con la licencia anterior
+     * cumplida (Novato Sol tras LICENCIA Luna, Sol tras Novato Sol). */
+    if (g_lic_sol_nivel > 0) {
+        static const WORD cadena[2][2] = { { 0x0100, 0x0F02 }, { 0x0F04, 0x0100 } };
+        for (int i = 0; i < 2; i++) {
+            BYTE *q = lic_registro(jugador, cadena[i][0]), *ant = lic_registro(jugador, cadena[i][1]);
+            if (!q) continue;
+            BYTE antes = q[3];
+            if (q[4] > (BYTE)g_lic_sol_nivel) q[4] = (BYTE)g_lic_sol_nivel;
+            if (!(q[3] & 1) && nivel >= g_lic_sol_nivel && ant && (ant[3] & 1)) q[3] |= 2;
+            static int vistas[2];
+            if (vistas[i] < 3 && (vistas[i] == 0 || antes != q[3])) {
+                vistas[i]++;
+                apuntar("  [licencias] tarjeta %s: estado %X -> %X (nv %d, anterior %s)", i ? "LICENCIA Sol" : "Novato Sol",
+                        antes, q[3], nivel, ant && (ant[3] & 1) ? "cumplida" : "sin cumplir");
+            }
+        }
     }
     /* ★ 07-dic (usuario): «cuando creo cuenta puedo hacer licencia lunar». La historia va en orden y una cuenta nueva sólo
      * tiene el Tutorial: LICENCIA Luna (0xF02) se marca «se puede jugar» si todavía no está hecha. */
@@ -837,8 +859,8 @@ static void licencias_iniciar(void)
     g_lic_estrella_ver = GetPrivateProfileIntA("licencias", "estrella_ver", 20, ini);
     g_lic_novluna_ver = GetPrivateProfileIntA("licencias", "novato_luna_ver", 30, ini);
     g_lic_luna_ver = GetPrivateProfileIntA("licencias", "luna_ver", 40, ini);
-    g_lic_novsol_ver = GetPrivateProfileIntA("licencias", "novato_sol_ver", 50, ini);
-    g_lic_sol_ver = GetPrivateProfileIntA("licencias", "sol_ver", 50, ini);
+    g_lic_novsol_ver = GetPrivateProfileIntA("licencias", "novato_sol_ver", 60, ini);
+    g_lic_sol_ver = GetPrivateProfileIntA("licencias", "sol_ver", 70, ini);
     g_lic_posiciones = GetPrivateProfileIntA("licencias", "posiciones", 1, ini);
     g_lic_perfil_icono = GetPrivateProfileIntA("licencias", "perfil_icono", 1, ini);
     g_lic_perfil_dx = (int)GetPrivateProfileIntA("licencias", "perfil_dx", -77, ini);
