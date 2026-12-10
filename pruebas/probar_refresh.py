@@ -302,6 +302,13 @@ j.mejoras_ocultas = True
 M.h_149_usar(j, 0x149, struct.pack("<IIB", G3, 670, 0))
 ok(j.de(0x149)[-1][0] == 23 and cuantas(J, 670) == 2, "⟲ en sala sin Refresh: res 23, no gasta")
 
+# ═══ §11 los precios fijos ═══
+print("§11 · los precios fijos del server")
+from servidor import lobby_tienda                                           # noqa: E402
+ok(lobby_tienda.precio_de_compra(666, 6)[0] == ajustes.PRECIOS_FIJOS[666] == 100_000, "el Refresh cuesta 100 000")
+ok(ajustes.PRECIOS_FIJOS[667] == ajustes.PRECIOS_FIJOS[712] == 50_000, "las cápsulas de joyas 1 y 2: 50 000")
+ok(lobby_tienda.precio_de_compra(668, 6)[0] == 3600, "⟲ lo que no está en la lista no cambia")
+
 print()
 print("TODO BIEN" if not FALLAS else f"{len(FALLAS)} FALLA(S):\n  - " + "\n  - ".join(FALLAS))
 sys.exit(1 if FALLAS else 0)
