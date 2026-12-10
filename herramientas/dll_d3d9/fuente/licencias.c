@@ -112,13 +112,53 @@ static int     g_lic_montado = 0;
 static DWORD   g_lic_armar_orig = 0;        /* a quién llamaba 0x493F8C antes que nosotros (0x492990 o mn_armar) */
 static int     g_lic_pd_mision = 1;         /* 1 = PD Valofe · 0 = la original · -1 = no se toca */
 
+/* ★ 10-dic · SIN VirtualQuery POR ÍCONO (el mismo error que la cámara de la sala, 06-dic, pero 10× más chico).
+ *   lic_icono corre con CADA ícono de licencia de CADA fila en CADA cuadro (la lista de la carrera, la tabla, la sala) y
+ *   preguntaba fl_leible (= VirtualQuery, una llamada al núcleo) 2-5 veces por ícono. MEDIDO en la laptop vieja (carrera coop
+ *   de 12, dll 08951cb5): 8,6-10,1 % del hilo principal en ZwQueryVirtualMemory contra 3,6 % sin las licencias (no bajaba
+ *   cuadros ahí, pero le come el margen a una PC más floja). Ahora:
+ *   · la PILA (los argumentos del que llamó) se mira con los límites del hilo (fl_en_pila): sin llamada al núcleo;
+ *   · lo demás pasa por lic_leible: la región que ya dio legible se recuerda mientras GetTickCount no cambie (~16 ms, un
+ *     cuadro), y SÓLO en el hilo que dibuja (lic_bits_de también la llama el hilo de las tarjetas: ése sigue con fl_leible).
+ *   Lo que se dibuja no cambia: mismas preguntas, misma respuesta; a lo sumo un cuadro de atraso si una región se libera. */
+static DWORD g_lic_hilo = 0;                        /* el hilo que dibuja (lo anota lic_icono la primera vez) */
+typedef struct { const BYTE *base; SIZE_T tam; DWORD t; } LIC_REGION;
+static LIC_REGION g_lic_reg[8];
+static int g_lic_reg_sig = 0;
+
+static int lic_leible(const void *p, SIZE_T n)
+{
+    if (!p) return 0;
+    if (!g_lic_hilo || GetCurrentThreadId() != g_lic_hilo) return fl_leible(p, n);
+    const BYTE *a = (const BYTE *)p;
+    DWORD t = GetTickCount();
+    for (int i = 0; i < 8; i++) {
+        const LIC_REGION *r = &g_lic_reg[i];
+        if (r->base && r->t == t && a >= r->base && a + n <= r->base + r->tam) return 1;
+    }
+    MEMORY_BASIC_INFORMATION mi;
+    if (!VirtualQuery(p, &mi, sizeof mi) || mi.State != MEM_COMMIT) return 0;
+    if (mi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return 0;
+    if (a + n > (const BYTE *)mi.BaseAddress + mi.RegionSize) return 0;
+    LIC_REGION *r = &g_lic_reg[g_lic_reg_sig];
+    g_lic_reg_sig = (g_lic_reg_sig + 1) & 7;
+    r->base = (const BYTE *)mi.BaseAddress; r->tam = mi.RegionSize; r->t = t;
+    return 1;
+}
+
+/* los argumentos del que llamó, en la pila de ESTE hilo: siempre legibles si caen entre sus límites */
+static int lic_en_pila(const void *p, SIZE_T n)
+{
+    return p && fl_en_pila(p) && fl_en_pila((const BYTE *)p + n - 1);
+}
+
 /* ── 1 · la tabla de quién tiene qué ──────────────────────────────────────────────────────────────────────────── */
 static int lic_bits_de(const char *nick)
 {
     if (!nick || !nick[0]) return 0;
     if (g_mn_lic_propias >= 0) {                               /* ★ 07-dic: uno mismo, por el FFFC */
         BYTE *u = *(BYTE **)LICV(0x9314E0);
-        if (u && fl_leible(u + 0x1A8, 26) && !lstrcmpA((const char *)(u + 0x1A8), nick)) return g_mn_lic_propias;
+        if (u && lic_leible(u + 0x1A8, 26) && !lstrcmpA((const char *)(u + 0x1A8), nick)) return g_mn_lic_propias;
     }
     for (int i = 0; i < g_lic_ntab; i++)
         if (!lstrcmpA(g_lic_tab[i].nick, nick)) return g_lic_tab[i].bits;
@@ -128,7 +168,7 @@ static int lic_bits_de(const char *nick)
 /* un apodo legible: 1..24 bytes imprimibles y el cero */
 static int lic_apodo_ok(const char *s)
 {
-    if (!s || !fl_leible((void *)s, 26)) return 0;
+    if (!s || !lic_leible((void *)s, 26)) return 0;
     int n = 0;
     while (n < 25 && s[n]) {
         if ((BYTE)s[n] < 0x20) return 0;
@@ -204,11 +244,11 @@ static void lic_cargar(void)
 static const char *lic_dueno(void)
 {
     BYTE *o = g_lic_obj;
-    if (o) return fl_leible(o + 0x1FC8, 16) ? (const char *)(o + 0x1FC8) : NULL;
+    if (o) return lic_leible(o + 0x1FC8, 16) ? (const char *)(o + 0x1FC8) : NULL;
     BYTE *f = g_lic_fila;
     if (f) {
         g_lic_fila = NULL;                                          /* el stub lo pone justo antes de cada llamada */
-        return fl_leible(f + 0x17C, 13) ? (const char *)(f + 0x17C) : NULL;
+        return lic_leible(f + 0x17C, 13) ? (const char *)(f + 0x17C) : NULL;
     }
     return NULL;
 }
@@ -238,6 +278,7 @@ static void __fastcall lic_icono(BYTE *self, void *edx, int x, int y, int nivel,
     int cod = codigo & 0xFF, primero = -1, cuantos = 0, ms = 100, orig = 0, esc = 100;
     (void)edx;
     const int codigo_real = codigo;
+    if (!g_lic_hilo) g_lic_hilo = GetCurrentThreadId();   /* ★ 10-dic: el hilo que dibuja (para lic_leible) */
     const int tope = !g_lic_sin_tope;                         /* 0 = el ícono del muñeco: la licencia ganada, sin esperar */
     /* ★ 07-dic (usuario): «tengo licencia Luna pero soy nv 25 y mi ícono de nivel es Estrella». El ícono CON número muestra
      * la licencia que tiene, pero nunca más alta que la que da su nivel (20 Estrella · 30 Novato Luna · 40 Luna · 50 Novato
@@ -252,7 +293,7 @@ static void __fastcall lic_icono(BYTE *self, void *edx, int x, int y, int nivel,
     DWORD quien = 0;                                         /* el que llamó a 0x413B20 (0 = otro camino, p. ej. nosotros) */
     {
         DWORD *p = (DWORD *)__builtin_frame_address(0) + 2;   /* ★ 07-dic: &x es una COPIA local: los args reales van tras [ebp][ret] */
-        if (p[-1] == (DWORD)LICV(0x413B47) && fl_leible(p, 0x28)) quien = p[9] - ((DWORD)g_lic_base - 0x400000);
+        if (p[-1] == (DWORD)LICV(0x413B47) && lic_en_pila(p, 0x28)) quien = p[9] - ((DWORD)g_lic_base - 0x400000);
     }
     /* ★ 07-dic (usuario): en «Ver Perfil» la licencia también arriba a la derecha del muñeco, SIN el número de nivel. El
      * ícono del apodo lo pinta la fila 0x44B1E0 (vuelve a 0x44B3D4; medido en el juego); este segundo dibujo no pasa por
@@ -282,9 +323,9 @@ static void __fastcall lic_icono(BYTE *self, void *edx, int x, int y, int nivel,
     if (!nick && quien == 0x50100E) {
         DWORD *p = (DWORD *)__builtin_frame_address(0) + 2;
         BYTE *fila = (BYTE *)p[6], *sala = *(BYTE **)LICV(0x931660);
-        if (sala && fila && fl_leible(fila + 0x49, 1)) {
+        if (sala && fila && lic_leible(fila + 0x49, 1)) {
             const char *n = ((F_LIC_NICK_SLOT)LICV(0x44F070))(sala, fila[0x49]);
-            if (n && fl_leible(n, 13) && lic_apodo_ok(n)) nick = n;
+            if (n && lic_leible(n, 13) && lic_apodo_ok(n)) nick = n;
         }
     }
     /* ★ 08-dic (usuario, «también en las tablas»): la tabla de resultados (0x5370FB) tampoco pasa el dueño. Su fila
@@ -292,7 +333,7 @@ static void __fastcall lic_icono(BYTE *self, void *edx, int x, int y, int nivel,
     if (!nick && quien == 0x537100) {
         DWORD *p = (DWORD *)__builtin_frame_address(0) + 2;
         BYTE *fila = (BYTE *)p[6];
-        if (fila && fl_leible(fila + 0x34, 0x18)) {
+        if (fila && lic_leible(fila + 0x34, 0x18)) {
             const char *n = (*(DWORD *)(fila + 0x48) >= 0x10) ? *(const char **)(fila + 0x34) : (const char *)(fila + 0x34);
             if (lic_apodo_ok(n)) nick = n;
         }
@@ -300,7 +341,7 @@ static void __fastcall lic_icono(BYTE *self, void *edx, int x, int y, int nivel,
     if (!nick) {
         /* la pila de 0x413B20: [ret 0x413B47][x y nivel código z][edi esi ebp ebx][ret del llamador] */
         DWORD *p = (DWORD *)__builtin_frame_address(0) + 2;   /* ★ 07-dic: &x es una COPIA local: los args reales van tras [ebp][ret] */
-        if (p[-1] == (DWORD)LICV(0x413B47) && fl_leible(p, 0x28)) {
+        if (p[-1] == (DWORD)LICV(0x413B47) && lic_en_pila(p, 0x28)) {
             DWORD quien = p[9] - ((DWORD)g_lic_base - 0x400000);
             int k = 0;
             while (k < g_lic_nsin && g_lic_sin_dueno[k] != quien) k++;
@@ -311,7 +352,7 @@ static void __fastcall lic_icono(BYTE *self, void *edx, int x, int y, int nivel,
             for (k = 0; k < g_lic_npropio; k++)
                 if (g_lic_propio_en[k] == quien) {
                     BYTE *u = *(BYTE **)LICV(0x9314E0);
-                    if (u && fl_leible(u + 0x1A8, 26)) nick = (const char *)(u + 0x1A8);
+                    if (u && lic_leible(u + 0x1A8, 26)) nick = (const char *)(u + 0x1A8);
                     break;
                 }
         }
