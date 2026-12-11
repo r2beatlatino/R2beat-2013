@@ -5686,6 +5686,7 @@ ANTITRAMPA_DLL_MD5 = {
     "08951cb57183",                   # 08-dic: Luna Roja también con Novato Sol / Sol; ícono LR/SN en carrera y tabla;
                                       #   todas las misiones desde nv 1 y LR / Novato Sol / Sol / Sol Nova desde el 50
     "2c76e9de112a",                   # 09-dic: Sol se abre tras Novato Sol (nv 50+); el ícono con número va sólo por el nivel
+    "bea5cbf490c8",                   # 10-dic: los íconos de licencia sin VirtualQuery por ícono (caché por cuadro)
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.
