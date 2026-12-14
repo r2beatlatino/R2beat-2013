@@ -461,6 +461,8 @@ def linea_de_carrera(fila, circulo=None):
     from .bonos_azar import NOMBRE as _NOM_AZAR
     for k, v in fila.get("bonos_azar") or []:               # ★ 05-dic: «Bono Soplón» / «Bono Sapo»
         partes.append(f"¡{_NOM_AZAR[k]}! +{_miles(v)} EXP")
+    from .bonos_fecha import linea_de_carrera as _lin_fecha
+    partes += _lin_fecha(fila)                              # ★ 14-dic: «¡Bono Año Nuevo! +1.234 EXP · +250 RCoin»
     if circulo and circulo[1] > 0:
         partes.append(f"tu círculo {circulo[0]} +{_miles(circulo[1])} EXP")
     return " · ".join(partes) if partes else None
@@ -474,7 +476,13 @@ def para_jugador(ahora=None):
     h = horario()
     t0 = time.time() if ahora is None else ahora
     if not h["activo"] and not especial_en(t0):
-        return ["El Bonus Time automático está apagado."]
+        out = ["El Bonus Time automático está apagado."]
+        try:                                                               # ★ 14-dic: el bono por fecha anda igual
+            from . import bonos_fecha
+            out += bonos_fecha.para_jugador(t0)
+        except Exception as e:                                             # noqa: BLE001
+            log("LOBBY", f"  ⚠ bono por fecha (.bonus): {e!r}")
+        return out
     r = que_toca(t0)
     out = []
     if r["exp"] != 1.0 or r["coin"] != 1.0:
@@ -499,6 +507,11 @@ def para_jugador(ahora=None):
                        + f": {titulo(n)}")
             break
         t, act = ts, n
+    try:                                                                   # ★ 14-dic: el Bono Año Nuevo
+        from . import bonos_fecha
+        out += bonos_fecha.para_jugador(t0)
+    except Exception as e:                                                 # noqa: BLE001
+        log("LOBBY", f"  ⚠ bono por fecha (.bonus): {e!r}")
     hoy = hora_peru(t0)
     fs = h["dias"].get(DIAS[hoy.weekday()], [])
     nom = {"exp": "EXP", "rcoin": "RCoin", "ambos": "EXP y RCoin"}
@@ -567,6 +580,14 @@ def arrancar():
         bonos_azar.vuelta()
     except Exception as e:                                                 # noqa: BLE001
         log("LOBBY", f"  ⚠ bonos al azar: {e!r}")
+    try:                                                                   # ★ 14-dic: el Bono Año Nuevo
+        from . import bonos_fecha
+        for _d, _h, _e in bonos_fecha.lista():                             # un error de tipeo se ve al arrancar
+            log("MAIN", f"bono por fecha: {_e['nombre']} {_d:%d-%m-%Y %H:%M} a {_h:%d-%m-%Y %H:%M} (Perú) · "
+                        f"{bonos_fecha.lo_que_da(_e)} a cada uno que llega")
+        bonos_fecha.vuelta()
+    except Exception as e:                                                 # noqa: BLE001
+        log("LOBBY", f"  ⚠ bono por fecha: {e!r}")
     if not _hilo["vivo"]:
         _hilo["vivo"] = True
 
@@ -582,6 +603,11 @@ def arrancar():
                     bonos_azar.vuelta()
                 except Exception as e:                                     # noqa: BLE001
                     log("LOBBY", f"  ⚠ bonos al azar: {e!r}")
+                try:                                                       # ★ 14-dic: el Bono Año Nuevo
+                    from . import bonos_fecha
+                    bonos_fecha.vuelta()
+                except Exception as e:                                     # noqa: BLE001
+                    log("LOBBY", f"  ⚠ bono por fecha: {e!r}")
 
         threading.Thread(target=_bucle, daemon=True, name="horario-bonus").start()
     h = horario()

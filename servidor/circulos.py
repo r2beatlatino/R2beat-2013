@@ -770,9 +770,10 @@ DONAR_OK, DONAR_FALLO, DONAR_ANORMAL, DONAR_ERROR_DB = 0, 1, 2, 3
 CIRCULO_DONACION_MINIMA = 100
 
 
-def ronda_ganada(usn, puesto, gano_equipo=None, jugadores=0, coop=False, fallo=False):
-    """★ 05-dic: la EXP de CÍRCULO por una carrera ganada (`CIRCULO_EXP_POR_RONDA`). -> (nombre del círculo, EXP que
-    entró) o None si no le toca. `gano_equipo`: None en individual; True/False en equipos."""
+def exp_ronda(usn, puesto, gano_equipo=None, jugadores=0, coop=False, fallo=False):
+    """★ 14-dic: CUÁNTA EXP de círculo da esta carrera, SIN acreditarla (para dibujarla en el cartel ANTES del cobro:
+    el renglón «Rpunto Círculo», `CIRCULO_RONDA_TIPO`). Ya con el tope del nivel, como lo acreditaría
+    `almacen.sumar_exp_circulo`. -> (círculo, EXP) o None si no le toca."""
     from .ajustes import (CIRCULO_EXP_POR_RONDA, CIRCULO_EXP_RONDA_EQUIPO, CIRCULO_EXP_RONDA_MIN_JUGADORES,
                           rate_de)
     if not CIRCULOS or not usn or coop or fallo or int(jugadores or 0) < CIRCULO_EXP_RONDA_MIN_JUGADORES:
@@ -784,8 +785,24 @@ def ronda_ganada(usn, puesto, gano_equipo=None, jugadores=0, coop=False, fallo=F
     k = db_circulo_de(usn)
     if not k:
         return None
-    from . import almacen
     exp = int(base * rate_de("exp"))                                     # el Bonus Time (o `.rate exp`) también
+    eco = db_economia_circulo(k["id"]) or {}
+    nivel, actual = max(1, int(eco.get("nivel") or 1)), int(eco.get("exp") or 0)
+    exp = 0 if nivel >= 10 else max(0, min(exp, int(tope_de(nivel)) - actual))
+    return k, exp
+
+
+def ronda_ganada(usn, puesto, gano_equipo=None, jugadores=0, coop=False, fallo=False, pedido=...):
+    """★ 05-dic: la EXP de CÍRCULO por una carrera ganada (`CIRCULO_EXP_POR_RONDA`). -> (nombre del círculo, EXP que
+    entró) o None si no le toca. `gano_equipo`: None en individual; True/False en equipos.
+    ★ 14-dic: `pedido` = lo que ya calculó `exp_ronda` para el cartel, (círculo, EXP): se acredita ESO (y no se vuelve
+    a calcular; None = ya se vio que no le toca), así la pantalla y lo que entra son lo mismo."""
+    if pedido is ...:
+        pedido = exp_ronda(usn, puesto, gano_equipo, jugadores, coop, fallo)
+    if not pedido:
+        return None
+    k, exp = pedido
+    from . import almacen
     ganada = almacen.sumar_exp_circulo(k["id"], exp, tope_de)
     log("LOBBY", f"  ⭕ CÍRCULO {k['nombre']!r}: usn={usn} puesto {puesto}"
                  + (f" (equipo {'ganó' if gano_equipo else 'perdió'})" if gano_equipo is not None else "")
