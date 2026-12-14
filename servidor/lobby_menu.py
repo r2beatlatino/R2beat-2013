@@ -187,6 +187,11 @@ def h_00_ff03(st, cmd, data):
         bonos_azar.al_entrar(st)
     except Exception as _e_ba:                                       # noqa: BLE001
         log("LOBBY", f"  ⚠ bonos al azar al entrar: {_e_ba!r}")
+    try:                                                             # ★ 14-dic: el Bono Año Nuevo andando
+        from . import bonos_fecha
+        bonos_fecha.al_entrar(st)
+    except Exception as _e_bf:                                       # noqa: BLE001
+        log("LOBBY", f"  ⚠ bono por fecha al entrar: {_e_bf!r}")
 
 
 

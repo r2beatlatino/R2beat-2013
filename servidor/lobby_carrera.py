@@ -1199,6 +1199,13 @@ def h_21_ff28(st, cmd, data):
         _ba28.repartir(_todos)
     except Exception as _e_ba:                                       # noqa: BLE001
         log("LOBBY", f"  ⚠ bonos al azar: {_e_ba!r}")
+    # ★ 14-dic: el bono POR FECHA para todos (el «Bono Año Nuevo», `bonos_fecha.py`): también después del x2.
+    try:
+        from . import bonos_fecha as _bf28
+        from .mision_coop import SALAS_MISION as _SMbf
+        _bf28.repartir(_todos, mision=_rid28 in _SMbf)
+    except Exception as _e_bf:                                       # noqa: BLE001
+        log("LOBBY", f"  ⚠ bono por fecha: {_e_bf!r}")
     # ★ EL PUESTO 7 ES "NO LLEGÓ" (medido: en los 13 carteles del referente, las filas con puesto 7
     #   traen `frame = 0xFFFFFFFF`). Los que llegaron van 1..6.
     # ★★★★★ LOS PUNTOS DE RANKING SON DOS ESCALERAS DISTINTAS (2026-09-05, de dos capturas del
@@ -1330,6 +1337,7 @@ def h_21_ff28(st, cmd, data):
         from .mision_coop import SALAS_MISION as _SMf
         _mis28 = _rid28 in _SMf                       # ★ misión coop: el cartel muestra 0 RCoin (no se paga)
         _xp_bt, _rc_bt, _bono_bt = renglon_bonus_time(r, _mis28)
+        _bono_bt = _bono_bt + _renglon_circulo_ronda(r, _rid28, _winteam28, _es_equipo28, _puestos28, _todos, _ctx_prof)
         _filas.append(build_ff28_fila(0xFFFFFFFF if r.get("fallo") else r["frame"],
                                       r["combo"], r["pd"], r["star"], 0 if _mis28 else _rc_bt, _xp_bt,
                                       r["perdio"], slot=r["slot"], puesto=_puesto,
@@ -1674,7 +1682,9 @@ def h_21_ff28(st, cmd, data):
                 from .ajustes import HORARIO_BONUS_COLOR as _col_hb
                 _k_r = _circ_r.ronda_ganada(_r["usn"], _puestos28.get(_r["slot"], 7),
                                             _ctx_rec.get("gano_equipo") if _es_equipo28 else None,
-                                            len(_todos), bool(_ctx_prof.get("coop")), bool(_r.get("fallo")))
+                                            len(_todos), bool(_ctx_prof.get("coop")), bool(_r.get("fallo")),
+                                            # ★ 14-dic: lo MISMO que se dibujó en el cartel (renglón 69)
+                                            pedido=_r["circulo_ronda"] if "circulo_ronda" in _r else ...)
                 _lin_r = _hb_r.linea_de_carrera(_r, _k_r)
                 _cx_r = CONEXIONES.get(_r["usn"])
                 if _lin_r and _cx_r is not None and not getattr(_cx_r, "cerrado", False):
@@ -2111,6 +2121,31 @@ def aplicar_bono_de_mascota(filas):
     return filas
 
 
+def _renglon_circulo_ronda(r, rid, winteam, es_equipo, puestos, todos, ctx):
+    """★ 14-dic, Hysteria (con los recortes «Bono de Círculo» / «Rpunto Círculo»): «estos bonos deberían estar activos
+    ya que se puso que ganen exp los círculos por cada jugada cuando se activa el bonus time». La EXP que el CÍRCULO
+    gana por esta carrera (`circulos.exp_ronda`: 1.º 2.000 · 2.º 1.000 · 3.º 500, x2 en el Bonus Time) en su renglón
+    «Rpunto Círculo» (`CIRCULO_RONDA_TIPO`). Se calcula UNA vez por fila (`r["circulo_ronda"]`) y el cobro acredita
+    eso mismo (`circulos.ronda_ganada(pedido=…)`). ⚠ Es EXP del círculo, no del jugador: ningún cobro suma el tipo 69.
+    El retenido por el antitrampa no suma al círculo (como antes: el cobro lo salta)."""
+    from .ajustes import CIRCULO_RONDA_TIPO
+    if not CIRCULO_RONDA_TIPO or r.get("usn") is None:
+        return []
+    if "circulo_ronda" not in r:
+        r["circulo_ronda"] = None
+        if not r.get("retenido"):
+            try:
+                from . import circulos
+                gano = ((equipo_de(rid, r["slot"]) == winteam) if (es_equipo and rid is not None and winteam) else None)
+                r["circulo_ronda"] = circulos.exp_ronda(r["usn"], puestos.get(r["slot"], 7),
+                                                        gano if es_equipo else None, len(todos),
+                                                        bool(ctx.get("coop")), bool(r.get("fallo")))
+            except Exception as e:                                         # noqa: BLE001
+                log("LOBBY", f"  ⚠ renglón del círculo usn={r.get('usn')}: {e!r}")
+    p = r["circulo_ronda"]
+    return [(CIRCULO_RONDA_TIPO, min(int(p[1]), 0xFFFF))] if p and p[1] > 0 else []
+
+
 def renglon_bonus_time(fila, mision=False):
     """★ 05-dic, anonimo03 (con la captura del «Bono Pareja»): «cuando aparece el x2 salga un "Bonus Time"».
     -> (exp de la columna, coin de la columna, [renglones de bonus]) para el cartel de ESA fila.
@@ -2132,6 +2167,10 @@ def renglon_bonus_time(fila, mision=False):
     ev = fila.get("bonus_ev") or {}
     resta, azar = _azar(fila)                 # ★ 05-dic: «Bono Soplón» / «Bono Sapo», su propio renglón (siempre)
     xp -= resta
+    from .bonos_fecha import renglones as _fecha
+    resta_xp, resta_rc, fecha = _fecha(fila)  # ★ 14-dic: el «Bono Año Nuevo», sus renglones (119 EXP / 120 RCoin)
+    xp, rc = xp - resta_xp, rc - resta_rc
+    azar = azar + fecha
     if not BONUS_TIME_RENGLON or fila.get("fallo"):
         return xp, rc, azar
     ambos = bool(ev.get("ambos"))

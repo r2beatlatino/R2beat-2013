@@ -64,7 +64,13 @@ GIFS = {"exp":    (HOJA_EVENTO, "rnr_ui_lt/rnr_ui/multi/04_3_KR.spr", 36, (12, 3
         "sapo":   (HOJA_GACHA, HOJA_GACHA + ".spr", 3, (280, 6, 135, 89), "bono_sapo.gif"),
         # ★ 05-dic, anonimo03: el «Bono Navidad» (EXP y RCoin x2.5 del 24 a las 12:00 al 25 a las 12:00). El recorte 1
         #   («Bonificación de Carácter Nv.1»): lo usan el bono 99 (columna EXP) y el 100 (columna RCoin), un par como 7/8.
-        "navidad": (HOJA_GACHA, HOJA_GACHA + ".spr", 1, (9, 6, 135, 89), "bono_navidad.gif")}
+        "navidad": (HOJA_GACHA, HOJA_GACHA + ".spr", 1, (9, 6, 135, 89), "bono_navidad.gif"),
+        # ★ 14-dic, Hysteria: el «Bono Año Nuevo» (31-dic 16:00 al 1-ene 24:00, EXP y RCoin al azar para todos,
+        #   `servidor/bonos_fecha.py`). Los tres recortes grandes del gacha ya están usados ⇒ el recorte 2 de 04_3_KR
+        #   («Bono Pista», 101×56): lo usan los bonos 119 (columna EXP) y 120 (columna RCoin), que el server no manda
+        #   para otra cosa (ni 52, 68, 121, 122, 130, 131, 159, 160, que comparten el recorte). Va un PNG, no un GIF.
+        "anio_nuevo": (HOJA_EVENTO, "rnr_ui_lt/rnr_ui/multi/04_3_KR.spr", 2, (156, 18, 101, 56),
+                       "bonus año nuevo.png")}
 CUADRO = 0                     # el cuadro del GIF que se usa (la imagen del juego es fija; animarla pediría la dll)
 GIFS_POR_DEFECTO = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(AQUI))), "bonus_time_gifs")
 

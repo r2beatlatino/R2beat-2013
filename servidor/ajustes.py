@@ -1613,6 +1613,19 @@ HORARIO_ESPECIALES = [
     {"nombre": "Bono Navidad", "desde": "2026-12-24 12:00", "hasta": "2026-12-25 12:00", "x": 2.5, "que": "ambos",
      "tipo_exp": 99, "tipo_rcoin": 100},
 ]
+# ★ 14-dic · LOS BONOS POR FECHA QUE LE DAN A TODOS (Hysteria, con la imagen «Bono Año Nuevo»: «que empiece a las 4 p.m.
+#   [del 31-dic] y termine el 1 de enero 2027 a las 12 de la noche … da de 1mil a 3mil de exp a lo random y rcoin de 100 a
+#   400 (random) … para todos los jugadores de una sala»). Ver `bonos_fecha.py`. Hora de Perú; `hasta` no entra (el
+#   "2027-01-02 00:00" es la medianoche del final del 1-ene: 32 h). A CADA jugador que llega, en cada carrera, su propio
+#   sorteo de (mínimo, máximo). Después del x2 (no lo dobla). En la misión coop sólo la EXP (ahí no se paga RCoin).
+#   `tipo_exp` / `tipo_rcoin`: renglones de `bonus.xml` (119 / 120 = Image 5 frame 2, el recorte «Bono Pista» de
+#   `04_3_KR`, que el pak `rnr_ui_lt_bonus_time.pak` cambia por la imagen del bono; sin el pak se ve «Bono Pista»).
+BONOS_FECHA = [
+    {"nombre": "Bono Año Nuevo", "desde": "2026-12-31 16:00", "hasta": "2027-01-02 00:00",
+     "exp": (1000, 3000), "rcoin": (100, 400), "tipo_exp": 119, "tipo_rcoin": 120},
+]
+BONOS_FECHA_CARTEL = True       # al empezar (y 10 min antes): también el cartel «SERVIDOR»
+BONOS_FECHA_COLOR = 4           # la línea del chat en CELESTE (Bonus Time amarillo, Soplón/Sapo verde, recordatorio naranja)
 # ★ 05-dic · «BONO SOPLÓN» y «BONO SAPO» (anonimo03: «que te dan 1000 de exp cada uno», «que sea al azar» y con horario
 #   desde el panel, «por ejemplo de 10 a 11 pm»). Ver `bonos_azar.py`. Esto es lo DE FÁBRICA: la pestaña «Eventos x2»
 #   del tablero lo pisa (tabla `bonos_azar`). Horas de Perú, `desde` incluida y `hasta` no (22-23 = de 22:00 a 22:59).
@@ -5172,6 +5185,10 @@ CIRCULO_REGALO_DIAS = 30
 #   da `expbonus` = el nivel (1..10), que el panel muestra «Bono exp Lv N» ⇒ N % de la EXP de la
 #   carrera × `CIRCULO_BONO_EXP_FACTOR` (1 = el original). 0 = apagado.
 CIRCULO_BONO_TIPO_EXP = 70
+# ★ 14-dic · LA EXP QUE GANA EL CÍRCULO por la carrera (`CIRCULO_EXP_POR_RONDA`, x2 en el Bonus Time) en el cartel: el
+#   renglón `bonustype 69` de `bonus.xml` («써클경험치» = EXP de círculo, Image 5 frame 50 = el recuadro «Rpunto
+#   Círculo» de `04_3_KR`, type 4: no es columna del jugador). Sólo dibujo: lo cobra el círculo, no el jugador. 0 = sin renglón.
+CIRCULO_RONDA_TIPO = 69
 CIRCULO_BONO_EXP_FACTOR = 1
 # ⛔⛔ 29-sep — VUELVE EL ORIGINAL DEL EXE (anonimo03). Con 150/40 los círculos llenaron todas las barras en 4
 #   días (Mazino: 1,87 M Rcoin donados = 131 M de EXP, nivel 10) y ya no quedaba a qué apuntar. Se bajan

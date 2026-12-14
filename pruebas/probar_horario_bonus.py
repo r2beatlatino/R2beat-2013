@@ -355,6 +355,32 @@ def main():
     almacen.poner_economia_circulo(cid, nivel=10, exp=5)
     ok(circulos.ronda_ganada(lider, 1, None, 4) == ("ZeRo", 0), "revés: en el nivel 10 no suma")
     ok(H.linea_de_carrera({}, ("ZeRo", 0)) is None, "y con 0 no se dice nada del círculo")
+    # ★ 14-dic: la EXP del círculo en el cartel (renglón 69 «Rpunto Círculo») y el cobro acredita ESO mismo
+    almacen.poner_economia_circulo(cid, nivel=1, exp=0)
+    H.vuelta(en(6, 22, 0))                                       # Bonus Time EXP x2
+    gan = {"usn": lider, "slot": 0, "exp": 900, "coin": 50}
+    per = {"usn": otro, "slot": 1, "exp": 400, "coin": 50}
+    ctx = {"coop": False}
+    ren = lobby_carrera._renglon_circulo_ronda(gan, None, 0, False, {0: 1, 1: 2}, [gan, per], ctx)
+    ok(ren == [(ajustes.CIRCULO_RONDA_TIPO, 4000)] and ajustes.CIRCULO_RONDA_TIPO == 69,
+       f"el cartel: renglón 69 con lo que gana el círculo en el Bonus Time (+4.000) ({ren})")
+    ok(almacen.economia_circulo(cid)["exp"] == 0, "dibujarlo no acredita nada")
+    ren2 = lobby_carrera._renglon_circulo_ronda(gan, None, 0, False, {0: 1, 1: 2}, [gan, per], ctx)
+    ok(ren2 == ren, "el cartel se puede rearmar: se calcula UNA vez por fila")
+    reiniciar()                                                  # aunque el x2 termine antes del cobro…
+    ok(circulos.ronda_ganada(lider, 1, None, 2, pedido=gan["circulo_ronda"]) == ("ZeRo", 4000)
+       and almacen.economia_circulo(cid)["exp"] == 4000, "…el cobro acredita lo que se dibujó (+4.000)")
+    ok(lobby_carrera._renglon_circulo_ronda(per, None, 0, False, {0: 1, 1: 2}, [gan, per], ctx) == []
+       and per["circulo_ronda"] is None and circulos.ronda_ganada(otro, 2, None, 2, pedido=None) is None,
+       "revés: sin círculo no hay renglón, y el cobro no vuelve a calcular")
+    ret = {"usn": lider, "slot": 0, "exp": 900, "retenido": True}
+    ok(lobby_carrera._renglon_circulo_ronda(ret, None, 0, False, {0: 1}, [ret, per], ctx) == [],
+       "revés: el retenido por el antitrampa no suma al círculo")
+    from servidor.ajustes import BONO_DERROTA, BONO_HEROE, CUPONES_PREMIO, PROFECIAS
+    ok(69 not in ({t for _q, t in CUPONES_PREMIO.values()} | {t for t, _v in BONO_DERROTA.values()}
+                  | {t for t, _v in BONO_HEROE.values()} | {t for _q, a, b in PROFECIAS.values() for t in (a, b)}
+                  | {ajustes.PAREJA_BONO_TIPO_EXP, ajustes.PAREJA_BONO_TIPO_RCOIN, ajustes.CIRCULO_BONO_TIPO_EXP}),
+       "el 69 no lo cobra el jugador (es EXP del círculo)")
     reiniciar()
 
     print("§11 el recordatorio mientras dura el x2 (cada 10 minutos)")
