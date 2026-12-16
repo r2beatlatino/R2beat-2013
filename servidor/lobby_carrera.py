@@ -1196,14 +1196,14 @@ def h_21_ff28(st, cmd, data):
     # ★ 05-dic: el «Bono Soplón» / «Bono Sapo» (`bonos_azar.py`): DESPUÉS del x2, que no lo dobla.
     try:
         from . import bonos_azar as _ba28
-        _ba28.repartir(_todos)
+        _ba28.repartir([_r for _r in _todos if not _r.get("retenido")])     # ★ 16-dic: el retenido no cobra: ni el bono
     except Exception as _e_ba:                                       # noqa: BLE001
         log("LOBBY", f"  ⚠ bonos al azar: {_e_ba!r}")
     # ★ 14-dic: el bono POR FECHA para todos (el «Bono Año Nuevo», `bonos_fecha.py`): también después del x2.
     try:
         from . import bonos_fecha as _bf28
         from .mision_coop import SALAS_MISION as _SMbf
-        _bf28.repartir(_todos, mision=_rid28 in _SMbf)
+        _bf28.repartir([_r for _r in _todos if not _r.get("retenido")], mision=_rid28 in _SMbf)
     except Exception as _e_bf:                                       # noqa: BLE001
         log("LOBBY", f"  ⚠ bono por fecha: {_e_bf!r}")
     # ★ EL PUESTO 7 ES "NO LLEGÓ" (medido: en los 13 carteles del referente, las filas con puesto 7
@@ -1279,7 +1279,7 @@ def h_21_ff28(st, cmd, data):
     if _rid28 is not None:
         try:
             from .lobby_campana import preparar_campana
-            preparar_campana(_rid28, [r.get("usn") for r in _mostrar28 if r.get("usn")])
+            preparar_campana(_rid28, [r.get("usn") for r in _mostrar28 if r.get("usn") and not r.get("retenido")])
         except Exception as _e_prep:                                 # noqa: BLE001
             log("LOBBY", f"  ⚠ no pude sortear el bono de la campana: {_e_prep!r}")
     # ★ Lo que las PROFECÍAS necesitan saber de la carrera, una sola vez: cuántos corrieron (con
@@ -1323,25 +1323,32 @@ def h_21_ff28(st, cmd, data):
         #   pareja, o como el de joya de amistad, pero ligado a la presencia del ítem en la
         #   sala"*. Exacto: `bonus.xml` lo tiene con nombre (`bonustype 67 = 플래티넘벨`).
         #   ⚠ Los tres se SUMAN en la misma fila: son renglones distintos y no se pisan.
+        # ★ 16-dic: el RETENIDO por el antitrampa no cobra, pero su fila llevaba el Rcoin base, los bonos y la campana: el
+        #   cliente los sumaba en pantalla y, al llegarle el saldo de verdad, decía «Ha recibido -1620 Rcoin» (parecía que
+        #   se los quitábamos). Su fila va en 0, igual que lo que cobra.
+        _ret28 = bool(r.get("retenido"))
         _bono_camp = []
-        if _rid28 is not None:
+        if _rid28 is not None and not _ret28:
             try:
                 from .lobby_campana import bono_de_campana
                 _bono_camp = bono_de_campana(_rid28, r)
             except Exception as _e_bc:                               # noqa: BLE001
                 log("LOBBY", f"  ⚠ no pude armar el renglón de la campana: {_e_bc!r}")
-        r["bono_pareja"] = _bono = (_bono_de_pareja(r, _mostrar28)
-                                    + _bono_del_alma(r, _mostrar28) + _bono_camp
-                                    + _bono_heroe(r) + _bono_profecia(r, _puesto, _ctx_prof)
-                                    + _bono_cupon(r, _ctx_prof) + _bono_circulo(r))
+        r["bono_pareja"] = _bono = ([] if _ret28 else
+                                    (_bono_de_pareja(r, _mostrar28)
+                                     + _bono_del_alma(r, _mostrar28) + _bono_camp
+                                     + _bono_heroe(r) + _bono_profecia(r, _puesto, _ctx_prof)
+                                     + _bono_cupon(r, _ctx_prof) + _bono_circulo(r)))
         from .mision_coop import SALAS_MISION as _SMf
         _mis28 = _rid28 in _SMf                       # ★ misión coop: el cartel muestra 0 RCoin (no se paga)
         _xp_bt, _rc_bt, _bono_bt = renglon_bonus_time(r, _mis28)
         _bono_bt = _bono_bt + _renglon_circulo_ronda(r, _rid28, _winteam28, _es_equipo28, _puestos28, _todos, _ctx_prof)
+        if _ret28:
+            _xp_bt, _rc_bt, _bono_bt = 0, 0, []
         _filas.append(build_ff28_fila(0xFFFFFFFF if r.get("fallo") else r["frame"],
                                       r["combo"], r["pd"], r["star"], 0 if _mis28 else _rc_bt, _xp_bt,
                                       r["perdio"], slot=r["slot"], puesto=_puesto,
-                                      basecoin=0 if _mis28 else None,
+                                      basecoin=0 if (_mis28 or _ret28) else None,
                                       rank_bonus=_rb, cuentas=_cuentas, bonus=_bono + _bono_bt,
                                       # ★ Las milésimas son DE ESE JUGADOR, no del que pide el
                                       #   cartel: cada fila lleva las suyas y así todos ven los

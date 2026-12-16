@@ -5704,6 +5704,7 @@ ANTITRAMPA_DLL_MD5 = {
                                       #   todas las misiones desde nv 1 y LR / Novato Sol / Sol / Sol Nova desde el 50
     "2c76e9de112a",                   # 09-dic: Sol se abre tras Novato Sol (nv 50+); el ícono con número va sólo por el nivel
     "bea5cbf490c8",                   # 10-dic: los íconos de licencia sin VirtualQuery por ícono (caché por cuadro)
+    "7ca2076b7ca1",                   # 16-dic: los fondos animados salen de una tabla (d3d9_slots.ini); la sala de 12 los anima todos
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.
@@ -6019,11 +6020,12 @@ PUERTA_IPS = os.environ.get("R2_PUERTA_IPS") or ""
 REFRESH_ACTIVO = True                    # False = el 0x149 no se atiende y no se manda el 0x14A (todo como antes)
 REFRESH_ITEM = 666                       # el ítem «Refresh» de la tienda (`shop_lt`, ShopIndex 0509, ItemEffect 1991)
 #   ★ 10-dic: PRECIOS FIJOS del server (pisan al `PN`/`P30`/… de shop_lt; ver `shop_catalog.aplicar_precios_fijos`).
-#     ⚠ El cliente sigue MOSTRANDO el precio de su shop_lt (rnr_script.pak) hasta que se cambie ahí también.
+#     ★ 16-dic: a la MITAD (eran 100 000 / 50 000 / 50 000), y la tienda del cliente ya muestra éstos (shop.bin y
+#       shop_lt.txt de su rnr_script.pak). ⚠ Al cambiar uno acá hay que cambiarlo ahí también: el cliente muestra el suyo.
 PRECIOS_FIJOS = {
-    666: 100_000,                        # Refresh (shop_lt decía 3600)
-    667: 50_000,                         # Cápsula Joya de refuerzo 1 (3600)
-    712: 50_000,                         # Cápsula Joya de refuerzo 2 (3600)
+    666: 50_000,                         # Refresh (shop_lt decía 3600)
+    667: 25_000,                         # Cápsula Joya de refuerzo 1 (3600)
+    712: 25_000,                         # Cápsula Joya de refuerzo 2 (3600)
 }
 #   ⏳ SIN MEDIR EN PANTALLA: el cliente tiene DOS resultados de éxito (0 → ventana 0x57, 1 → ventana 0x59). Si con 0
 #   no sale la ventana del Refresh, probar 1.
