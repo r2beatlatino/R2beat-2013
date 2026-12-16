@@ -5,3 +5,5 @@ despliegue/*.yml text eol=lf
 despliegue/*.env text eol=lf
 .github/** text eol=lf
 *.exe binary
+# la tabla que la dll lleva adentro (#embed): siempre los mismos bytes, si no la dll sale distinta en cada sistema
+herramientas/dll_d3d9/fuente/d3d9_slots.ini text eol=crlf

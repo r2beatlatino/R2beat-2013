@@ -25,6 +25,25 @@ La dll compilada y qué hace cada `.ini`: [`exe/LEEME.md`](../../exe/LEEME.md).
 - `[antitrampa] activo=0` en `d3d9_proxy.ini` lo apaga (el server lo nota: no llega el «hola»).
 - Prueba sin el juego (Windows, Zig o llvm-mingw): `python herramientas/dll_d3d9/probar_antitrampa.py`.
 
+## Los fondos animados (`d3d9_slots.ini`)
+
+Los «Pack de Slot» (el fondo del asiento) y los «Slot para Game ID» (la tarjeta del nombre) que se mueven salen de una
+**tabla**, una línea por ítem con su código de la tienda:
+
+```ini
+[asientos]
+1000906 = 162, 9000, 5                ; cuadros, milésimas de la vuelta, píxeles que asoma
+[tarjetas]
+1000901 = 324, 13500, flama, blanco   ; cuadros, milésimas, forma (bruma o flama), apodo (blanco o normal)
+```
+
+- **Agregar uno**: sus paks, su fila en `slotpack.txt` / `namecard.xml` y la tienda, como siempre, y una línea en
+  `fuente/d3d9_slots.ini`. El motor (`tarjeta_bruma.c`) no se toca. Vale para la sala de 6 y para la de 12.
+- La tabla va **adentro** de la dll (`#embed`). Si al lado de la dll hay un `d3d9_slots.ini`, sus líneas agregan o
+  reemplazan: así llega un fondo nuevo sin compilar. Con `0` cuadros el ítem queda quieto.
+- Un renglón que no se entiende se salta y queda anotado en `d3d9_proxy.log` (`[slots]`).
+- Prueba sin el juego (Windows y Zig): `python herramientas/dll_d3d9/probar_slots.py`.
+
 ## Cómo llega tu dll al server de prueba (sola, como EDA)
 
 1. Cambiás el fuente y, **en el mismo PR**, va la `exe/d3d9.dll` recompilada con `compilar.py` (Zig **0.16.0**).
