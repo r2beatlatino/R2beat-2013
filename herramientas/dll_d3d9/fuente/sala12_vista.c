@@ -200,7 +200,7 @@ static float g_s12v_cara_lejos = 1.25f;
 static float g_s12v_z_tarjeta_nombre = 0.4f;
 
 /* (tarjeta_bruma.c, que va incluido después) */
-static int bru_par_marco(int marco, void *h, int *c1, int *c2, int *resto);
+static int bru_par_marco(DWORD item, void *h, int *c1, int *c2, int *resto);
 static int bru_par_tarjeta(void *h, int corte, int *c1, int *c2, int *resto);
 static int bru_ajustar_grande(void *h, int *x, int *y, int *w, int *alto, int *corte);
 
@@ -248,9 +248,9 @@ static void s12v_marco(BYTE *sala, BYTE *nodo, int a, int x, int y, int w, int h
                                          cuantos, (int)w0, (int)h0); }
     /* ⛔ 3.ª vuelta: «no sale el marco». El juego le pone z 0.9 antes de dibujarlo (`0x683F60`, 0x5985EF): quedaba
      *   DETRÁS del fondo de la tarjeta grande (0.5). Va delante del fondo y detrás de lo demás. */
-    /* ★ 23-oct: el Pack de Slot Mazino, animado como en el asiento (los SLM_N cuadros mezclados de tarjeta_bruma.c) */
+    /* ★ 23-oct el Mazino, 16-dic todos los de la tabla: animado como en el asiento (la fila trae el ítem en +4) */
     int c1, c2, resto;
-    if (bru_par_marco(marco, spr, &c1, &c2, &resto)) {
+    if (bru_par_marco(*(DWORD *)(fila + 4), spr, &c1, &c2, &resto)) {
         s12v_cuadro_tam(spr, x, y, c1, w, h, g_s12v_z_marco, 0xFFFFFFFF);
         if (resto > 2) s12v_cuadro_tam(spr, x, y, c2, w, h, g_s12v_z_marco, ((DWORD)resto << 24) | 0xFFFFFF);
         return;

@@ -14,6 +14,7 @@ picker, estilos de texto…). Para sacarla, se borra.
 | `d3d9.dll` | la dll compilada |
 | `d3d9_proxy.ini` | su configuración (video, motor, métricas). Va al lado de la dll |
 | `d3d9_caras.ini` | las caras por sexo (sólo sirve si tu cliente tiene esas carpetas de caras) |
+| `d3d9_slots.ini` | (opcional) fondos de asiento y tarjetas animadas NUEVOS, sin cambiar la dll: los de siempre ya van adentro. El formato: [`herramientas/dll_d3d9/LEEME.md`](../herramientas/dll_d3d9/LEEME.md) |
 | `antitrampa_pantalla.bmp` | la imagen de la pantalla «Ñ2-AntiCheat» al abrir el juego. Va al lado de la dll (sin ella se dibuja una propia) |
 | `n2hock_piedras/` | ★ 28-nov: 39 piedras para Ñ2Hock · Personalización · Piedras (PNG 256×256, las del ToolBit). La carpeta va **al lado de la dll**, tal cual: Ñ2Hock la lee sola |
 | `rnr_ui_lt_mision_nueva.pak` | ★ 05-dic: las imágenes de la misión 20 «¡Reto de Navidad!»: la tarjeta (`rnr_mission/64.bmp`), la hecha (`64_done.bmp`), la del candado con el temporizador (`64_candado.bmp`) y la intro de Navidad del cooperativo. ⛔ NO va al repo (los paks del juego no se publican): llega por la LISTA del launcher (la de prueba) |
