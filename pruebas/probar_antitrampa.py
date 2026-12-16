@@ -412,6 +412,14 @@ def probar_cartel():
     antitrampa._avisar_gms = lambda texto: None
     notas.combo_total_de = lambda cancion: 600
 
+    # ★ 16-dic: lo que DICE la fila de cada uno (el cliente suma en pantalla `coin + basecoin + bonos`)
+    filas, armar = [], lobby_carrera.build_ff28_fila
+
+    def espia(frame, combo, pd, star, coin, exp, *a, **k):
+        filas.append({"coin": coin, "exp": exp, "basecoin": k.get("basecoin"), "bonus": list(k.get("bonus") or ())})
+        return armar(frame, combo, pd, star, coin, exp, *a, **k)
+    lobby_carrera.build_ff28_fila = espia
+
     def correr(combo, frame):
         c = Conn()
         c.room_song = 77
@@ -423,9 +431,12 @@ def probar_cartel():
     c = correr(combo=601, frame=60)
     ok(pagos == [], "combo imposible: ni exp ni Rcoin")
     ok(any(cmd == 0x28 for cmd, _n in c.enviados), "…y el cartel igual sale (el cliente no queda colgado)")
+    ok(filas and filas[-1] == {"coin": 0, "exp": 0, "basecoin": 0, "bonus": []},
+       "…y su fila va en 0: ni el Rcoin base ni bonos (si no, al llegar el saldo dice «Ha recibido -400 Rcoin»)")
     correr(combo=500, frame=60)
     ok(any(k == "exp" for k, _u, _n in pagos) and any(k == "rcoin" for k, _u, _n in pagos),
        "revés: un reporte limpio cobra")
+    ok(filas[-1]["basecoin"] is None and filas[-1]["exp"] > 0, "revés: la fila del que cobra lleva su EXP y el Rcoin base")
 
     def ff59(texto):
         cuerpo = f"USN:{Conn.usn} TIME:x SERVER:y\n{texto}".encode("cp1252")

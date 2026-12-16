@@ -305,8 +305,8 @@ ok(j.de(0x149)[-1][0] == 23 and cuantas(J, 670) == 2, "⟲ en sala sin Refresh: 
 # ═══ §11 los precios fijos ═══
 print("§11 · los precios fijos del server")
 from servidor import lobby_tienda                                           # noqa: E402
-ok(lobby_tienda.precio_de_compra(666, 6)[0] == ajustes.PRECIOS_FIJOS[666] == 100_000, "el Refresh cuesta 100 000")
-ok(ajustes.PRECIOS_FIJOS[667] == ajustes.PRECIOS_FIJOS[712] == 50_000, "las cápsulas de joyas 1 y 2: 50 000")
+ok(lobby_tienda.precio_de_compra(666, 6)[0] == ajustes.PRECIOS_FIJOS[666] == 50_000, "el Refresh cuesta 50 000")
+ok(ajustes.PRECIOS_FIJOS[667] == ajustes.PRECIOS_FIJOS[712] == 25_000, "las cápsulas de joyas 1 y 2: 25 000")
 ok(lobby_tienda.precio_de_compra(668, 6)[0] == 3600, "⟲ lo que no está en la lista no cambia")
 
 print()

@@ -6020,11 +6020,12 @@ PUERTA_IPS = os.environ.get("R2_PUERTA_IPS") or ""
 REFRESH_ACTIVO = True                    # False = el 0x149 no se atiende y no se manda el 0x14A (todo como antes)
 REFRESH_ITEM = 666                       # el ítem «Refresh» de la tienda (`shop_lt`, ShopIndex 0509, ItemEffect 1991)
 #   ★ 10-dic: PRECIOS FIJOS del server (pisan al `PN`/`P30`/… de shop_lt; ver `shop_catalog.aplicar_precios_fijos`).
-#     ⚠ El cliente sigue MOSTRANDO el precio de su shop_lt (rnr_script.pak) hasta que se cambie ahí también.
+#     ★ 16-dic: a la MITAD (eran 100 000 / 50 000 / 50 000), y la tienda del cliente ya muestra éstos (shop.bin y
+#       shop_lt.txt de su rnr_script.pak). ⚠ Al cambiar uno acá hay que cambiarlo ahí también: el cliente muestra el suyo.
 PRECIOS_FIJOS = {
-    666: 100_000,                        # Refresh (shop_lt decía 3600)
-    667: 50_000,                         # Cápsula Joya de refuerzo 1 (3600)
-    712: 50_000,                         # Cápsula Joya de refuerzo 2 (3600)
+    666: 50_000,                         # Refresh (shop_lt decía 3600)
+    667: 25_000,                         # Cápsula Joya de refuerzo 1 (3600)
+    712: 25_000,                         # Cápsula Joya de refuerzo 2 (3600)
 }
 #   ⏳ SIN MEDIR EN PANTALLA: el cliente tiene DOS resultados de éxito (0 → ventana 0x57, 1 → ventana 0x59). Si con 0
 #   no sale la ventana del Refresh, probar 1.
