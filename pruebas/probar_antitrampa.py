@@ -67,6 +67,18 @@ def marcas_guardadas():
         return [json.loads(x) for x in f if x.strip()]
 
 
+def probar_dll_del_repo():
+    """★ 16-dic: la `exe/d3d9.dll` que reparte develop tiene que estar en ANTITRAMPA_DLL_MD5. El server la suma sola sólo si
+    tiene `exe/` al lado, y el contenedor NO lo tiene: con la del #91 quedaron marcados «dll_desconocida» los que la bajaron."""
+    import hashlib
+    from servidor.ajustes import ANTITRAMPA_DLL_MD5
+    with open(os.path.join(RAIZ, "exe", "d3d9.dll"), "rb") as f:
+        datos = f.read()
+    md5 = hashlib.md5(datos).hexdigest()[:12]
+    ok(md5 in ANTITRAMPA_DLL_MD5, f"la exe/d3d9.dll del repo ({md5}) está anotada en ajustes.ANTITRAMPA_DLL_MD5")
+    ok(hashlib.md5(datos + b"x").hexdigest()[:12] not in ANTITRAMPA_DLL_MD5, "control: la misma con un byte de más, no")
+
+
 def probar_reglas():
     print("reglas puras (marcas_del_cartel):")
     m = antitrampa.marcas_del_cartel
@@ -1194,6 +1206,7 @@ def probar_reto_memoria():
 def main():
     try:
         probar_catalogo()
+        probar_dll_del_repo()
         probar_reglas()
         probar_juzgar()
         probar_ff3d()
