@@ -1990,7 +1990,10 @@ PREMIOS_MISION = {
     0x0001: {"rcoin": 5000, "nota": "Tutorial — '5000 알코인 획득!' en el Succ coreano; rank S = set a elección"},
     0x0005: {"rcoin": 5000, "nota": "Tutorial repetible — mismo script (5.txt == 1.txt)"},
     0x0002: {"item": 600008, "dias": 7, "nota": "Ritmo de la competencia — Item= del script; texto: Accesorios(7dias)"},
-    0x0003: {"nota": "Batalla con King"},
+    # ★ 17-dic (Eñeños: «cirugía plástica era unos ojos… sí, son esos»): la tarjeta promete «Cirugía Plástica (7 días)» y acá no
+    #   había nada. Son los «Ojos Ahumados»: el CBT 2011 traía 4 caras de fábrica, las vendía por 7 días (`P7`), y las otras dos
+    #   (Incubus / Succubus) ya las da la 0x0007. Par H/M explícito: 1010076 / 1020077.
+    0x0003: {"item": {0: 1010076, 1: 1020077}, "dias": 7, "nota": "Batalla con King — Ojos Ahumados (H)/(M), 7 días"},
     0x0004: {"exp": 2500, "item": 30009,  "nota": "Anillo del Amor — Item= + '2500 EXP' del texto del cliente"},
     0x0020: {"exp": 3000, "item": 830009, "nota": "Nuevos retos — vara de Marie"},
     0x0030: {"exp": 4000, "item": 910003, "nota": "Revancha con King — Guantes del King"},

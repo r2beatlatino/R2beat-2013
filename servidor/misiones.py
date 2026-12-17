@@ -201,9 +201,14 @@ def pagar_mision_sin_id(usn, mask):
     return entregar_premio_mision(usn, mask, mask=mask)
 
 
+# Las misiones CON id que estuvieron un tiempo sin premio en la tabla: quien las hizo entonces no cobró (120 = Batalla con King).
+#   ⛔ No meter acá una que pague sólo con rank S (la 10, la 20): «sin premio cobrado» ahí es normal, no una deuda.
+MISIONES_CON_ID_SIN_PAGAR = (120,)
+
+
 def devolver_misiones_sin_pagar():
     """★ 17-dic (Eñeños: «que la misión esté como no hecha para todos los que la hicieron y no fueron pagados»).
-    Quita la marca de las misiones sin id que figuran hechas SIN premio cobrado, para que se puedan volver a hacer y
+    Quita la marca de las misiones sin id (y de las de `MISIONES_CON_ID_SIN_PAGAR`) que figuran hechas SIN premio cobrado, para que se puedan volver a hacer y
     cobrar, y recalcula el nibble (si no, el login las vuelve a pintar). Corre al ARRANCAR, antes de abrir los puertos:
     con alguien adentro, el guardado de su personaje podría pisarlo. Es idempotente: desde hoy la marca y el cobro van
     juntos, así que la segunda vez no encuentra a nadie. -> [(uid, máscara), ...]"""
@@ -214,10 +219,17 @@ def devolver_misiones_sin_pagar():
         f"SELECT m.uid, m.mascara FROM misiones_mascaras m WHERE m.mascara IN ({pone}) AND NOT EXISTS "
         "(SELECT 1 FROM premios p WHERE p.uid = m.uid AND p.mision = m.mascara AND p.tipo = 'items') "
         "ORDER BY m.uid, m.mascara", MISIONES_SIN_ID_CON_PREMIO)]
+    con_id = [(int(r[0]), mid) for mid in MISIONES_CON_ID_SIN_PAGAR for r in c.execute(
+        "SELECT uid FROM (SELECT uid FROM misiones_grado WHERE mision = ? UNION SELECT uid FROM misiones_hechas WHERE mision = ?) g "
+        "WHERE NOT EXISTS (SELECT 1 FROM premios p WHERE p.uid = g.uid AND p.mision = ? AND p.tipo = 'items') ORDER BY uid",
+        (mid, mid, mid))]
+    filas += [(uid, MASCARA_DE_MISION[mid]) for uid, mid in con_id]
     if not filas:
         return []
     with c:                                                                 # todo o nada
         c.executemany("DELETE FROM misiones_mascaras WHERE uid = ? AND mascara = ?", filas)
+        c.executemany("DELETE FROM misiones_hechas WHERE uid = ? AND mision = ?", con_id)
+        c.executemany("DELETE FROM misiones_grado WHERE uid = ? AND mision = ?", con_id)      # si no, el replay la repinta
         for uid in sorted({u for u, _ in filas}):
             quedan = {int(r[0]) for r in c.execute("SELECT mascara FROM misiones_mascaras WHERE uid = ?", (uid,))}
             quedan |= {MASCARA_DE_MISION.get(int(r[0]), 0) for r in
@@ -228,7 +240,7 @@ def devolver_misiones_sin_pagar():
                 if gp:
                     n[gp[0]] = max(n[gp[0]], min(gp[1], 0xF))
             c.execute("INSERT OR REPLACE INTO mision_nibbles (uid, n0, n1, n2) VALUES (?, ?, ?, ?)", (uid, *n))
-    for m in MISIONES_SIN_ID_CON_PREMIO:
+    for m in MISIONES_SIN_ID_CON_PREMIO + tuple(MASCARA_DE_MISION[i] for i in MISIONES_CON_ID_SIN_PAGAR):
         quienes = [u for u, x in filas if x == m]
         if quienes:
             log("MAIN", f"★ misión 0x{m:04X} hecha SIN cobrar -> vuelve a «no hecha» para {len(quienes)}: {quienes}")
