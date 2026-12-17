@@ -5706,6 +5706,7 @@ ANTITRAMPA_DLL_MD5 = {
     "bea5cbf490c8",                   # 10-dic: los íconos de licencia sin VirtualQuery por ícono (caché por cuadro)
     "7ca2076b7ca1",                   # 16-dic: los fondos animados salen de una tabla (d3d9_slots.ini); la sala de 12 los anima todos
     "3e7b6cfde94c",                   # 17-dic: «Fénix» (asiento, tarjeta y la letra de fuego) y el nombre con su crayón en la sala de 12
+    "362a7e51d38e",                   # 17-dic: las hojas comprimidas de la interfaz mezclan su transparencia (hojas_dds.c)
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.

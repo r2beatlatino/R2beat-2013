@@ -2664,6 +2664,7 @@ static int escribir_bytes(DWORD va, const BYTE *espera, const BYTE *nuevo, int n
 #include "pareja_poses.c"         /* ★ 30-oct: (141) las poses de pareja (coupleaction.xml del 2019) en la carrera (PAREJA_POSES.md) */
 #include "mascotas_items.c"       /* ★ 31-oct: (147) cualquier mascota da 2 casilleros en la carrera de ítems (MASCOTAS_DOS_ITEMS.md) */
 #include "sala_alfa.c"            /* ★ 02-nov: las piezas con alfa de las escenas traídas se ven (la sala Parque 2026) */
+#include "hojas_dds.c"           /* ★ 17-dic: las hojas comprimidas (DXT5) de la interfaz mezclan su transparencia */
 #include "estrellas.c"            /* ★ 05-nov: (157) más de 10★: la 2.ª fila, «x 10.5 … x 13» en el picker, el sorteo como 10★ (ESTRELLAS_EXTRA.md) */
 #include "campanas.c"             /* ★ 06-nov: (160) 778/783 entran a la lista de campanas del exe + su cartel (CAMPANAS_PLUS_NUEVAS.md) */
 #include "gorila_auto.c"          /* ★ 06-dic: el juego automático de la TIENDA (1000659) no carga usos en el modo gorila */
@@ -2945,6 +2946,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD razon, LPVOID reservado)
     /* ★ (132) el buscador y el carrito de la tienda. [tienda] activo=0 lo apaga. */
     tienda_iniciar();
     /* ★ 02-nov: las piezas con alfa y material en cero (la sala Parque 2026). [sala_alfa] activo=0 lo apaga. */
+    hojas_dds_iniciar();
     sala_alfa_iniciar();
     /* ★ 05-nov: (157) las canciones de más de 10★ (Level 21..26). [estrellas] activo=0 lo apaga. */
     estrellas_iniciar();

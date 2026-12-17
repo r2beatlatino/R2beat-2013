@@ -43,6 +43,8 @@ Los «Pack de Slot» (el fondo del asiento) y los «Slot para Game ID» (la tarj
   puesto (a la derecha y para abajo). En la sala de 6 y en la tarjeta grande de la de 12. Sin ellos, donde la pone el juego.
 - La tabla va **adentro** de la dll (`#embed`). Si al lado de la dll hay un `d3d9_slots.ini`, sus líneas agregan o
   reemplazan: así llega un fondo nuevo sin compilar. Con `0` cuadros el ítem queda quieto.
+- Las hojas (`.tga` de 32 bits) conviene llevarlas en `.dds` DXT5: la sala carga las de todos los fondos, se usen o no, y así ocupan la
+  cuarta parte. Cada cuadro tiene que arrancar en un múltiplo de 4, o lo que está quieto «tiembla». Necesita `hojas_dds.c`.
 - Un renglón que no se entiende se salta y queda anotado en `d3d9_proxy.log` (`[slots]`).
 - Prueba sin el juego (Windows y Zig): `python herramientas/dll_d3d9/probar_slots.py`.
 
