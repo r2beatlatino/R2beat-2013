@@ -2661,6 +2661,8 @@ static int escribir_bytes(DWORD va, const BYTE *espera, const BYTE *nuevo, int n
 #include "flotar.c"               /* ★ 30-oct: flotar (fly.txt del 2019) en la sala, por la maquinaria del sRoomUser (FLOTAR.md) — ANTES de aura_suelo.c */
 #include "monturas.c"             /* ★ 30-oct: (142) las MONTURAS 1 a 1 con el 2019 (MONTURAS.md) — después de flotar.c y selector.c */
 #include "aura_suelo.c"           /* ★ 29-oct: las auras de suelo (<AuraWing> de VFUN) con la maquinaria de las alas (AURA_DE_SUELO.md) */
+#include "alas_propias.c"         /* ★ 17-dic: el muñequito del armario no se pone alas ajenas (dos ítems con el mismo efecto) */
+#include "cibercafe.c"            /* ★ 17-dic: la Lucky Star sin el logo «NB» ni el huevo del cibercafé */
 #include "pareja_poses.c"         /* ★ 30-oct: (141) las poses de pareja (coupleaction.xml del 2019) en la carrera (PAREJA_POSES.md) */
 #include "mascotas_items.c"       /* ★ 31-oct: (147) cualquier mascota da 2 casilleros en la carrera de ítems (MASCOTAS_DOS_ITEMS.md) */
 #include "sala_alfa.c"            /* ★ 02-nov: las piezas con alfa de las escenas traídas se ven (la sala Parque 2026) */
@@ -2947,6 +2949,8 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD razon, LPVOID reservado)
     tienda_iniciar();
     /* ★ 02-nov: las piezas con alfa y material en cero (la sala Parque 2026). [sala_alfa] activo=0 lo apaga. */
     hojas_dds_iniciar();
+    alas_propias_iniciar();
+    cibercafe_iniciar();
     sala_alfa_iniciar();
     /* ★ 05-nov: (157) las canciones de más de 10★ (Level 21..26). [estrellas] activo=0 lo apaga. */
     estrellas_iniciar();
