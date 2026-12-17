@@ -31,6 +31,9 @@
  *     · el ready tipo 3 vuelve a «예고루프» (la pose de preparados del 2013) y no a «준비».
  *     · el 2019 espera a la pareja para la pose de resultado (hero+0x330, que el 2013 no tiene): acá, si la pareja
  *       todavía no llegó, la pose sale SEPARADA.
+ *     · ★ 17-dic: la pose por defecto trae UN dibujo por cuerpo (la largada de las otras trae _l y _r): ella está hecha para el
+ *       asiento MENOR y él para el MAYOR — en su modo 0x400 los asientos eran fijos. Sentados al revés, cada uno hacía el gesto
+ *       para AFUERA ⇒ ahí va «_x», la misma espejada (`herramientas/poses_pareja_espejo.py`: 12 animaciones y sus claves).
  *   [pareja_poses] activo=0 lo apaga · log=1 anota cada pose.
  */
 #include "pareja_poses_datos.h"
@@ -45,6 +48,7 @@ typedef void (__attribute__((thiscall)) *F_PAR_COLA_PONER)(BYTE *cola, int tipo,
 typedef void (__attribute__((thiscall)) *F_PAR_FX)(BYTE *hero, int fx, float x, float y, float z, float w);   /* 0x4FDDB0 */
 typedef BYTE (__attribute__((thiscall)) *F_PAR_PAREJA)(void *mgr, BYTE slot);                             /* 0x500860 */
 typedef DWORD (__attribute__((thiscall)) *F_PAR_CHAR)(void *mgr, BYTE slot);                              /* 0x436380 */
+typedef const char *(__attribute__((thiscall)) *F_PAR_CUERPO)(void *yo, DWORD personaje);                 /* 0x485F30: «boy» / «girl»… */
 typedef BYTE (__attribute__((thiscall)) *F_PAR_TIENE)(void *mgr, BYTE slot, WORD efecto);                 /* 0x5285D0 */
 typedef BYTE (__attribute__((thiscall)) *F_PAR_PUESTO)(void *mgr, BYTE slot);                             /* 0x48A380 */
 typedef void *(__attribute__((thiscall)) *F_PAR_CEREMONIA)(void *guion, int lugar, BYTE slot);           /* 0x4B23A0 */
@@ -124,6 +128,10 @@ static int par_pose(BYTE *h, int fase)
             if (!f->simetria && sync) lstrcatA(clave, slot < pareja ? "_l" : "_r");
             lstrcpyA(siguiente, PAR_PREPARADOS);
         }
+    }
+    if (f->id == 0 && sync) {                                    /* la normal, sentados al revés de como está dibujada */
+        const char *c = ((F_PAR_CUERPO)PARV(0x485F30))(*(void **)PARV(0x9314E0), ((F_PAR_CHAR)PARV(0x436380))(m, slot));
+        if (c && (c[0] == 'b') == (slot < pareja)) lstrcatA(clave, "_x");
     }
     int fx = f->fx[((F_PAR_CHAR)PARV(0x436380))(m, slot) == 0x1FF55 ? 1 : 0][col];
     if (fx) {

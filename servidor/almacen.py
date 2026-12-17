@@ -292,6 +292,34 @@ def antitrampa_sumar_falta(uid, regla):
         return cuenta, int(n)
 
 
+# ═══ ★★ 17-dic · LA PENALIZACIÓN POR FARMEAR (por cuenta). Las reglas viven en `antitrampa.py`; acá sólo se guarda.
+def farmeo_castigo(cuenta):
+    """-> {"nivel", "faltan", "cancion"} de la cuenta (todo en 0 si nunca lo sancionaron)."""
+    with _lock:
+        r = conectar().execute("SELECT nivel, faltan, cancion FROM farmeo_castigos WHERE cuenta = ?", (cuenta,)).fetchone()
+        return {"nivel": int(r["nivel"]), "faltan": int(r["faltan"]), "cancion": int(r["cancion"])} if r else \
+            {"nivel": 0, "faltan": 0, "cancion": 0}
+
+
+def farmeo_guardar(cuenta, nivel, faltan, cancion):
+    with _lock:
+        c = conectar()
+        c.execute("INSERT OR REPLACE INTO farmeo_castigos (cuenta, nivel, faltan, cancion, cuando) "
+                  "VALUES (?, ?, ?, ?, datetime('now', 'localtime'))", (cuenta, int(nivel), int(faltan), int(cancion or 0)))
+        c.commit()
+
+
+def farmeo_cuentas_de(quien):
+    """Las cuentas CON penalización vigente a las que apunta `quien` (apodo, usn o cuenta), para perdonarlas."""
+    q = str(quien).strip().lower()
+    with _lock:
+        c = conectar()
+        uids = [int(r[0]) for r in c.execute("SELECT uid FROM chars WHERE lower(nickname) = ? OR CAST(uid AS TEXT) = ?", (q, q))]
+        cuentas = {_ubicacion(c, u)[0] for u in uids} | {f"usn {u}" for u in uids}
+        return [r[0] for r in c.execute("SELECT cuenta FROM farmeo_castigos WHERE faltan > 0")
+                if r[0] in cuentas or str(r[0]).lower() == q]
+
+
 def antitrampa_faltas(cuenta):
     """★ 29-nov: cuántas faltas de la escalera lleva la cuenta (0 si ninguna)."""
     with _lock:
@@ -393,6 +421,14 @@ def antitrampa_pendientes(demora_h=0):
         return [dict(r) for r in c.execute(
             "SELECT * FROM antitrampa_pendientes WHERE estado = 'pendiente' "
             "AND cuando <= datetime('now', 'localtime', ?) ORDER BY id", (f"-{float(demora_h)} hours",))]
+
+
+def ev_sesion_del_pendiente(pid):
+    """Los eventos de la MISMA sesión del juego que dejó ese pendiente (para volver a juzgarlo con lo que se sabe hoy)."""
+    with _lock:
+        c = conectar()
+        ses = [r[0] for r in c.execute("SELECT DISTINCT sesion FROM antitrampa_eventos WHERE pendiente = ?", (int(pid),)) if r[0]]
+        return [dict(r) for s in ses for r in c.execute("SELECT * FROM antitrampa_eventos WHERE sesion = ?", (s,))]
 
 
 def antitrampa_resolver(ids, estado, quien=""):

@@ -307,6 +307,13 @@ CREATE TABLE IF NOT EXISTS movimientos_personajes (
 CREATE TABLE IF NOT EXISTS antitrampa_faltas (
     username TEXT PRIMARY KEY, faltas INTEGER NOT NULL DEFAULT 0, ultima_regla TEXT, ultima TEXT);
 
+-- ★★ 17-dic (Eñeños): la PENALIZACIÓN POR FARMEAR, por cuenta. `nivel` = cuántas veces lo sancionaron (decide las partidas:
+--   3, 5, 8, 12, 15, 18, +3…) · `faltan` = partidas sin cobrar que le quedan (0 = ninguna) · `cancion` = la que repetía (0 = no
+--   fue por repetir). Ver `antitrampa.py`, «LA PENALIZACIÓN POR FARMEAR».
+CREATE TABLE IF NOT EXISTS farmeo_castigos (
+    cuenta TEXT PRIMARY KEY, nivel INTEGER NOT NULL DEFAULT 0, faltan INTEGER NOT NULL DEFAULT 0,
+    cancion INTEGER NOT NULL DEFAULT 0, cuando TEXT);
+
 -- ★ `cuenta`: de quién fue la llegada. A un jugador NO se le juzga con sus propias llegadas (si no, sembrando
 --   carreras limpias y lentas baja su propia vara y luego cuela una llegada simulada). Las viejas quedan en NULL.
 CREATE TABLE IF NOT EXISTS antitrampa_llegadas (

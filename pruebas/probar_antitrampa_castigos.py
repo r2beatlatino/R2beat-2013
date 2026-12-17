@@ -170,7 +170,9 @@ def probar_sin_tanda():
         antitrampa.CASTIGOS = True
     c = jugador("pren4")
     antitrampa.anotar(c, "farmeo", "señales: misma_cancion, carreras_sin_hablar", {})
-    ok(pendientes_de("pren4"), "revés: prendido, el farmeo queda pendiente para la tanda")
+    ok(not pendientes_de("pren4"), "prendido, el farmeo tampoco deja pendiente: se cumple en partidas (17-dic, probar_penalizacion_farmeo.py)")
+    antitrampa.anotar(c, "juego_automatico", "gancho del juego automático", {})
+    ok(pendientes_de("pren4"), "revés: prendido, una trampa sí queda pendiente para la tanda")
 
 
 # ═══ 5 · la zona de memoria ═════════════════════════════════════════════════════════════════════════════════════

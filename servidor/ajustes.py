@@ -5708,6 +5708,7 @@ ANTITRAMPA_DLL_MD5 = {
     "3e7b6cfde94c",                   # 17-dic: «Fénix» (asiento, tarjeta y la letra de fuego) y el nombre con su crayón en la sala de 12
     "362a7e51d38e",                   # 17-dic: las hojas comprimidas de la interfaz mezclan su transparencia (hojas_dds.c)
     "943a32333609",                   # 17-dic: la Lucky Star sin el logo NB ni los huevos (cibercafe.c) y sin alas ajenas en el armario (alas_propias.c)
+    "9ac21c6f1d49",                   # 17-dic: la pose de pareja normal, también con los asientos al revés (pareja_poses.c)
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.
@@ -5736,6 +5737,12 @@ ANTITRAMPA_MODULOS_PERMITIDOS = ("toolbitpracticeengine",
                                  #   busca «n2hock» entre los módulos de trampa; un módulo de Ñ2Hock sólo se registra.
                                  "n2hock", "ñ2hock")
 ANTITRAMPA_REGLAS["modulo_permitido"] = "registrar"
+# ★ 17-dic (Eñeños: «que el castigo de toolbit sólo esté activo al usar toolbit»): tenerlo ABIERTO o CARGADO sólo se anota
+#   (`toolbit_abierto`): ni retiene, ni deja pendiente, ni cuenta como herramienta para `manipulacion_correlacionada`. Lo que
+#   castiga es USAR una trampa suya, que se ve en el código del juego: juego_automatico, sala_automatica, relevo_automatico,
+#   resultado_alterado, trampa_conocida. Medido en prod (14 días): 65 cuentas con ToolBit abierto, 2 usando el automático.
+ANTITRAMPA_TOOLBIT = "toolbit"           # el nombre del programa o del módulo empieza así («toolbit_(1).exe», «toolbit.dll»)
+ANTITRAMPA_REGLAS["toolbit_abierto"] = "registrar"
 ANTITRAMPA_REGLAS["juego_automatico"] = "expulsar"
 ANTITRAMPA_REGLAS["sala_automatica"] = "expulsar"
 # ── ★ 24-nov · LO QUE ENSEÑÓ EL LABORATORIO (INFORME_LABORATORIO.md, R2AutoRouteLab2013) ─────────────────────
@@ -5835,10 +5842,38 @@ ANTITRAMPA_REGLAS.update({
     "precision_constante":   "avisar",    # la misma precisión en canciones de niveles muy distintos
     "auto_perfecto":         "avisar",    # ★ 28-nov: combo completo y precisión casi perfecta, carrera tras carrera, en difíciles
     "expulsa_espectadores":  "registrar", # el anfitrión echa espectadores en serie
-    "farmeo":                "expulsar",  # dos señales distintas o más en la misma sesión
+    "farmeo":                "expulsar",  # dos señales distintas o más: la penalización por PARTIDAS (no echa ni deja pendiente)
     "modulo_prohibido":      "expulsar",  # ToolBit, R2Mods, Cheat Engine…: son herramientas de farmeo
 })
 ANTITRAMPA_FARMEO_SENALES = 2
+# ★★ 17-dic · LA PENALIZACIÓN POR FARMEAR SE TERMINA (Eñeños: «3 partidas sin cobrar, luego de dejar de repetir la misma;
+#   si sigue jugando la misma sigue castigado; si las termina y vuelve a repetir hasta ser sancionado, pasa a 5, luego 8,
+#   luego a 12 - 15 - 18 etc.», «los penalizados no tienen un acabarse penalización»). Antes el «farmeo» iba al modo
+#   silencioso de las trampas: retenía hasta que un admin lo resolvía, sin decirle nada.
+#   Cuántas partidas SIN COBRAR lleva cada vez que lo sancionan, por CUENTA; pasada la lista, +ANTITRAMPA_FARMEO_PASO
+#   cada vez (21, 24, 27…). Sólo descuenta una partida JUGADA de otra canción. Se guarda (`farmeo_castigos`): cerrar el
+#   juego o reiniciar el server no la borra. Con el castigo del farmeo apagado en el panel no corre ni retiene.
+ANTITRAMPA_FARMEO_PARTIDAS = (3, 5, 8, 12, 15, 18)
+ANTITRAMPA_FARMEO_PASO = 3
+#   ★ 17-dic (Eñeños: «para que la partida cuente como válida para reducir el castigo debe jugarse, y no repetir el no
+#   jugar»): descuenta sólo si LLEGÓ a la meta con esta precisión (%) y este combo, como mínimo. Medido en prod (56.774
+#   carreras limpias): quien juega saca 65 o más (el 95 %); quien se queda parado o toca una tecla, de 0 a 11 con combo 0.
+ANTITRAMPA_FARMEO_VALIDA_PD = 40
+ANTITRAMPA_FARMEO_VALIDA_COMBO = 10
+#   Lo que se le dice, sólo a él, por el chat (sin tildes: el chat del juego no las dibuja bien). {n} = partidas que le
+#   faltan · {p} = «partida(s)» · {f} = «falta(n)» · {cancion} = la repetida.
+#   «|» = línea aparte. ⛔ Cada línea, 42 letras como mucho: el chat corta donde caiga, en medio de la palabra (visto 17-dic).
+FARMEO_AVISO = {
+    "sancion": "PENALIZADO por farmear|{n} {p} sin EXP ni Rcoin",
+    "como": "Cambia de cancion para cumplirla|Repetir {cancion} no descuenta",
+    "como_sin_cancion": "Cada partida que juegues descuenta una",
+    "repite": "Repetir la misma cancion no descuenta|Te {f} {n} {p} sin cobrar",
+    "sin_jugar": "No descuenta: juegala y llega a la meta|Te {f} {n} {p} sin cobrar",
+    "descuenta": "Penalizacion: te {f} {n} {p}|para volver a cobrar",
+    "cumplida": "Penalizacion cumplida|Desde la proxima partida ya cobras",
+    "entrada": "Penalizado por farmear|Te {f} {n} {p} sin EXP ni Rcoin",
+}
+FARMEO_COLOR, FARMEO_COLOR_CUMPLIDA = 8, 2       # la tabla de colores del chat (REFRESH_AVISO_COLOR): naranja y verde
 #   ★ 19-nov (anonimo03: «el bloqueo de 10 min aún no lo pongamos, solo lo bota; la segunda con advertencia y la
 #   3.ª baneo permanente»): LA ESCALERA, por cuenta (tabla `antitrampa_faltas`): 1.ª = fuera · 2.ª = fuera con
 #   advertencia · `ANTITRAMPA_BANEO_EN`.ª = `BANNED:` (0 = nunca banea). El bloqueo por tiempo queda en 0 (600 =
@@ -5944,6 +5979,7 @@ ANTITRAMPA_CLASIFICACION = {
     "resultado_alterado":      ("auto_perfect",          "critico",     85, "cliente"),
     "modulo_prohibido":        ("dll_no_autorizada",     "alto",        70, "cliente"),
     "modulo_permitido":        ("dll_no_autorizada",     "informativo", 10, "cliente"),
+    "toolbit_abierto":         ("herramienta_memoria",   "informativo", 10, "cliente"),
     "memoria_ajena":           ("memoria_alterada",      "informativo", 10, "cliente"),   # ★ 28-nov: la da todo juego
     "hilo_ajeno":              ("dll_no_autorizada",     "medio",       50, "cliente"),
     "depurador":               ("herramienta_memoria",   "bajo",        40, "cliente"),

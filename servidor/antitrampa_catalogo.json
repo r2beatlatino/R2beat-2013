@@ -439,6 +439,18 @@
       "comprobado_por": "servidor"
     },
     {
+      "id": "toolbit_abierto",
+      "accion": "registrar",
+      "origen": "dll",
+      "gravedad": 0,
+      "nombre": "ToolBit abierto",
+      "descripcion": "Tiene ToolBit abierto o cargado, sin usar ninguna de sus trampas. No se castiga: lo que castiga es usarlas (juego automático, auto listo, auto relevo, resultado falso).",
+      "categoria": "herramienta_memoria",
+      "riesgo": "informativo",
+      "confianza": 10,
+      "comprobado_por": "cliente"
+    },
+    {
       "id": "modulo_permitido",
       "accion": "registrar",
       "origen": "dll",

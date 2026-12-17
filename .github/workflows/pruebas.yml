@@ -30,6 +30,15 @@ jobs:
       - name: antitrampa (reglas del cartel y que no se pague lo retenido)
         run: python pruebas/probar_antitrampa.py
 
+      - name: penalización por farmear (3, 5, 8… partidas sin cobrar, con aviso sólo al jugador, y se termina)
+        run: python pruebas/probar_penalizacion_farmeo.py
+
+      - name: misiones sin id (Revancha con King, Nuevos retos, Anillo del Amor) pagan, y las sin cobrar se pueden rehacer
+        run: python pruebas/probar_premio_sin_id.py
+
+      - name: ToolBit castiga al usarlo, no por tenerlo abierto
+        run: python pruebas/probar_toolbit_abierto.py
+
       - name: antitrampa central (registro de eventos, telemetría de la dll, acciones y el tablero por HTTP)
         run: python pruebas/probar_antitrampa_central.py
 

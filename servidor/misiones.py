@@ -25,6 +25,7 @@ from .ajustes import (
     LECCIONES,
     MASCARA_DE_MISION,
     LICENCIAS_ICONO,
+    MISIONES_2013,
     MISIONES_PROPIAS,
     ORDEN_GRADOS,
     PREMIOS_MISION,
@@ -183,11 +184,63 @@ def ajustar_genero_item(item_id, usn=0):
     gemelo = int(s[0] + quiero + s[2:])
     return gemelo if shop_catalog.exists(gemelo) else int(item_id)
 
-def entregar_premio_mision(usn, mid, premio_elegido=0):
+# ★★ 17-dic — LAS QUE NO TIENEN ID TAMBIÉN PAGAN (Eñeños: «la misión que da los guantes de King»).
+#   Anillo del Amor (0x04), Nuevos retos (0x20) y Revancha con King (0x30) tienen `id 0`: terminan por el `FF3A` de
+#   FIN y NUNCA por el `FF125`, que era el único que llamaba a `entregar_premio_mision`. Se marcaban hechas y no
+#   llegaba nada, ni a hombre ni a mujer (prod, 17-dic: 947 premios de 629 personajes).
+#   El cobro se anota con la MÁSCARA como clave: no choca con los ids (10, 20, 30…) — lo vigila `probar_premio_sin_id.py`.
+MISIONES_SIN_ID_CON_PREMIO = tuple(m[1] for m in MISIONES_2013 if not m[0] and m[1] in PREMIOS_MISION)
+
+
+def pagar_mision_sin_id(usn, mask):
+    """El premio de una misión sin id, la PRIMERA vez que se termina. -> lo de `entregar_premio_mision`, o None si esa
+    máscara no es de éstas."""
+    mask = int(mask or 0)
+    if mask not in MISIONES_SIN_ID_CON_PREMIO:
+        return None
+    return entregar_premio_mision(usn, mask, mask=mask)
+
+
+def devolver_misiones_sin_pagar():
+    """★ 17-dic (Eñeños: «que la misión esté como no hecha para todos los que la hicieron y no fueron pagados»).
+    Quita la marca de las misiones sin id que figuran hechas SIN premio cobrado, para que se puedan volver a hacer y
+    cobrar, y recalcula el nibble (si no, el login las vuelve a pintar). Corre al ARRANCAR, antes de abrir los puertos:
+    con alguien adentro, el guardado de su personaje podría pisarlo. Es idempotente: desde hoy la marca y el cobro van
+    juntos, así que la segunda vez no encuentra a nadie. -> [(uid, máscara), ...]"""
+    from .almacen import conectar                                           # noqa: PLC0415
+    c = conectar()
+    pone = ",".join("?" * len(MISIONES_SIN_ID_CON_PREMIO))
+    filas = [(int(r[0]), int(r[1])) for r in c.execute(
+        f"SELECT m.uid, m.mascara FROM misiones_mascaras m WHERE m.mascara IN ({pone}) AND NOT EXISTS "
+        "(SELECT 1 FROM premios p WHERE p.uid = m.uid AND p.mision = m.mascara AND p.tipo = 'items') "
+        "ORDER BY m.uid, m.mascara", MISIONES_SIN_ID_CON_PREMIO)]
+    if not filas:
+        return []
+    with c:                                                                 # todo o nada
+        c.executemany("DELETE FROM misiones_mascaras WHERE uid = ? AND mascara = ?", filas)
+        for uid in sorted({u for u, _ in filas}):
+            quedan = {int(r[0]) for r in c.execute("SELECT mascara FROM misiones_mascaras WHERE uid = ?", (uid,))}
+            quedan |= {MASCARA_DE_MISION.get(int(r[0]), 0) for r in
+                       c.execute("SELECT mision FROM misiones_hechas WHERE uid = ?", (uid,))}
+            n = [0, 0, 0]
+            for m in quedan:
+                gp = grupo_y_peso(m)
+                if gp:
+                    n[gp[0]] = max(n[gp[0]], min(gp[1], 0xF))
+            c.execute("INSERT OR REPLACE INTO mision_nibbles (uid, n0, n1, n2) VALUES (?, ?, ?, ?)", (uid, *n))
+    for m in MISIONES_SIN_ID_CON_PREMIO:
+        quienes = [u for u, x in filas if x == m]
+        if quienes:
+            log("MAIN", f"★ misión 0x{m:04X} hecha SIN cobrar -> vuelve a «no hecha» para {len(quienes)}: {quienes}")
+    return filas
+
+
+def entregar_premio_mision(usn, mid, premio_elegido=0, mask=None):
     """Entrega el premio de la misión `mid`: ítem del script + set elegido + EXP. Devuelve un
     resumen para el log. El Rcoin NO se entrega acá — llega aparte, con el FFAB.
     ★ De UNA SOLA VEZ: si ya se cobró el premio en ítems de esta misión, no entrega nada."""
-    mask = MASCARA_DE_MISION.get(int(mid), 0)
+    if mask is None:                                # las sin id traen la máscara (`pagar_mision_sin_id`)
+        mask = MASCARA_DE_MISION.get(int(mid), 0)
     rcoin, exp, item, dias = premio_de(mask)
     dado, exp_nuevo = [], None
     # ★ `dias <= 0` = PERMANENTE (0 es el centinela que usa toda la cadena: db_add_inventory lo trata
