@@ -1912,6 +1912,14 @@ def main():
     #     que no anuncia su configuración no se puede auditar. Por eso esta línea no tiene `if`.
     from . import gm as _gm
     log("MAIN", _gm.resumen())
+    # ★ 17-dic: las misiones sin id que figuran hechas SIN premio cobrado vuelven a «no hecha» (Eñeños). Antes de abrir
+    #   los puertos: nadie adentro. La segunda vez no encuentra nada. Ver `misiones.devolver_misiones_sin_pagar`.
+    try:
+        from .misiones import devolver_misiones_sin_pagar
+        _dev = devolver_misiones_sin_pagar()
+        log("MAIN", f"misiones hechas sin cobrar: {len(_dev)} marcas devueltas" if _dev else "misiones hechas sin cobrar: ninguna")
+    except Exception as _e_ms:                                       # noqa: BLE001 — el juego arranca igual
+        log("MAIN", f"⚠ no pude revisar las misiones sin cobrar: {_e_ms!r}")
     if pase.modo_pase():
         pase.inicializar()
     threading.Thread(target=listener, args=(LOGIN_PORT, handle_login, "LOGIN"), daemon=True).start()

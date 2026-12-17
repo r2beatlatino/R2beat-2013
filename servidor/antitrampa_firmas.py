@@ -67,6 +67,11 @@ FIRMAS = (
     Firma(0x1054C9, 5, N2HOCK, "Panel de precisión (lectura)", "permitida"),
     Firma(0x10C490, 5, N2HOCK, "Panel de precisión (cuadro)", "permitida"),
     Firma(0x16DAF3, 5, N2HOCK, "Panel de precisión (bloque)", "permitida"),
+    # ★ 17-dic: el segundo Ctrl del teclado doble faltaba: 404 sesiones de 53 cuentas salían como «programa desconocido» y, con
+    #   ToolBit abierto, como manipulación (`taller/_analisis/toolbit_sitios.py`: Teclado Ctrl G1 / G2 / G3).
+    Firma(0x094E76, 6, N2HOCK, "Teclado doble (segundo Ctrl)", "permitida"),
+    Firma(0x09513C, 5, N2HOCK, "Teclado doble (segundo Ctrl)", "permitida"),
+    Firma(0x095407, 5, N2HOCK, "Teclado doble (segundo Ctrl)", "permitida"),
     Firma(0x094FA9, 29, N2HOCK, "Teclado doble (teclas cambiadas)", "permitida"),
     Firma(0x094FD9, 29, N2HOCK, "Teclado doble (teclas cambiadas)", "permitida"),
     Firma(0x095009, 29, N2HOCK, "Teclado doble (teclas cambiadas)", "permitida"),
@@ -183,6 +188,7 @@ _USA_REGLA = {
     "telemetria_inundada": ("Mensajes del antitrampa fabricados", "sospecha"),
     "telemetria_repetida": ("Mensajes del antitrampa repetidos", "sospecha"),
     "modulo_permitido": ("Ñ2Hock (módulo)", "permitido"),
+    "toolbit_abierto": ("ToolBit abierto (sin usar trampas)", "info"),
     "n2hock_permitido": ("Ñ2Hock", "permitido"),
     "manija_conocida": ("Launcher o superposición", "info"),
     "arranque_restaurado": ("Arranque tocado por un launcher o inyector", "info"),

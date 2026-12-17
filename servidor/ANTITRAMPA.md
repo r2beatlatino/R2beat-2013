@@ -118,7 +118,7 @@ valor). Los bytes van como hex separados por `_`: `E9_46_81_A9_03_90_90_6A`. El 
 | `resultado_alterado` | expulsar | dll | El armado del resultado (FF28 o Juego Solo) reescrito: precisión o combo personalizados |
 | `modulo_prohibido` | expulsar | dll | Tiene cargado un módulo de trampas (ToolBit, R2Mods, Cheat Engine…) |
 | `proceso_prohibido` | ★ avisar | dll | Tiene abierto un programa de trampas. **Solo no prueba nada** (26-nov): ver `manipulacion_correlacionada` (§ 10) |
-| `farmeo` | expulsar | farmeo | Dos o más señales de farmeo distintas en la misma sesión (`ANTITRAMPA_FARMEO_SENALES`) |
+| `farmeo` | expulsar = **penalización por partidas** | farmeo | Dos o más señales de farmeo distintas en la misma sesión (`ANTITRAMPA_FARMEO_SENALES`). ★ 17-dic: no echa, no deja pendiente ni suma faltas: 3 partidas sin cobrar, y 5, 8, 12, 15, 18, +3… si reincide (`ANTITRAMPA_FARMEO_PARTIDAS`, tabla `farmeo_castigos`, por cuenta). Sólo descuenta una partida terminada y jugada de verdad, de OTRA canción. Se le avisa sólo a él, por el chat. Un GM lo perdona con `.sanciones perdonar <apodo>` |
 | `combo_imposible` | retener | cartel | Más combo que notas tiene la canción |
 | `llegada_imposible` | **retener** | cartel | Llegó a la meta en menos de la mitad de lo que dura como poco su canción según el chart (la «llegada simulada»). ★ 28-nov: de «avisar» a «retener» (Sorbito00 llegó en 0,5 s a una de 145 s y cobró) |
 | `porcentaje_imposible` | retener | cartel | PD o estrellas por encima de 100 |
@@ -143,6 +143,7 @@ valor). Los bytes van como hex separados por `_`: `E9_46_81_A9_03_90_90_6A`. El 
 | `combo_repetido` | avisar | farmeo | El mismo combo en canciones distintas (fallar a propósito al llegar a N) |
 | `precision_constante` | avisar | farmeo | La misma precisión en canciones de niveles muy distintos |
 | `auto_perfecto` | avisar | farmeo | ★ 28-nov: combo completo y precisión ≥ 98 en 6 de sus últimas 8 carreras de nivel ≥ 14 (`ANTITRAMPA_PERFECTA_*`). Señal fuerte de farmeo, la mide el server |
+| `toolbit_abierto` | registrar | dll | ★ 17-dic: tiene ToolBit abierto o cargado. No castiga ni correlaciona: castiga USAR sus trampas (juego_automatico, sala_automatica, relevo_automatico, resultado_alterado, trampa_conocida) |
 | `modulo_permitido` | registrar | dll | Un módulo con nombre «de trampa» que no lo es: el motor de práctica de Ñ2Hock, `ToolBitPracticeEngine_<hash>.dll` (`ANTITRAMPA_MODULOS_PERMITIDOS`) |
 | `exe_desconocido` | registrar | dll | El R2Beat.exe no es uno de los aceptados (`ANTITRAMPA_EXE_MD5`) |
 | `memoria_ajena` | registrar | dll | Hay código inyectado (la tiene TODO juego: controlador de video, Discord…). ★ 28-nov: fuera del panel (`ANTITRAMPA_FUERA_DEL_PANEL`): sólo log y jsonl |

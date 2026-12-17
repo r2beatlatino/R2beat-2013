@@ -1590,6 +1590,9 @@ def h_19_ff13(st, cmd, data):
     if _volvia and _rid_pend is not None and sala_por_equipos(st):
         from .salas import texto_marcador
         avisar_a_uno(st, texto_marcador(_rid_pend))
+    if getattr(st, "farmeo_repetir", None):                 # ★ 17-dic: lo de la penalización, otra vez en la sala (el chat
+        from .antitrampa import farmeo_en_la_sala            #   se limpia al volver de la carrera). Ver `antitrampa.py`.
+        farmeo_en_la_sala(st)
     # ★ y si ya no queda NADIE corriendo, la sala vuelve a figurar como disponible
     if _rid_pend is not None and not sala_en_carrera(_rid_pend):
         marcar_en_juego(_rid_pend, False)

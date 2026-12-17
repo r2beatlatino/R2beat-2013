@@ -289,7 +289,25 @@ def sentar_jugador(st, rid, slot=None, ocupados_extra=()):
         except Exception:                                                    # noqa: BLE001
             pass
         _avisar_refresh_al_entrar(st, rid)
+        _avisar_penalizacion_al_entrar(st, rid)
     return slot
+
+
+def _avisar_penalizacion_al_entrar(st, rid):
+    """★ 17-dic: al sentarse en una sala, si le quedan partidas de la penalización por farmear, una línea que lo dice (sólo a
+    él, una vez por conexión). Espera más que las demás líneas de la sala: si sale antes, la tapan."""
+    if getattr(st, "farmeo_avisado", False):
+        return
+    st.farmeo_avisado = True
+    from .ajustes import REFRESH_AVISO_ESPERA_S                              # noqa: PLC0415
+
+    def _decir():
+        if getattr(st, "room_id", None) == rid:
+            from .antitrampa import farmeo_recordar                          # noqa: PLC0415
+            farmeo_recordar(st)
+    t = threading.Timer(REFRESH_AVISO_ESPERA_S + 3.5, _decir)
+    t.daemon = True
+    t.start()
 
 
 def _avisar_refresh_al_entrar(st, rid):

@@ -50,6 +50,8 @@ from .misiones import (
     db_create_char,
     db_mision_propia_hecha,
     es_mision_propia,
+    item_para_el_cartel,
+    pagar_mision_sin_id,
     replay_misiones,
 )
 from .basedatos import db_add_exp, db_add_rcoin
@@ -59,6 +61,7 @@ from .myrecord import (
 )
 from .paquetes import (
     build_create_ack,
+    build_ff126,
     build_ff49,
     build_ff77_myinfo,
     build_ff78_verinfo,
@@ -1035,6 +1038,11 @@ def h_32_ff3a(st, cmd, data):
                 _exp_delta = _p_exp
         log("LOBBY", f"  ★★ misión PROPIA 0x{u16_1:04X} " + (f"HECHA por primera vez: +{_p_rc} RCoin, +{_p_exp} exp"
                                                             if _primera else "repetida: sin premio"))
+    # ★★ 17-dic: las SIN ID (Anillo del Amor, Nuevos retos, Revancha con King) terminan sólo por acá: el premio se entrega
+    #   en este FIN, una vez. La exp viaja en @8 (el cliente la SUMA); el ítem, en el MyRecord de abajo.
+    _pr = pagar_mision_sin_id(getattr(st, "usn", 0), u16_1) if stype == FF3A_FIN and not _propia else None
+    if _pr and _pr["items"]:
+        _exp_delta = _pr["exp"]
     echo_id = u16_1 if stype == 3 else 0
     resp = (bytes([stype, 0x01])
             + struct.pack("<I", _rc & 0xFFFFFFFF)      # @2 RCOIN (el cliente lo XORea con 0x1fef)
@@ -1048,6 +1056,14 @@ def h_32_ff3a(st, cmd, data):
             _n = db_add_mision_por_mascara(getattr(st, "usn", 0), u16_1)
             log("LOBBY", f"  ★★★ misión 0x{u16_1:04X} PERSISTIDA -> nibbles={_n} "
                          f"(se marca al reloguear, vía campo E del login)")
+            if _pr and _pr["items"]:
+                log("LOBBY", f"  ★ PREMIO ENTREGADO (misión sin id 0x{u16_1:04X}): ítems {_pr['items']} por {_pr['dias']} días "
+                             f"| +{_pr['exp']} EXP -> {_pr['exp_nuevo']} | {'mujer' if _pr['genero'] else 'hombre'}")
+                st.send_ff55(0x126, build_ff126([item_para_el_cartel(_pr["items"])], caduca=_pr["caduca"]),
+                             name=f"FF126 cartel de premio: ítem {_pr['items'][-1]}")
+                enviar_myrecord(st, "MyRecord refresh (premio de misión)", con_personaje=False)
+            elif _pr:
+                log("LOBBY", f"  ★ misión sin id 0x{u16_1:04X} REPETIDA: el premio ya se cobró")
     else:
         log("LOBBY", f"  ★ FF3A práctica type={stype} song={u16_1} -> eco (rcoin={_rc})")
 

@@ -36,7 +36,14 @@ from .ajustes import (
     ANTITRAMPA_GANCHOS,
     ANTITRAMPA_EXPULSIONES,
     ANTITRAMPA_EXPULSIONES_S,
+    ANTITRAMPA_FARMEO_PARTIDAS,
+    ANTITRAMPA_FARMEO_PASO,
     ANTITRAMPA_FARMEO_SENALES,
+    ANTITRAMPA_FARMEO_VALIDA_COMBO,
+    ANTITRAMPA_FARMEO_VALIDA_PD,
+    FARMEO_AVISO,
+    FARMEO_COLOR,
+    FARMEO_COLOR_CUMPLIDA,
     ANTITRAMPA_FF3D0_MIN,
     ANTITRAMPA_LENTO_FACTOR,
     ANTITRAMPA_LENTO_MARGEN_S,
@@ -58,6 +65,7 @@ from .ajustes import (
     ANTITRAMPA_SILENCIOSO,
     ANTITRAMPA_SUELO_FACTOR,
     ANTITRAMPA_TANDA_DEMORA_H,
+    ANTITRAMPA_TOOLBIT,
     ANTITRAMPA_AVISOS_GM_POR_MINUTO,
     ANTITRAMPA_CORRELACION_ALTERACION,
     ANTITRAMPA_CORRELACION_HERRAMIENTA,
@@ -253,7 +261,10 @@ def juzgar_cartel(st, frame, combo, pd, star, cancion, relevo=False, coop=False,
     for regla, detalle in marcas:
         retener |= anotar(st, regla, detalle, {"cancion": cancion, "frame": frame, "combo": combo,
                                                "pd": pd, "star": star}) in _QUE_RETIENEN
-    retener |= _farmeo_al_cartel(st, cancion, combo, pd, ahora) in _QUE_RETIENEN
+    if _farmeo_cumplir(st, cancion, partida_jugada(frame, combo, pd)):     # ★ 17-dic: cumpliendo la penalización: no cobra
+        retener = True                        #   y mientras tanto el farmeo no se vuelve a medir
+    else:
+        retener |= _farmeo_al_cartel(st, cancion, combo, pd, ahora) in _QUE_RETIENEN
     st.at_ultimo = (clave, retener)
     return retener
 
@@ -449,6 +460,11 @@ def _admitir_r2at(st, d, ahora=None):
     return admitido
 
 
+def es_toolbit(nombre):
+    """¿Ese programa o módulo es ToolBit? (el motor de práctica de Ñ2Hock, que empieza igual, ya salió antes)."""
+    return str(nombre or "").strip().lower().startswith(ANTITRAMPA_TOOLBIT)
+
+
 def _un_r2at(st, d, crudo):
     ev = {"r2at": crudo}
     if "v" in d:
@@ -478,6 +494,9 @@ def _un_r2at(st, d, crudo):
         #   todavía lo informa como «toolbit», pero NO es el ToolBit de trampas. Sólo queda registrado.
         anotar(st, "modulo_permitido", f"tiene cargado {d['modulo']} (permitido)", {}, evidencia=ev,
                firma=d["modulo"].lower())
+    elif "modulo" in d and es_toolbit(d["modulo"]):          # ★ 17-dic: tenerlo cargado no es usarlo
+        anotar(st, "toolbit_abierto", f"tiene cargado {d['modulo']} (sin usar ninguna trampa)", {}, evidencia=ev,
+               firma=d["modulo"].lower())
     elif "modulo" in d:
         anotar(st, "modulo_prohibido", f"tiene cargado {d['modulo']}", {}, evidencia=ev, firma=d["modulo"].lower())
     elif "memoria" in d:
@@ -490,10 +509,16 @@ def _un_r2at(st, d, crudo):
                evidencia=ev)
     elif "hilo" in d:
         anotar(st, "hilo_ajeno", f"un hilo del juego arranca en memoria inyectada ({d['hilo']})", {}, evidencia=ev)
+    elif "proceso" in d and es_toolbit(d["proceso"]) and "firma" not in d:
+        anotar(st, "toolbit_abierto", f"tiene abierto {d['proceso']} (sin usar ninguna trampa)", {}, evidencia=ev,
+               firma=d["proceso"].lower())
     elif "proceso" in d:
         firma = f" (firma {d['firma']})" if "firma" in d else ""
         anotar(st, "proceso_prohibido", f"tiene abierto {d['proceso']}{firma}", {}, evidencia=ev,
                firma=d["proceso"].lower())
+    elif "manija" in d and es_toolbit(d["manija"]):          # ★ 17-dic: ToolBit abierto siempre tiene la manija: no es usarlo
+        anotar(st, "toolbit_abierto", f"{d['manija']} tiene abierto el juego (sin usar ninguna trampa)", {}, evidencia=ev,
+               firma=d["manija"].lower())
     elif "manija" in d:                                    # ★ 24-nov: un programa con permiso de escribir el juego
         regla = "manija_conocida" if manija_conocida(d["manija"]) else "manija_escritura"   # ★ 28-nov
         anotar(st, regla, f"{d['manija']} tiene abierto el juego con permiso de escribir su memoria "
@@ -945,6 +970,7 @@ def arrancar_vigilancia(conexiones, cada=30.0):
     """El hilo del vigilante de latidos. `conexiones` = salas.CONEXIONES (usn -> conexión)."""
     try:
         limpiar_correlaciones_falsas()            # ★ 28-nov: los retenidos por la correlación vieja
+        limpiar_toolbit_abierto()                 # ★ 17-dic: los pendientes por sólo tener ToolBit abierto
     except Exception as e:                    # noqa: BLE001
         log("TRAMP", f"  ⚠ limpiando correlaciones falsas: {e!r}")
 
@@ -1023,7 +1049,7 @@ def anotar(st, regla, detalle, extra, evidencia=None, firma=""):
     if accion in ("retener", "avisar") and gm_nuevo:
         _avisar_gms(f"ANTITRAMPA {regla}: {nick or usn} — {detalle}"
                     + (" (premio retenido)" if accion == "retener" else ""))
-    if accion == "expulsar":
+    if accion == "expulsar" and regla != "farmeo":         # ★ 17-dic: el farmeo tiene SU penalización (`_farmeo_castigar`)
         _expulsar(st, usn, nick, regla, detalle, evento=evento)
     if correlacion:
         herr, alt = correlacion
@@ -1364,7 +1390,17 @@ def _gravedad(regla):
 
 
 def perdonar_pendientes(quien_es, quien=""):
-    """Descarta (falso positivo) las detecciones pendientes de ese apodo, usn o cuenta. -> las líneas para el GM."""
+    """Descarta (falso positivo) las detecciones pendientes de ese apodo, usn o cuenta. -> las líneas para el GM.
+    ★ 17-dic: y le saca la penalización por farmear que esté cumpliendo (esa vez no cuenta para la próxima)."""
+    from . import almacen
+    farmeo = farmeo_perdonar(quien_es, quien)
+    if farmeo:
+        resto = _perdonar_pendientes(quien_es, quien)
+        return farmeo + ([] if "no tiene detecciones" in resto[0] else resto)
+    return _perdonar_pendientes(quien_es, quien)
+
+
+def _perdonar_pendientes(quien_es, quien=""):
     from . import almacen
     q = str(quien_es).strip().lower()
     fs = [f for f in almacen.antitrampa_pendientes(0)
@@ -1497,6 +1533,50 @@ def limpiar_correlaciones_falsas(quien="servidor"):
     return n
 
 
+def _era_toolbit_permitido(e):
+    """Un evento viejo de herramienta o alteración: ¿era sólo ToolBit abierto o una función permitida? La dirección y el
+    programa salen de la `firma` o, en los de antes del 28-nov (sin esa columna), del texto."""
+    txt, firma = e.get("descripcion") or "", e.get("firma") or ""
+    if e["regla"] in ("proceso_prohibido", "manija_escritura"):
+        m = re.match(r"(?:tiene abierto )?(\S+)", txt)
+        return es_toolbit(firma or (m.group(1) if m else "")) and "(firma" not in txt
+    if e["regla"] == "codigo_modificado":
+        m = re.search(r"la primera en (0x[0-9A-Fa-f]+)", txt)
+        return getattr(firmas.identificar(_va(firma or (m.group(1) if m else ""))), "clase", None) == "permitida"
+    return False
+
+
+def limpiar_toolbit_abierto(quien="servidor"):
+    """★ 17-dic (Eñeños: «el castigo de toolbit, sólo al usar toolbit»): descarta los pendientes que eran por TENERLO abierto o
+    cargado, y las `manipulacion_correlacionada` que hoy no lo serían (ToolBit abierto + una función PERMITIDA que faltaba en el
+    catálogo). Si la sesión tiene cualquier otra cosa, o ya no quedan sus eventos, el pendiente se queda. -> cuántos descartó."""
+    from . import almacen
+    try:
+        fs, fuera = almacen.antitrampa_pendientes(0), []
+        for f in fs:
+            det = (f.get("detalle") or "").lower()
+            if f.get("regla") in ("proceso_prohibido", "modulo_prohibido") and re.match(
+                    r"tiene (abierto|cargado) " + re.escape(ANTITRAMPA_TOOLBIT) + r"[^,]*$", det) and "(firma" not in det:
+                fuera.append(f)
+            elif f.get("regla") == "manipulacion_correlacionada":
+                evs = [e for e in almacen.ev_sesion_del_pendiente(f["id"])
+                       if e["regla"] in ANTITRAMPA_CORRELACION_HERRAMIENTA + ANTITRAMPA_CORRELACION_ALTERACION]
+                if evs and all(_era_toolbit_permitido(e) for e in evs):
+                    fuera.append(f)
+        if not fuera:
+            return 0
+        n = almacen.antitrampa_resolver([f["id"] for f in fuera], "perdonada", quien)
+        almacen.ev_marcar(pendientes=[f["id"] for f in fuera], estado="descartado", por=quien,
+                          nota="tener ToolBit abierto no se castiga: sólo usar sus trampas")
+    except Exception as e:                    # noqa: BLE001
+        log("TRAMP", f"  ⚠ no pude limpiar los pendientes de ToolBit abierto: {e!r}")
+        return 0
+    _soltar_retencion({f["usn"] for f in fuera if f.get("usn") is not None}, {f.get("cuenta") for f in fuera} - {None, ""})
+    log("TRAMP", f"  🕊 {n} pendiente(s) por tener ToolBit abierto, descartado(s): "
+                 + ", ".join(sorted({str(f.get('nick') or f.get('usn')) for f in fuera})))
+    return n
+
+
 def _cerrar_luego(st, usn, regla):
     try:
         from .salas import CONEXIONES
@@ -1537,7 +1617,7 @@ _farmeo_lock = threading.Lock()
 def _estado(usn):
     return _FARMEO.setdefault(usn, {
         "fin": None, "reacciones": deque(maxlen=ANTITRAMPA_LISTO_MUESTRAS), "sin_hablar": 0,
-        "cancion": None, "misma": 0, "campana_ronda": False, "campanas": 0,
+        "cancion": None, "misma": 0, "farmeada": 0, "campana_ronda": False, "campanas": 0,
         "combos": deque(maxlen=10), "precisiones": deque(maxlen=ANTITRAMPA_PRECISION_CARRERAS),
         "expulsiones": deque(maxlen=ANTITRAMPA_EXPULSIONES), "senales": set(),
         "perfectas": deque(maxlen=ANTITRAMPA_PERFECTA_CARRERAS)})
@@ -1562,10 +1642,159 @@ def _senal(st, regla, detalle, evidencia=None):
         farmeo = len(reales) >= ANTITRAMPA_FARMEO_SENALES and fuertes and "farmeo" not in e["senales"]
         if farmeo:
             e["senales"].add("farmeo")
+        cancion = e["farmeada"] if "misma_cancion" in reales else 0
     accion = anotar(st, regla, detalle, {}, evidencia=evidencia)
     if farmeo:
         accion = anotar(st, "farmeo", "señales: " + ", ".join(reales), {})
+        if accion in _QUE_RETIENEN:
+            _farmeo_castigar(st, cancion, reales)
     return accion
+
+
+# ═══ ★★ 17-dic · LA PENALIZACIÓN POR FARMEAR ═══════════════════════════════════════════════════════════════════════
+#   Eñeños: «3 partidas sin cobrar, luego de dejar de repetir la misma; si sigue jugando la misma sigue castigado; si termina
+#   las 3 y vuelve a repetir hasta ser sancionado, la cantidad pasa a 5, luego 8, 12, 15, 18…». Y se le AVISA, sólo a él.
+#   · No echa, no deja pendiente y no suma faltas: se cumple sola (antes quedaba sin cobrar hasta que un admin decidía).
+#   · La partida en que lo pillan tampoco cobra, y no cuenta entre las que debe.
+#   · Va por CUENTA y guardada en la base: ni cambiar de personaje, ni cerrar el juego, ni un reinicio la borran.
+#   · Al cumplirla, las señales se cuentan de cero: para volver a caer tiene que volver a farmear.
+def partidas_de_castigo(vez):
+    """Cuántas partidas sin cobrar lleva la `vez`-ésima sanción (1, 2, 3…). Función pura."""
+    tabla = ANTITRAMPA_FARMEO_PARTIDAS
+    vez = max(1, int(vez))
+    return tabla[vez - 1] if vez <= len(tabla) else tabla[-1] + (vez - len(tabla)) * ANTITRAMPA_FARMEO_PASO
+
+
+def partida_jugada(frame, combo, pd):
+    """¿Vale para descontar la penalización? Llegó a la meta y la jugó de verdad (no parado ni con un par de teclas)."""
+    return frame not in (0, FRAME_SIN_META) and combo >= ANTITRAMPA_FARMEO_VALIDA_COMBO and pd >= ANTITRAMPA_FARMEO_VALIDA_PD
+
+
+def _clave_farmeo(st):
+    usn = getattr(st, "usn", None)
+    return (_cuenta_de(st) or f"usn {usn}") if usn else None
+
+
+def _nombre_cancion(cancion):
+    """El nombre de la canción para el chat, o «esa cancion» si no se puede escribir en él (coreano, sin título)."""
+    try:
+        from . import notas
+        t = (notas.titulo_de(cancion) or "").strip()
+        t.encode("cp1252")
+    except Exception:                         # noqa: BLE001
+        t = ""
+    return f"'{t[:18].strip()}'" if t and t != "?" else "esa cancion"
+
+
+def _farmeo_decir(st, que, n=0, cancion=0, color=None):
+    try:
+        from .salas import avisar_a_uno
+        texto = FARMEO_AVISO[que].format(n=n, p="partida" if n == 1 else "partidas", f="falta" if n == 1 else "faltan",
+                                         cancion=_nombre_cancion(cancion).replace("|", " "))
+        for linea in texto.split("|"):
+            avisar_a_uno(st, linea, FARMEO_COLOR if color is None else color)
+    except Exception as e:                    # noqa: BLE001
+        log("TRAMP", f"  ⚠ no pude avisarle la penalización a usn={getattr(st, 'usn', None)}: {e!r}")
+
+
+def farmeo_en_la_sala(st):
+    """De vuelta en la sala: repite lo que se le dijo al terminar la carrera (el chat se limpia al volver). Una vez."""
+    lineas, st.farmeo_repetir = getattr(st, "farmeo_repetir", None) or [], []
+    for que, n, cancion, color in lineas:
+        _farmeo_decir(st, que, n, cancion, color)
+
+
+def _farmeo_castigar(st, cancion, senales=()):
+    """Lo acaban de pillar farmeando: una vez más en su cuenta, y las partidas que le tocan."""
+    from . import almacen
+    cuenta, usn = _clave_farmeo(st), getattr(st, "usn", None)
+    if not cuenta:
+        return
+    try:
+        c = almacen.farmeo_castigo(cuenta)
+        if c["faltan"] > 0:                   # ya está cumpliendo una
+            return
+        vez = c["nivel"] + 1
+        n = partidas_de_castigo(vez)
+        almacen.farmeo_guardar(cuenta, vez, n, cancion)
+    except Exception as e:                    # noqa: BLE001
+        log("TRAMP", f"  ⚠ no pude anotar la penalización por farmear de usn={usn}: {e!r}")
+        return
+    log("TRAMP", f"  ⏳ usn={usn} cuenta={cuenta!r}: PENALIZADO por farmear ({vez}.ª vez): {n} partidas sin cobrar"
+                 + (f", sin contar las de la canción {cancion}" if cancion else "") + f" · {', '.join(senales)}")
+    como = "como" if cancion else "como_sin_cancion"
+    _farmeo_decir(st, "sancion", n, cancion)
+    _farmeo_decir(st, como, n, cancion)
+    st.farmeo_repetir = [("sancion", n, cancion, None), (como, n, cancion, None)]
+    _avisar_gms(f"ANTITRAMPA farmeo: {_nick(usn) or usn} penalizado, {n} partidas sin cobrar ({vez}a vez)")
+
+
+def _farmeo_cumplir(st, cancion, jugo):
+    """Una partida terminó. -> True si NO cobra porque está cumpliendo la penalización (y la descuenta si corresponde)."""
+    if accion_de("farmeo") not in _QUE_RETIENEN:              # el castigo está apagado: ni retiene ni corre
+        return False
+    cuenta, usn = _clave_farmeo(st), getattr(st, "usn", None)
+    if not cuenta:
+        return False
+    try:
+        from . import almacen
+        c = almacen.farmeo_castigo(cuenta)
+        if c["faltan"] <= 0:
+            return False
+        if not jugo:
+            que, n = "sin_jugar", c["faltan"]
+        elif c["cancion"] and cancion == c["cancion"]:
+            que, n = "repite", c["faltan"]
+        else:
+            n = c["faltan"] - 1
+            almacen.farmeo_guardar(cuenta, c["nivel"], n, c["cancion"])
+            que = "descuenta" if n else "cumplida"
+            if not n:
+                with _farmeo_lock:
+                    _FARMEO.pop(usn, None)    # de cero: para volver a caer tiene que volver a farmear
+    except Exception as e:                    # noqa: BLE001
+        log("TRAMP", f"  ⚠ no pude revisar la penalización por farmear de usn={usn}: {e!r}")
+        return False
+    log("TRAMP", f"  ⏳ usn={usn}: penalizado por farmear, canción {cancion}: {que} (le faltan {n})")
+    color = FARMEO_COLOR_CUMPLIDA if que == "cumplida" else None
+    _farmeo_decir(st, que, n, c["cancion"], color)
+    st.farmeo_repetir = [(que, n, c["cancion"], color)]
+    return True
+
+
+def farmeo_recordar(st):
+    """Al entrar a una sala: si le quedan partidas, se lo dice (y cómo se cumplen)."""
+    if not ANTITRAMPA or accion_de("farmeo") not in _QUE_RETIENEN:
+        return False
+    cuenta = _clave_farmeo(st)
+    if not cuenta:
+        return False
+    try:
+        from . import almacen
+        c = almacen.farmeo_castigo(cuenta)
+    except Exception:                         # noqa: BLE001
+        return False
+    if c["faltan"] <= 0:
+        return False
+    _farmeo_decir(st, "entrada", c["faltan"], c["cancion"])
+    _farmeo_decir(st, "como" if c["cancion"] else "como_sin_cancion", c["faltan"], c["cancion"])
+    return True
+
+
+def farmeo_perdonar(quien_es, quien=""):
+    """Un GM lo perdona (`.sanciones perdonar <apodo>`): deja de deber partidas y esa vez no cuenta. -> líneas, o []."""
+    from . import almacen
+    out = []
+    for cuenta in almacen.farmeo_cuentas_de(quien_es):
+        c = almacen.farmeo_castigo(cuenta)
+        almacen.farmeo_guardar(cuenta, max(0, c["nivel"] - 1), 0, 0)
+        for usn in list(_FARMEO):             # y las señales, de cero: si no, la próxima vez no volvería a saltar
+            if (almacen.cuenta_de_uid(usn)[0] or f"usn {usn}") == cuenta:
+                with _farmeo_lock:
+                    _FARMEO.pop(usn, None)
+        log("TRAMP", f"  🕊 {quien!r} perdonó la penalización por farmear de {cuenta!r} (le faltaban {c['faltan']})")
+        out.append(f"antitrampa: {quien_es} ya no debe partidas por farmear (le faltaban {c['faltan']})")
+    return out
 
 
 def _farmeo_al_cartel(st, cancion, combo, pd, ahora=None):
@@ -1594,6 +1823,7 @@ def _farmeo_al_cartel(st, cancion, combo, pd, ahora=None):
         if e["sin_hablar"] >= ANTITRAMPA_SIN_HABLAR:
             senales.append(("carreras_sin_hablar", f"{e['sin_hablar']} carreras seguidas sin escribir en el chat"))
         if e["misma"] >= ANTITRAMPA_MISMA_CANCION:
+            e["farmeada"] = cancion
             senales.append(("misma_cancion", f"la canción {cancion} {e['misma']} veces seguidas"))
         if e["campanas"] >= ANTITRAMPA_CAMPANAS_SEGUIDAS:
             senales.append(("campanas_automaticas", f"campana en {e['campanas']} rondas seguidas"))

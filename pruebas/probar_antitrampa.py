@@ -185,7 +185,7 @@ def probar_cliente():
     antitrampa.al_ff59(c, "USN:5151\nR2AT codigo=0x00505600 paginas=1 bytes=E9_11_22_33_44_00_00_00")
     ok(nuevas(n0) == ["codigo_modificado"] and "E9 11 22 33 44" in avisos[a0], "código tocado: el GM ve los bytes")
     ok(antitrampa.juzgar_cartel(c, 180, 12, 90, 50, 77) is False, "«codigo_modificado» sólo avisa: se paga")
-    antitrampa.al_ff59(c, "USN:5151\nR2AT modulo=toolbitdll.dll")
+    antitrampa.al_ff59(c, "USN:5151\nR2AT modulo=speedhack-i386.dll")
     ok(marcas_guardadas()[-1]["regla"] == "modulo_prohibido", "un módulo de trampas queda anotado")
     ok(antitrampa.juzgar_cartel(c, 240, 13, 90, 50, 77) is True, "…y retiene la carrera siguiente aunque esté limpia")
     ok(antitrampa.juzgar_cartel(Conn(), 240, 13, 90, 50, 77) is False, "revés: a otra cuenta no la toca")
@@ -290,7 +290,7 @@ def probar_farmeo():
     ok(reglas_de(6014)[-2:] == ["teclas_inyectadas", "hilo_ajeno"] and not antitrampa.fue_expulsado(c),
        "teclas inyectadas y un hilo ajeno avisan, sin expulsar")
 
-    print("expulsión por farmeo (dos señales):")
+    print("farmeo (dos señales) = penalización por partidas, sin echarlo; la trampa = expulsión:")
     from servidor import salas
 
     class TimerYa:
@@ -307,12 +307,18 @@ def probar_farmeo():
     salas.CONEXIONES.update({6012: c, 6099: otro})
     try:
         retenidas = correr_carreras(c, 15, cancion=lambda i: 500, reaccion=lambda i: 2.0)
+        # ★ 17-dic: el farmeo ya no echa a nadie (probar_penalizacion_farmeo.py); la expulsión se prueba con una trampa
+        sin_echar = not (getattr(c.conn, "cerrado", False) or getattr(c, "cerrado", False) or antitrampa.fue_expulsado(c))
+        avisado = any("PENALIZADO por farmear" in n for _cmd, n in c.enviados)
+        antitrampa.anotar(c, "juego_automatico", "gancho del juego automático", {})
     finally:
         salas.CONEXIONES.pop(6012, None)
         salas.CONEXIONES.pop(6099, None)
     r = reglas_de(6012)
     ok("farmeo" in r and r.index("farmeo") > r.index("listo_automatico"), "listo automático + otra señal = farmeo")
     ok(any(retenidas) and retenidas[-1] is True, "la carrera del farmeo no cobra")
+    ok(sin_echar and avisado, "el farmeo no lo echa: lo penaliza y se lo dice")
+    ok("juego_automatico" in r, "y después, el juego automático (una trampa de verdad):")
     ok(c.conn.cerrado and c.cerrado, "se le cierra la conexión")
     ok(any("detectado por usar trampas" in n for _cmd, n in otro.enviados), "los demás ven el anuncio público")
     ok(any("expulsado" in n for _cmd, n in c.enviados), "él ve por qué lo expulsaron")
@@ -323,8 +329,8 @@ def probar_farmeo():
     c = jugador(6015)
     correr_carreras(c, 9, reaccion=lambda i: 2.0)
     antitrampa.al_ff59(c, "R2AT teclas=500 inyectadas=480")
-    ok(reglas_de(6015)[-1] == "farmeo" and antitrampa.fue_expulsado(c),
-       "listo automático + teclas inyectadas = farmeo y expulsión")
+    ok(reglas_de(6015)[-1] == "farmeo" and not antitrampa.fue_expulsado(c),
+       "listo automático + teclas inyectadas = farmeo (penalizado, sin expulsión)")
     # ★ 26-nov: tener Cheat Engine ABIERTO no prueba que se use: sólo avisa. Lo que va a la escalera es la
     #   CORRELACIÓN: la herramienta y una alteración del juego en la misma sesión.
     c = jugador(6016)
@@ -345,14 +351,17 @@ def probar_farmeo():
        "una dll vieja que lo manda como «codigo=0x005080B5» también expulsa")
     c = jugador(6019)
     antitrampa.al_ff59(c, "R2AT codigo=0x00494E76 paginas=17 bytes=E9_85_B1_BC_03_00_6A_1D")
-    ok(reglas_de(6019)[-1] == "codigo_modificado" and not antitrampa.fue_expulsado(c),
-       "revés: los otros parches de Ñ2Hock (far, teclado…) sólo avisan")
+    ok(reglas_de(6019)[-1] == "n2hock_permitido" and not antitrampa.fue_expulsado(c),
+       "revés: los otros parches de Ñ2Hock (far, teclado…) sólo se anotan")
     c = jugador(6023)
     antitrampa.al_ff59(c, "R2AT modulo=toolbitpracticeengine_0123456789ab.dll")
     ok(reglas_de(6023)[-1] == "modulo_permitido" and not antitrampa.fue_expulsado(c),
        "revés: el motor de práctica de Ñ2Hock (ToolBitPracticeEngine) no expulsa")
     antitrampa.al_ff59(c, "R2AT modulo=toolbitdll.dll")
-    ok(reglas_de(6023)[-1] == "modulo_prohibido", "…pero el ToolBit de trampas sí")
+    ok(reglas_de(6023)[-1] == "toolbit_abierto" and not antitrampa.fue_expulsado(c),
+       "★ 17-dic: ToolBit cargado, sin usar sus trampas, tampoco (probar_toolbit_abierto.py)")
+    antitrampa.al_ff59(c, "R2AT modulo=speedhack-i386.dll")
+    ok(reglas_de(6023)[-1] == "modulo_prohibido", "…pero el acelerador de Cheat Engine sí")
     c = jugador(6020)
     antitrampa.al_ff59(c, "R2AT gancho=sala va=0x005AEDD4 bytes=E9_27_12_78_03_90_6A_07")
     ok(reglas_de(6020)[-1] == "sala_automatica" and antitrampa.fue_expulsado(c),
