@@ -172,6 +172,20 @@ static void s12v_texto(int x, int y, const char *s)
     if (pintor && s && *s) ((F_S12V_TEXTO)S12VV(0x63B350))(pintor, x, y, 0xFFFFFFFF, (const char *)S12VV(0x873CA0), s);
 }
 
+/* ★ 17-dic: el apodo con el color de su CRAYÓN (nodo+0x214; 0 = ninguno), como en la sala de 6 (0x592618): acá salía
+ *   siempre blanco. La tabla es la que lee el juego en 0x5952C9 — la nuestra, si crayones.c la cambió, o la de fábrica. */
+static void s12v_apodo(const BYTE *nodo, int x, int y)
+{
+    const char *s = (const char *)(nodo + 0x17C);
+    void *pintor = *(void **)S12VV(0x93149C);
+    const DWORD *tabla = *(const DWORD **)S12VV(0x5952C9);               /* (indexada desde 1) */
+    BYTE c = nodo[0x214];
+    if (!pintor || !*s) return;
+    if (!c || (c > 6 && tabla == (const DWORD *)S12VV(0x8820F8))) { s12v_texto(x, y, s); return; }
+    ((void (__cdecl *)(void *, int, int, DWORD, DWORD, const char *, const char *))S12VV(0x63B4B0))(
+        pintor, x, y, tabla[c], 0xFF000000, (const char *)S12VV(0x873CA0), s);
+}
+
 static void s12v_licencia(BYTE *nodo, int x, int y)
 {
     void *padron = *(void **)S12VV(0x931660), *yo = *(void **)S12VV(0x9314B4);
@@ -200,6 +214,9 @@ static float g_s12v_cara_lejos = 1.25f;
 static float g_s12v_z_tarjeta_nombre = 0.4f;
 
 /* (tarjeta_bruma.c, que va incluido después) */
+static int g_s12v_lic_dx = 0, g_s12v_lic_dy = 0;   /* ★ 17-dic: lo que el fondo de la grande corre a la licencia (d3d9_slots.ini) */
+static void bru_licencia_grande(DWORD item, int w, int h, int *dx, int *dy);
+static void bru_asoma_grande(DWORD item, void *h, int *x, int *y, int *w, int *alto);
 static int bru_par_marco(DWORD item, void *h, int *c1, int *c2, int *resto);
 static int bru_par_tarjeta(void *h, int corte, int *c1, int *c2, int *resto);
 static int bru_ajustar_grande(void *h, int *x, int *y, int *w, int *alto, int *corte);
@@ -223,6 +240,7 @@ static void s12v_cuadro_tam(BYTE *spr, int x, int y, int corte, int w, int h, fl
 static void s12v_marco(BYTE *sala, BYTE *nodo, int a, int x, int y, int w, int h)
 {
     static int dicho = 0;
+    g_s12v_lic_dx = g_s12v_lic_dy = 0;
     BYTE marco = nodo[0x1A4];
     void *tabla = *(void **)S12VV(0x931618);
     if (!marco || !tabla) { if (!(dicho & 1)) { dicho |= 1; apuntar("  [sala12_vista] marco: sin marco (%d) o sin tabla", marco); } return; }
@@ -251,6 +269,8 @@ static void s12v_marco(BYTE *sala, BYTE *nodo, int a, int x, int y, int w, int h
     /* ★ 23-oct el Mazino, 16-dic todos los de la tabla: animado como en el asiento (la fila trae el ítem en +4) */
     int c1, c2, resto;
     if (bru_par_marco(*(DWORD *)(fila + 4), spr, &c1, &c2, &resto)) {
+        bru_licencia_grande(*(DWORD *)(fila + 4), w, h, &g_s12v_lic_dx, &g_s12v_lic_dy);
+        bru_asoma_grande(*(DWORD *)(fila + 4), spr, &x, &y, &w, &h);
         s12v_cuadro_tam(spr, x, y, c1, w, h, g_s12v_z_marco, 0xFFFFFFFF);
         if (resto > 2) s12v_cuadro_tam(spr, x, y, c2, w, h, g_s12v_z_marco, ((DWORD)resto << 24) | 0xFFFFFF);
         return;
@@ -475,7 +495,7 @@ static void s12v_chica(BYTE *sala, int a, int x, int y, int equipos, int anfitri
     if (a == anfitrion) s12v_figura(S12_CORTE_ANFITRION, x + 24, y + 4);           /* «Anfitrión» */
     else if (nodo[0x167]) s12v_figura(S12_CORTE_LISTO, x + 22, y + 3);             /* «LISTO» */
     s12v_licencia(nodo, x + 78, y + 2);           /* 9.ª: de vuelta a su lugar (anonimo03: «se sale de la caja») */
-    s12v_texto(x + 6, y + 28, (const char *)(nodo + 0x17C));
+    s12v_apodo(nodo, x + 6, y + 28);
     s12v_spr(sala, 0x170, x + 80, y + 26, s12v_i_dentro(sala, x + 80, y + 26) ? 9 : 8);   /* i (9 = resaltada) */
     int tuerca = s12v_tuerca_visible(sala, a);
     if (tuerca) {                                                                   /* ★ 17-oct: la tuerquita */
@@ -599,7 +619,7 @@ static void __fastcall s12v_tarjetas(BYTE *sala)
         /* ★ 15-oct: el ESPECTADOR de la de 12 está en el lugar 12+k (ESPECTADOR_12.md): su insignia caía en la tira del
          *   color siguiente («1» de otro color, la «tarjeta grande 1 jugador31») ⇒ sin insignia */
         if (mio < 12) s12v_figura(g_s12v_n_insignia0 + color * 12 + mio, S12V_GX + 5, S12V_GY + 5);
-        s12v_licencia(yo, S12V_GX + 118, S12V_GY + 4);
+        s12v_licencia(yo, S12V_GX + 118 + g_s12v_lic_dx, S12V_GY + 4 + g_s12v_lic_dy);
         if (mio == anfitrion) s12v_spr(sala, 0x1CC, S12V_GX + 6, S12V_GY + 131, 14);
         else if (yo[0x167]) s12v_spr(sala, 0x1CC, S12V_GX + 4, S12V_GY + 130, 13);
         /* ★ el adorno del nombre (anonimo03: «falta el que va en mi nombre»): en la barra de abajo, como en el asiento */
@@ -608,7 +628,7 @@ static void __fastcall s12v_tarjetas(BYTE *sala)
          *   cubrir por encima al de color rojo»: el adorno va estirado a toda la barra de abajo de la tarjeta grande */
         (void)barra;
         s12v_tarjeta_nombre(yo, S12V_GX + 2, S12V_GY + 151, S12_GRANDE_W - 4, S12_GRANDE_H - 151 - 2);
-        s12v_texto(S12V_GX + 12, S12V_GY + 160, (const char *)(yo + 0x17C));
+        s12v_apodo(yo, S12V_GX + 12, S12V_GY + 160);
         s12v_spr(sala, 0x170, S12V_GX + 128, S12V_GY + 131, s12v_i_dentro(sala, S12V_GX + 128, S12V_GY + 131) ? 9 : 8);
     }
     s12v_menu_dibujar(sala);                              /* ★ 17-oct: el menú de la tuerquita, arriba de todo */

@@ -37,7 +37,7 @@ def leer(texto):
             c = [x.strip() for x in resto.split(",")]
             a = clase == "asientos"
             out[(CLASE[clase], int(item))] = (int(c[0]), int(c[1]), int(c[2]) if a else 0, 0 if a else FORMA[c[2]],
-                                              0 if a else int(c[3] == "blanco"))
+                                              0 if a else int(c[3] == "blanco")) + (tuple(map(int, c[3:5])) if a and len(c) > 3 else (0, 0))
     return out
 
 
@@ -70,14 +70,14 @@ def main():
         sola, dijo = dll()
         ok(sola == esperada, "la dll, sin archivo al lado, tiene exactamente las líneas de d3d9_slots.ini")
         ok("⚠" not in dijo, "y no le quedó ningún renglón sin entender")
-        ok(sola != {**esperada, (1, 1): (1, 100, 0, 0, 0)}, "control: con una línea de más, la comparación da distinto")
+        ok(sola != {**esperada, (1, 1): (1, 100, 0, 0, 0, 0, 0)}, "control: con una línea de más, la comparación da distinto")
 
         print("2 · el archivo de al lado")
         uno = sorted(k for k in esperada if k[0] == 1)[0][1]
         otra = sorted(k for k in esperada if k[0] == 2)[0][1]
         t, dijo = dll("﻿; nota\n[asientos]\n9900000 = 40, 2500, 6 ; nuevo\r\n%d=0\n# nota\n[tarjetas]\n 9900001=56 , 4000,flama , normal" % uno)
-        ok(t.get((1, 9900000)) == (40, 2500, 6, 0, 0), "agrega un fondo nuevo")
-        ok(t.get((2, 9900001)) == (56, 4000, 0, 2, 0), "agrega una tarjeta (espacios, sin salto de línea al final, con BOM)")
+        ok(t.get((1, 9900000)) == (40, 2500, 6, 0, 0, 0, 0), "agrega un fondo nuevo")
+        ok(t.get((2, 9900001)) == (56, 4000, 0, 2, 0, 0, 0), "agrega una tarjeta (espacios, sin salto de línea al final, con BOM)")
         ok((1, uno) not in t and (2, otra) in t, "con 0 cuadros apaga ESE y ningún otro")
         ok(len(t) == len(esperada) + 1, "los demás siguen de la tabla de fábrica")
         malo = ("[asientos]\n= 3, 4\nhola\n-5 = 3, 400, 1\n9900002 = 99999, 3000, 5\n9900003 = 30, 0, 5\n9900004 = 30, 3000\n"
@@ -86,6 +86,13 @@ def main():
         t, dijo = dll(malo)
         ok(t is not None and set(t) - set(esperada) == {(1, 9900008)}, "9 renglones rotos: se saltan y la línea buena de abajo entra")
         ok(dijo.count("no lo entiendo") == 9, "y cada uno queda anotado con su número (%d)" % dijo.count("no lo entiendo"))
+        t, dijo = dll("[asientos]\n9900010 = 40, 2500, 6, -3, 15 ; corrida\n9900011 = 40, 2500, 6 , 4 ,-5\n"
+                      "9900012 = 40, 2500, 6, 4\n9900013 = 40, 2500, 6, 4, 900\n9900014 = 40, 2500, 6, a, 2\n9900015 = 40, 2500, 6, -, 2\n"
+                      "9900016 = 40, 2500, 6\n")
+        ok(t.get((1, 9900010), ())[-2:] == (-3, 15) and t.get((1, 9900011), ())[-2:] == (4, -5), "la licencia corrida: los dos números, con signo")
+        ok(t.get((1, 9900016), ())[-2:] == (0, 0), "y sin ellos, en su lugar")
+        ok(set(t) - set(esperada) == {(1, 9900010), (1, 9900011), (1, 9900016)} and dijo.count("no lo entiendo") == 4,
+           "control: uno solo, uno enorme o una letra se saltan y se anotan")
         for nombre, b in (("vacío", b""), ("basura", os.urandom(30000)), ("enorme", b"1" * 70000), ("sin fin", b"[asientos]\n15")):
             ok(dll(b)[0] == esperada, "archivo %s: queda la de fábrica" % nombre)
         t, _ = dll("[asientos]\n" + "".join("%d = 10, 1000, 0\n" % (2000000 + i) for i in range(2000)))

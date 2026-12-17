@@ -171,6 +171,9 @@ static DWORD __stdcall bru_color(DWORD crayon)
 /* ── §2 · los Pack de Slot (el fondo del asiento) ── */
 typedef void *(__attribute__((thiscall)) *F_SLM_FILA)(void *mgr, DWORD n);                                 /* 0x50F8C0 */
 static const SLOT_LINEA *g_slm_linea = NULL;   /* la del marco que se acaba de buscar (la consume slm_dibujar) */
+static const SLOT_LINEA *g_slm_puesto = NULL;  /* ★ 17-dic: el que se acaba de dibujar, y dónde (lo consume slm_licencia) */
+static int g_slm_x, g_slm_y;
+#define SLM_Z_PENACHO 0.5f                     /* la de la licencia: delante de la barra del título y detrás de las ventanas */
 
 static void *__fastcall slm_fila(void *mgr, void *nada, DWORD n)
 {
@@ -185,10 +188,47 @@ static void __fastcall slm_dibujar(void *h, void *nada, int x, int y, int corte,
     (void)nada;
     const SLOT_LINEA *l = g_slm_linea;
     g_slm_linea = NULL;
-    if (l && h && bru_cortes(h) > l->cuadros && corte >= 1 && corte <= l->cuadros)
+    if (l && h && bru_cortes(h) > l->cuadros && corte >= 1 && corte <= l->cuadros) {
         bru_mezclar(h, x - l->asoma, y - l->asoma, 1, corte, l->cuadros, l->ms, banderas, 1);
-    else
+        g_slm_puesto = l;
+        g_slm_x = x;
+        g_slm_y = y;
+    } else
         ((F_BRU_DIBUJAR)BRUV(0x683FB0))(h, x, y, corte, banderas);
+}
+
+/* ★ 17-dic · EL ASIENTO DE LA SALA, además, con su PENACHO: la barra del título (hasta y = 40) se dibuja después y tapa lo que el
+ *   fondo asoma por arriba. Si la hoja trae, detrás de sus cuadros, otros tantos recortes (la tira de arriba de cada uno: los
+ *   mismos píxeles, sin más memoria), ésos van por delante de la barra. Las hojas sin ellos, como siempre. */
+static void __fastcall slm_dibujar_asiento(void *h, void *nada, int x, int y, int corte, int banderas)
+{
+    const SLOT_LINEA *l = g_slm_linea;
+    slm_dibujar(h, nada, x, y, corte, banderas);
+    if (!l || g_slm_puesto != l || bru_cortes(h) <= 2 * l->cuadros) return;
+    ((F_BRU_Z)BRUV(0x683F60))(h, 2 * l->cuadros, SLM_Z_PENACHO);
+    bru_mezclar(h, x - l->asoma, y - l->asoma, l->cuadros + 1, 2 * l->cuadros, l->cuadros, l->ms, banderas, 1);
+}
+
+/* ★ 17-dic · LA LICENCIA (con su nivel) CORRIDA: algunos fondos tienen su lugar para ella (el Fénix, el pecho). En la sala
+ *   cada asiento dibuja su fondo, su tarjeta y DESPUÉS la licencia en (x+0x4E, y+1) (0x598E82, licencias.c): si el fondo
+ *   que se acaba de dibujar es el de ESE lugar y su línea lo pide, se corre. Se consume siempre: el asiento que sigue, o
+ *   el mismo sin fondo, quedan como los de fábrica. `xy` = los dos números que se le pasan a 0x413B20. */
+static void __cdecl slm_licencia(int *xy)
+{
+    const SLOT_LINEA *l = g_slm_puesto;
+    g_slm_puesto = NULL;
+    if (!l || xy[0] != g_slm_x + 0x4E || xy[1] != g_slm_y + 1) return;
+    xy[0] += l->lic_x;
+    xy[1] += l->lic_y;
+}
+
+/* el DIJE que se lleva puesto (0x598D89) va en (x+0x50, y+0x17), justo debajo de la licencia, y se dibuja antes: baja con ella */
+static void __fastcall slm_dije(void *h, void *nada, int x, int y, int corte, int banderas)
+{
+    (void)nada;
+    const SLOT_LINEA *l = g_slm_puesto;
+    if (l && x == g_slm_x + 0x50 && y == g_slm_y + 0x17) { x += l->lic_x; y += l->lic_y; }
+    ((F_BRU_DIBUJAR)BRUV(0x683FB0))(h, x, y, corte, banderas);
 }
 
 /* los `call` de una lista, a sus nuevos destinos: si alguno no es el esperado no se toca ninguno */
@@ -264,6 +304,26 @@ static int bru_par_marco(DWORD item, void *h, int *c1, int *c2, int *resto)     
     return 1;
 }
 
+/* ★ y en la tarjeta grande de la sala de 12, donde el asiento va estirado: cuánto se corre, ya estirado */
+static void bru_asoma_grande(DWORD item, void *h, int *x, int *y, int *w, int *alto)
+{
+    /* un fondo que asoma mucho (más de 8 px) no se aplasta dentro del recuadro: el asiento cubre el recuadro y lo que asoma, afuera */
+    const SLOT_LINEA *l = g_bru_base && h ? slots_buscar(SLOT_ASIENTO, item) : NULL;
+    if (!l || l->asoma <= 8 || bru_cortes(h) <= l->cuadros) return;
+    float *tam = (float *)(*(BYTE **)((BYTE *)h + 0x18) + 0x50 + 0x14), sx = *w / 102.0f, sy = *alto / 95.0f;
+    *x -= (int)(l->asoma * sx + 0.5f);
+    *y -= (int)(l->asoma * sy + 0.5f);
+    *w = (int)(tam[0] * sx + 0.5f);
+    *alto = (int)(tam[1] * sy + 0.5f);
+}
+
+static void bru_licencia_grande(DWORD item, int w, int h, int *dx, int *dy)
+{
+    const SLOT_LINEA *l = g_bru_base ? slots_buscar(SLOT_ASIENTO, item) : NULL;
+    *dx = l ? MulDiv(l->lic_x, w, 102) : 0;
+    *dy = l ? MulDiv(l->lic_y, h, 95) : 0;
+}
+
 static void tarjeta_bruma_iniciar(void)
 {
     char ini[MAX_PATH];
@@ -282,9 +342,11 @@ static void tarjeta_bruma_iniciar(void)
     if (bru_mirar(SLM_VA, SLM_DST, 6, "Pack de Slot")) {
         int ok2 = 1;
         for (int i = 0; i < 6; i++)
-            ok2 = ok2 && bru_desviar(SLM_VA[i], SLM_DST[i], i < 3 ? (void *)slm_fila : (void *)slm_dibujar,
+            ok2 = ok2 && bru_desviar(SLM_VA[i], SLM_DST[i], i < 3 ? (void *)slm_fila : i == 5 ? (void *)slm_dibujar_asiento : (void *)slm_dibujar,
                                      i < 3 ? "Pack de Slot: búsqueda del marco" : "Pack de Slot: dibujo del marco");
         if (ok2) apuntar("  [bruma] ★ los Pack de Slot de la tabla se mueven");
+        static const DWORD DIJE[1] = { 0x598D89 };
+        if (ok2 && bru_mirar(DIJE, SLM_DST + 5, 1, "el dije")) bru_desviar(0x598D89, 0x683FB0, (void *)slm_dije, "el dije: baja con la licencia");
     }
     /* las brumas: los 6 se miran primero */
     static const DWORD DIB[4] = { 0x48196C, 0x4819F0, 0x481A70, 0x481BE5 };

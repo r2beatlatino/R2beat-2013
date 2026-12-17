@@ -45,6 +45,9 @@ jobs:
       - name: nada prohibido (bases, cuentas, paks, IPs, rutas personales)
         run: python pruebas/probar_nada_prohibido.py
 
+      - name: crayones (el color del nombre y del círculo que manda el server es el que pinta la dll)
+        run: python pruebas/probar_crayones.py
+
       - name: códigos de ítem que el cliente puede leer (los miles en 0)
         run: python pruebas/probar_codigos_rearmables.py
 
