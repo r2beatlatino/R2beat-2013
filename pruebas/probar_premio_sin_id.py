@@ -20,6 +20,7 @@ import os
 import struct
 import sys
 import tempfile
+import time
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
@@ -52,11 +53,11 @@ def main():
     from servidor.basedatos import db_get_char, db_save_uno
     from servidor.lobby_menu import h_32_ff3a
     from servidor.misiones import MISIONES_SIN_ID_CON_PREMIO as SIN_ID
-    from servidor.misiones import db_create_char, devolver_misiones_sin_pagar
+    from servidor.misiones import db_create_char, db_set_grado, devolver_misiones_sin_pagar
     try:
         shop_catalog.load()
     except OSError:                           # el repo público no trae el shop_lt.txt del juego: alcanza con los dos guantes
-        shop_catalog.CATALOG.update({i: {"name": f"item {i}", "raw": {}} for i in (910003, 920003, 830009, 30009)})
+        shop_catalog.CATALOG.update({i: {"name": f"item {i}", "raw": {}} for i in (910003, 920003, 830009, 30009, 1010076, 1020077)})
         shop_catalog._LOADED = True
         lobby_menu.enviar_myrecord = lambda *_a, **_k: None      # sin catálogo no hay MyRecord que armar
     items = lambda u: {int(e["id"] if isinstance(e, dict) else e) for e in db_get_char(u).get("inventory") or []}
@@ -87,23 +88,49 @@ def main():
     casos = {11810: ([0x10, 0x20, 0x30], [], [0x10], [0, 1, 0]), 11811: ([0x30, 0x40], [], [0x40], [0, 0, 0]),
              11812: ([0x10, 0x30], [0x30], [0x10, 0x30], [0, 3, 0]),                     # CONTROL: cobró
              11813: ([0x10, 0x40, 0x100], [], [0x10, 0x40, 0x100], [0, 1, 1]),           # CONTROL: no son de éstas
-             11814: ([0x04, 0x02], [], [0x02], [3, 0, 0])}                               # el Anillo, con Ritmo y King hechas
+             11814: ([0x04, 0x02], [], [0x02], [2, 0, 0]),                               # el Anillo y King (id 120) sin cobrar
+             11815: ([0x04, 0x02, 0x03], [0x04, 120], [0x02, 0x03, 0x04], [4, 0, 0])}    # CONTROL: King y el Anillo, cobrados
     from servidor.misiones import db_add_mision
     for u, (hechas, cobradas, _, _) in casos.items():
         db_create_char(u, {"char_id": 130900, "nick": f"dev{u}", "parts": []})
         ch = db_get_char(u)
         ch["misiones_mascaras"], ch["premios_items"] = list(hechas), list(cobradas)
         db_save_uno(u, ch)
-        db_add_mision(u, 120 if u == 11814 else -1)
+        if u in (11814, 11815):
+            db_set_grado(u, 120, "B")
+        db_add_mision(u, 120 if u in (11814, 11815) else -1)
+    db_create_char(11816, {"char_id": 130900, "nick": "tuto", "parts": []})
+    db_set_grado(11816, 10, "B")                   # CONTROL: el tutorial sin rank S no da ítem, y eso no es una deuda
+    db_add_mision(11816, 10)
     dev = devolver_misiones_sin_pagar()
-    revisar(sorted(dev) == [(11810, 0x20), (11810, 0x30), (11811, 0x30), (11814, 0x04)], f"devueltas: {dev}")
+    revisar(sorted(dev) == [(11810, 0x20), (11810, 0x30), (11811, 0x30), (11814, 0x03), (11814, 0x04)], f"devueltas: {dev}")
     for u, (_, _, quedan, nib) in casos.items():
         ch = db_get_char(u)
         revisar((sorted(ch.get("misiones_mascaras") or []), list(ch["mision_nibbles"])) == (sorted(quedan), nib),
                 f"{u}: quedan {ch.get('misiones_mascaras')} nibbles {ch['mision_nibbles']} (tiene que ser {quedan} {nib})")
+    revisar("120" not in db_get_char(11814).get("misiones_grado", {}) and db_get_char(11815)["misiones_grado"] == {"120": "B"},
+            "a King sin cobrar se le saca también el grado (si no, el login la repinta); CONTROL: al que cobró, no")
+    revisar(db_get_char(11816)["misiones_grado"] == {"10": "B"}, "CONTROL: el tutorial sin rank S queda como estaba")
     revisar(devolver_misiones_sin_pagar() == [], "la segunda pasada no toca a nadie (ni a los que cobraron en §1)")
     s = fin(11810, 0x30)
     revisar(910003 in items(11810) and exp_wire(s) == 4000, "y al rehacerla, cobra")
+
+    print("\n── 5 · Batalla con King (id 120): los Ojos Ahumados, 7 días")
+    from servidor import lobby_tienda
+    if lobby_menu.enviar_myrecord is not lobby_tienda.enviar_myrecord:
+        lobby_tienda.enviar_myrecord = lobby_menu.enviar_myrecord
+    for u, cid, it in ((11820, 130900, 1010076), (11821, 130901, 1020077)):
+        db_create_char(u, {"char_id": cid, "nick": f"king{u}", "parts": []})
+        s = _St(u)
+        lobby_tienda.h_12_ff125(s, 0x125, b"\x78S\x00\x00")
+        e = [x for x in db_get_char(u)["inventory"] if int(x["id"]) == it]
+        dias = (e[0]["exp"] - time.time()) / 86400 if e else 0
+        revisar(items(u) == {it} and 6.9 < dias < 7.1 and any(c == 0x126 and struct.pack("<I", it) in d for c, d in s.enviados),
+                f"{'mujer' if cid & 1 else 'hombre'}: recibe {items(u)} por {dias:.0f} días, y sale en el cartel")
+        antes = db_get_char(u)["inventory"]
+        lobby_tienda.h_12_ff125(_St(u), 0x125, b"\x78S\x00\x00")
+        revisar(db_get_char(u)["inventory"] == antes, "repetida no vuelve a pagar")
+    revisar(devolver_misiones_sin_pagar() == [], "y el que cobró no vuelve a «no hecha» en el próximo arranque")
 
     print("\n── 4 · la clave del cobro")
     revisar(not set(SIN_ID) & {m[0] for m in MISIONES_2013 if m[0]}, "ninguna máscara de éstas coincide con un id de misión")
