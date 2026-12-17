@@ -39,6 +39,8 @@ Los «Pack de Slot» (el fondo del asiento) y los «Slot para Game ID» (la tarj
 
 - **Agregar uno**: sus paks, su fila en `slotpack.txt` / `namecard.xml` y la tienda, como siempre, y una línea en
   `fuente/d3d9_slots.ini`. El motor (`tarjeta_bruma.c`) no se toca. Vale para la sala de 6 y para la de 12.
+- Un asiento acepta **dos números más** (`… , 12, -3, 15`): cuánto se corre la licencia con su nivel mientras lo lleva
+  puesto (a la derecha y para abajo). En la sala de 6 y en la tarjeta grande de la de 12. Sin ellos, donde la pone el juego.
 - La tabla va **adentro** de la dll (`#embed`). Si al lado de la dll hay un `d3d9_slots.ini`, sus líneas agregan o
   reemplazan: así llega un fondo nuevo sin compilar. Con `0` cuadros el ítem queda quieto.
 - Un renglón que no se entiende se salta y queda anotado en `d3d9_proxy.log` (`[slots]`).

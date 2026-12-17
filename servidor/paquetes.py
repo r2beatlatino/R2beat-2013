@@ -88,7 +88,7 @@ def _marca_circulo(occ):
         return b""
     from .catalogo import color_circulo_de                                # noqa: PLC0415
     c = color_circulo_de(usn)
-    return bytes([0x5E, 0x41 + (c & 0x0F)]) if c else b""
+    return bytes([0x5E, 0x41 + (c & 0x1F)]) if c else b""   # (17-dic: era & 0x0F y del 16 en adelante salia otro color)
 
 def build_ff81_progreso(a):
     """S->C FF81 de AVANCE: fija [player+0x335] = a (selector 0, f3=1)."""

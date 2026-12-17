@@ -938,16 +938,23 @@ static void licencias_iniciar(void)
     if (!lic_pisar_call(0x413B42, 0x413360, lic_icono, "el dibujo del ícono")) return;
     int quien = 0;
     if (!g_lic_por_nivel) {
-        /* de quién es cada ícono: el slot, el panel y la fila de 6 (stub: mov [g_lic_fila],edi · jmp 0x413B20) */
+        /* de quién es cada ícono: el slot, el panel y la fila de 6 (stub: mov [g_lic_fila],edi · slm_licencia(&x) ·
+         * jmp 0x413B20). ★ 17-dic: slm_licencia (tarjeta_bruma.c) la corre si el fondo del asiento lo pide (d3d9_slots.ini) */
         static const BYTE e_slot[6] = { 0x8D, 0x81, 0xC4, 0x1F, 0x00, 0x00 };      /* 0x44B3E0 lea eax,[ecx+1FC4] */
         if (!memcmp(LICV(0x44B3E0), e_slot, 6) && lic_pisar_call(0x44B424, 0x44B1E0, lic_slot, "el slot")) quien |= 1;
         if (lic_pisar_call(0x44B766, 0x44B430, lic_panel, "el panel")) quien |= 2;
-        g_lic_stub = (BYTE *)VirtualAlloc(NULL, 16, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+        g_lic_stub = (BYTE *)VirtualAlloc(NULL, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
         if (g_lic_stub) {
             BYTE *q = g_lic_stub;
             *q++ = 0x89; *q++ = 0x3D; *(DWORD *)q = (DWORD)&g_lic_fila; q += 4;             /* mov [g_lic_fila],edi */
+            *q++ = 0x51;                                                                    /* push ecx */
+            *q++ = 0x8D; *q++ = 0x44; *q++ = 0x24; *q++ = 0x08;                             /* lea eax,[esp+8] = &x (y le sigue) */
+            *q++ = 0x50;                                                                    /* push eax */
+            *q++ = 0xE8; *(int *)q = (int)((DWORD)slm_licencia - ((DWORD)q + 4)); q += 4;   /* call slm_licencia */
+            *q++ = 0x83; *q++ = 0xC4; *q++ = 0x04;                                          /* add esp,4 */
+            *q++ = 0x59;                                                                    /* pop ecx */
             *q++ = 0xE9; *(int *)q = (int)((DWORD)LICV(0x413B20) - ((DWORD)q + 4)); q += 4;  /* jmp 0x413B20 */
-            FlushInstructionCache(GetCurrentProcess(), g_lic_stub, 16);
+            FlushInstructionCache(GetCurrentProcess(), g_lic_stub, 32);
             if (lic_pisar_call(0x598E82, 0x413B20, g_lic_stub, "la fila de 6")) quien |= 4;
         }
         /* ★ 07-dic: quién la tiene = los bits 0x08/0x10 del rel6, en las dos llamadas a 0x484A40 que saben de quién es.

@@ -1,6 +1,7 @@
 /* slots_tabla.c — LA TABLA de los fondos animados: `d3d9_slots.ini`, una línea por ítem (16-dic-2026)
  *
- *   [asientos]   código = cuadros, milésimas de la vuelta, px que asoma          (los «Pack de Slot»)
+ *   [asientos]   código = cuadros, milésimas de la vuelta, px que asoma [, x, y]  (los «Pack de Slot»; x, y = cuánto se
+ *                corre, con ESE fondo puesto, la licencia con su nivel: -3, 15 = 3 a la izquierda y 15 para abajo)
  *   [tarjetas]   código = cuadros, milésimas, bruma|flama, blanco|normal         (los «Slot para Game ID»)
  *
  * ★ La misma tabla va ADENTRO de la dll (`#embed`, el `d3d9_slots.ini` de esta carpeta) ⇒ un cliente sin el archivo anda igual.
@@ -11,7 +12,7 @@
 
 enum { SLOT_ASIENTO = 1, SLOT_TARJETA = 2 };
 enum { SLOT_BRUMA = 1, SLOT_FLAMA = 2 };
-typedef struct { DWORD item; int clase, cuadros, ms, asoma, forma, blanco; } SLOT_LINEA;
+typedef struct { DWORD item; int clase, cuadros, ms, asoma, forma, blanco, lic_x, lic_y; } SLOT_LINEA;
 
 #define SLOTS_TOPE 1024
 static SLOT_LINEA g_slots[SLOTS_TOPE];
@@ -40,6 +41,23 @@ static int slots_numero(const char **p, const char *fin)
     while (q < fin && *q >= '0' && *q <= '9' && cifras < 9) { n = n * 10 + (*q++ - '0'); cifras++; }
     *p = q;
     return cifras ? n : -1;
+}
+
+/* como slots_numero, con signo y optativo: 1 si hay un número (en *n), 0 si ya no queda nada, -1 si hay otra cosa */
+static int slots_corrida(const char **p, const char *fin, int *n)
+{
+    const char *q = *p;
+    while (q < fin && (*q == ' ' || *q == '\t')) q++;
+    if (q >= fin) return 0;
+    if (*q != ',') return -1;
+    for (q++; q < fin && (*q == ' ' || *q == '\t'); q++) { }
+    int menos = q < fin && *q == '-';
+    if (menos) q++;
+    if (q >= fin || *q < '0' || *q > '9') return -1;
+    *n = slots_numero(&q, fin);
+    if (menos) *n = -*n;
+    *p = q;
+    return 1;
 }
 
 static int slots_dice(const char *p, const char *fin, const char *palabra)
@@ -76,6 +94,9 @@ static void slots_leer(const char *txt, int largo, const char *de_donde)
             if (clase == SLOT_ASIENTO) {
                 l.asoma = slots_numero(&p, q);
                 ok = ok && (l.cuadros == 0 || (l.asoma >= 0 && l.asoma <= 40));
+                int hay = ok && l.cuadros ? slots_corrida(&p, q, &l.lic_x) : 0;                /* los dos o ninguno */
+                if (hay) ok = hay == 1 && slots_corrida(&p, q, &l.lic_y) == 1 && l.lic_x >= -60 && l.lic_x <= 60 &&
+                              l.lic_y >= -60 && l.lic_y <= 60;
             } else {
                 l.forma = slots_dice(p, q, "bruma") ? SLOT_BRUMA : slots_dice(p, q, "flama") ? SLOT_FLAMA : 0;
                 l.blanco = slots_dice(p, q, "blanco");

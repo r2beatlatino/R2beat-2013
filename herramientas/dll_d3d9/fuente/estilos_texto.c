@@ -19,7 +19,9 @@
 
 #define EST_MARCA(n) (0xFEA5C000u | (DWORD)(n))
 #define EST_ES(c) (((c) & 0xFFFFFFE0u) == 0xFEA5C000u)
-#define EST_N 18                 /* len(crayon_crear.ESTILOS) */
+#define EST_N 20                 /* len(crayon_crear.ESTILOS) */
+
+#include "letras_fenix.c"        /* ★ 17-dic: la letra de fuego (anim 7) */
 
 /* ★ 24-oct (anonimo03: «los colores, 1 a 1 con los slot ID Mazino y los últimos que añadimos; la única excepción el
  *   arcoíris»): 0..8 = un color por slot (los 6 de la Bruma / Slot Mazino y azul, verde, magenta de la Flama) — el
@@ -46,6 +48,9 @@ static const struct { DWORD letra, brillo, borde; int anim; } g_est[EST_N] = {
     { 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFF2A2A, 6 },   /* 15 Crayón Ola Roja */
     { 0xFFFFFFFF, 0xFFFF2828, 0xFF3F0A0A, 6 },   /* 16 Crayón Zafira Rojo/Blanco (letra Forum, OFL) */
     { 0xFFEAF8FF, 0xFF1E9BFF, 0xFF07263F, 6 },   /* 17 Crayón Tecno Azul (letra R2 Tecno Black = Orbitron Black, OFL) */
+    /* ★ 17-dic, el pedido «Fénix»: anim 7 = letras_fenix.c (acá van sólo los colores de repuesto, si la letra propia falla) */
+    { 0xFFCDBBFF, 0xFF501EBE, 0xFF1A0648, 7 },   /* 18 Fénix, el nombre: morado azulado */
+    { 0xFFFF6E6E, 0xFF96081A, 0xFF600410, 7 },   /* 19 Fénix, el círculo: rojo */
 };
 static const DWORD g_est_pal[EST_N][3] = {
     [11] = { 0xFF9B2CE0, 0xFF2D5BFF, 0xFFD7A6FF },
@@ -82,8 +87,12 @@ static const struct { const char *cara; int peso, tam; } g_est_letra[EST_N] = {
      *   use only» y Ethnocentric, sin permiso para juegos) se cambiaron por éstas, elegidas por Eñeños. */
     [16] = { "Forum", 400, 112 },
     [17] = { "R2 Tecno Black", 400, 75 },
+    /* las más parecidas a las de la imagen entre las que trae Windows (medido: fenix/letras) */
+    [18] = { "Segoe UI", 700, 124 },
+    [19] = { "Franklin Gothic Medium", 400, 106 },
 };
 #include "fuentes_propias.h"
+static const unsigned char g_est_lf[EST_N] = { [18] = 1, [19] = 2, };       /* anim 7: qué renglón de g_lf, + 1 */
 static const unsigned char g_est_intenso[EST_N] = { [15] = 1, };   /* ★ Wardrobe: halo intenso */
 static const struct { DWORD letra2, borde2; int ms; float ola; int respira, golpe; } g_est_alt[EST_N] = {
     [15] = { 0xFF141414, 0, 4500, 0.350f, 1, 0 },   /* 15 Crayón Ola Roja */
@@ -195,6 +204,7 @@ static const signed char g_est_aro2[4][2] = { {-2,0},{2,0},{0,-2},{0,2} };
 #define EL_LADO 512              /* la textura del caché                                                    */
 #define EL_MAX 160               /* entradas del caché                                                      */
 #define EL_FUENTES 10
+#define EL_ANCHO_MAS 8           /* la letra de fuego: hasta cuántos px más ancha que la del juego         */
 
 typedef struct {
     DWORD clave;
@@ -204,6 +214,8 @@ typedef struct {
     int dx;                      /* ★ Wardrobe: cuánto correr para centrar por la tinta (estilos nuevos)    */
     BYTE *capas;                 /* w×h×4: relleno, halo, 2.ª capa, 3.ª capa (según el brillo; 0..255)      */
     long long compuesto;         /* el ms del último compuesto (los animados se recomponen si cambió)      */
+    int px, py;                  /* el margen a la izquierda y arriba (la letra de fuego lleva más)        */
+    LF_FORMA *lf;                /* ★ la letra de fuego: de dónde nacen las llamas                         */
 } EL_ENT;
 
 static EL_ENT g_elc[EL_MAX];
@@ -231,7 +243,8 @@ static void el_colores_fijos(int n, float *le, float *br)
     }
 }
 
-static int el_animado(int n) { (void)n; return 1; }   /* el destello recorre todos (y los arcoíris dan la vuelta) */
+/* el destello recorre todos (y los arcoíris dan la vuelta): cada cuadro. La de fuego, a ~35 por segundo */
+static int el_toca(const EL_ENT *e, long long ms) { return e->lf ? ms - e->compuesto >= LF_CADA || ms < e->compuesto : ms != e->compuesto; }
 
 /* un desenfoque de caja de radio 1 (3×3), `veces` pasadas, sobre bytes */
 static void el_caja(BYTE *a, BYTE *tmp, int W, int H, int veces)
@@ -296,7 +309,7 @@ static void el_halo(BYTE *o, const BYTE *rel, BYTE *tmp, int w, int h, int pasad
 }
 
 /* arma las capas del texto: 1 si salió */
-static int el_armar(EL_ENT *e, const char *s, int alto)
+static int el_armar(EL_ENT *e, const char *s, int alto, int ancho)
 {
     WCHAR ws[256], cara[64];
     int nw = id_a_ancho(s, ws, 256);                    /* (126) UTF-8 o 1252, como el juego (antes 949 y la de Windows) */
@@ -309,7 +322,19 @@ static int el_armar(EL_ENT *e, const char *s, int alto)
     MultiByteToWideChar(CP_ACP, 0, nom, -1, cara, 64);
     HDC dc = CreateCompatibleDC(NULL);
     if (!dc) return 0;
-    int lf = alto * tam / 100;
+    int lf = alto * tam / 100, fuego = g_est_lf[e->n];
+    if (fuego) {                                            /* más grande que la del juego, pero sin pisar a los de al lado */
+        for (lf = (alto * tam + 50) / 100; lf > alto; lf--) {
+            HFONT q = CreateFontW(-lf * EL_SS, 0, 0, 0, peso, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS,
+                                  CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, cara);
+            HGDIOBJ v = SelectObject(dc, q);
+            SIZE z = { 0, 0 };
+            GetTextExtentPoint32W(dc, ws, nw, &z);
+            SelectObject(dc, v);
+            DeleteObject(q);
+            if (z.cx <= (ancho + EL_ANCHO_MAS) * EL_SS) break;
+        }
+    }
     HFONT f = CreateFontW(-lf * EL_SS, 0, 0, 0, peso, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS,
                           CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, cara);
     HGDIOBJ viejo = SelectObject(dc, f);
@@ -324,8 +349,10 @@ static int el_armar(EL_ENT *e, const char *s, int alto)
     }
     SIZE t = { 0, 0 };
     GetTextExtentPoint32W(dc, ws, nw, &t);
-    int pad = EL_PAD * EL_SS;
-    int W = ((t.cx + 2 * pad + EL_SS - 1) / EL_SS) * EL_SS, H = ((t.cy + 2 * pad + EL_SS - 1) / EL_SS) * EL_SS;
+    e->px = fuego ? LF_PAD : EL_PAD;
+    e->py = EL_PAD;                                          /* (la de fuego también: el renglón ya trae su aire arriba) */
+    int pad = e->px * EL_SS, pady = e->py * EL_SS;
+    int W = ((t.cx + 2 * pad + EL_SS - 1) / EL_SS) * EL_SS, H = ((t.cy + 2 * pady + EL_SS - 1) / EL_SS) * EL_SS;
     int w = W / EL_SS, h = H / EL_SS;
     if (t.cx <= 0 || w > EL_LADO || h > EL_LADO / 4) { SelectObject(dc, viejo); DeleteObject(f); DeleteDC(dc); return 0; }
     BITMAPINFO bi;
@@ -350,12 +377,33 @@ static int el_armar(EL_ENT *e, const char *s, int alto)
     ZeroMemory(bits, (SIZE_T)W * H * 4);
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, RGB(255, 255, 255));
-    TextOutW(dc, pad, pad, ws, nw);
+    TextOutW(dc, pad, pady, ws, nw);
     GdiFlush();
     BYTE *tmp = m + W * H, *filo = m + 2 * W * H;
     for (int i = 0; i < W * H; i++) m[i] = ((BYTE *)bits)[i * 4 + 1];
     SelectObject(dc, vbm); DeleteObject(bm);
     SelectObject(dc, viejo); DeleteObject(f); DeleteDC(dc);
+
+    if (fuego) {                                             /* ★ la letra de fuego arma sus propias capas */
+        float *d1 = (float *)HeapAlloc(GetProcessHeap(), 0, (SIZE_T)W * H * 4), *d2 = (float *)HeapAlloc(GetProcessHeap(), 0, (SIZE_T)W * H * 4);
+        e->lf = (LF_FORMA *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(LF_FORMA));
+        int bien = d1 && d2 && e->lf;
+        if (bien) lf_armar(e->lf, m, capas, d1, d2, w, h, fuego - 1, e->clave);
+        if (d1) HeapFree(GetProcessHeap(), 0, d1);
+        if (d2) HeapFree(GetProcessHeap(), 0, d2);
+        HeapFree(GetProcessHeap(), 0, m);
+        if (!bien) {
+            if (e->lf) HeapFree(GetProcessHeap(), 0, e->lf);
+            e->lf = NULL;
+            HeapFree(GetProcessHeap(), 0, capas);
+            return 0;
+        }
+        e->w = w; e->h = h;
+        e->tw = t.cx / EL_SS; e->th = t.cy / EL_SS;
+        e->dx = 0;
+        e->capas = capas;
+        return 1;
+    }
 
     /* las puntas redondeadas: suavizar (≈ σ 0,32 px finales) y recortar lo que pasa el umbral, con borde suave */
     el_caja(m, tmp, W, H, 1);
@@ -391,6 +439,11 @@ static int el_armar(EL_ENT *e, const char *s, int alto)
 /* compone el color de la entrada en la textura en memoria, para el ms `ms` (premultiplicado: ONE / INVSRCALPHA) */
 static void el_componer(EL_ENT *e, long long ms)
 {
+    if (e->lf) {                                              /* ★ la letra de fuego */
+        static float luz[EL_LADO * (EL_LADO / 4) * 2];
+        lf_componer(e->lf, e->capas, g_est_lf[e->n] - 1, ms, luz, (unsigned *)&g_el_px[e->ay * EL_LADO + e->ax], EL_LADO);
+        goto listo;
+    }
     float le[3], br[3];
     el_colores_fijos(e->n, le, br);
     float fase = (float)(ms % EST_MS_ARCOIRIS) / EST_MS_ARCOIRIS;
@@ -481,6 +534,7 @@ static void el_componer(EL_ENT *e, long long ms)
             g_el_px[(e->ay + y) * EL_LADO + e->ax + x] = px;
         }
     }
+listo:
     if (e->ax < g_el_sucio.left) g_el_sucio.left = e->ax;
     if (e->ay < g_el_sucio.top) g_el_sucio.top = e->ay;
     if (e->ax + e->w > g_el_sucio.right) g_el_sucio.right = e->ax + e->w;
@@ -490,7 +544,10 @@ static void el_componer(EL_ENT *e, long long ms)
 
 static void el_vaciar(void)
 {
-    for (int i = 0; i < g_elc_n; i++) if (g_elc[i].capas) HeapFree(GetProcessHeap(), 0, g_elc[i].capas);
+    for (int i = 0; i < g_elc_n; i++) {
+        if (g_elc[i].capas) HeapFree(GetProcessHeap(), 0, g_elc[i].capas);
+        if (g_elc[i].lf) HeapFree(GetProcessHeap(), 0, g_elc[i].lf);
+    }
     g_elc_n = 0; g_el_cx = g_el_cy = g_el_fila = 0;
 }
 
@@ -502,7 +559,7 @@ static DWORD el_clave(const char *s, int n, int alto)
     return f;
 }
 
-static EL_ENT *el_buscar(const char *s, int n, int alto)
+static EL_ENT *el_buscar(const char *s, int n, int alto, int ancho)
 {
     DWORD k = el_clave(s, n, alto);
     for (int i = 0; i < g_elc_n; i++) if (g_elc[i].clave == k && g_elc[i].n == n) return &g_elc[i];
@@ -510,7 +567,7 @@ static EL_ENT *el_buscar(const char *s, int n, int alto)
     ZeroMemory(&nueva, sizeof(nueva));
     nueva.clave = k;
     nueva.n = n;
-    if (!el_armar(&nueva, s, alto)) return NULL;
+    if (!el_armar(&nueva, s, alto, ancho)) return NULL;
     /* el lugar en la textura: estantes; si no entra, se vacía todo (lo de pantalla se rearma solo) */
     if (g_el_cx + nueva.w > EL_LADO) { g_el_cx = 0; g_el_cy += g_el_fila; g_el_fila = 0; }
     if (g_elc_n >= EL_MAX || g_el_cy + nueva.h > EL_LADO) {
@@ -707,13 +764,13 @@ static int el_texto(void *xfont, int x, int y, const char *s, int n, const RECT 
     }
     RECT r = { x, y, x, y };
     ((X_TEXTO)fv[14])(xfont, NULL, s, -1, &r, 0x400 /* CALCRECT */ | 0x100 /* NOCLIP */, 0xFFFFFFFF);
-    EL_ENT *e = el_buscar(s, n, alto);
+    EL_ENT *e = el_buscar(s, n, alto, r.right - r.left);
     if (!e) return 0;
     long long ms = est_ms();
-    if (el_animado(n) && ms != e->compuesto) el_componer(e, ms);
+    if (el_toca(e, ms)) el_componer(e, ms);
     el_subir();
-    int gx = x + ((r.right - r.left) - e->tw) / 2 - EL_PAD - e->dx;
-    int gy = y + ((r.bottom - r.top) - e->th) / 2 - EL_PAD;
+    int gx = x + ((r.right - r.left) - e->tw) / 2 - e->px - e->dx;
+    int gy = y + ((r.bottom - r.top) - e->th) / 2 - e->py;
     el_dibujar(dev, e, gx, gy, rec);
     return 1;
 }
