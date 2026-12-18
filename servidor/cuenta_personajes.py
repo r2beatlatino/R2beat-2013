@@ -325,6 +325,18 @@ def eligiendo(usn):
     return int(usn or 0) in ELIGIENDO
 
 
+def juego_nuevo(usn):
+    """★ 18-dic: el launcher abrió una sesión (un juego NUEVO): se borra la marca `ELIGIENDO` que pudo dejar un juego
+    anterior que dijo HOLA y se cerró sin elegir. Si no, el próximo juego que no diga HOLA recibe la ficha vacía y cae
+    en la pantalla de crear con su personaje guardado. -> True si había una marca vieja."""
+    usn = int(usn or 0)
+    if usn not in ELIGIENDO:
+        return False
+    ELIGIENDO.discard(usn)
+    log("LOGIN", f"  · usn={usn}: le quedaba la marca del selector de un juego anterior -> borrada")
+    return True
+
+
 def leer_sesion(p):
     """`[usn:u32][vcode:u64]` -> (usn, cuenta, ranura, resto) si la sesión vale; (None, None, 0, b"") si no."""
     if len(p) < 12:
