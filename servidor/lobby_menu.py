@@ -264,6 +264,29 @@ def h_01_ff04(st, cmd, data):
         #   que no se resuelve hoy; queda dicho para que nadie lo descubra de nuevo.
         # ⛔ Esto NO toca los 203 repetidos que YA existen: sólo corta la sangría. Qué hacer con
         #    los viejos lo decide anonimo03 (renombrarlos no es gratis).
+        # ═══════════════════════════════════════════════════════════════════════════════════════
+        # ⛔⛔ EL FRENO: UNA CUENTA QUE YA TIENE PERSONAJE NO CREA ENCIMA — 2026-12-18
+        # ═══════════════════════════════════════════════════════════════════════════════════════
+        # `db_create_char` reescribe la fila ENTERA (chars) y BORRA las hijas (inventario, ropa, misiones, lecciones,
+        # premios). Si el juego llega a la pantalla de crear con un `usn` que ya tiene personaje —el selector que no
+        # se dibujó, o la ficha vacía por un `ELIGIENDO` viejo— crear le pisaba todo. Medido en prod: 6 personajes
+        # pisados entre el 3 y el 17-dic (el más grande, 16,9 M de exp y 579 ítems); se devolvieron desde el respaldo.
+        # ⇒ No se escribe NADA. Se contesta como si hubiera salido bien y se empuja el mismo FF136 de abajo: el juego
+        #   hace la «recarga corta», vuelve a entrar y la ficha le trae SU personaje (por eso se le saca el
+        #   `ELIGIENDO`: si no, la ficha volvería vacía y caería otra vez acá).
+        _usn = int(getattr(st, "usn", 0) or 0)
+        _ya = db_get_char(_usn) if _usn else None
+        if _ya and (_ya.get("nick") or "").strip():
+            from .cuenta_personajes import ELIGIENDO
+            ELIGIENDO.discard(_usn)
+            log("LOBBY", f"  ⛔⛔ CREATE_CHAR FRENADO: usn={_usn} ya tiene a {_ya.get('nick')!r} "
+                         f"(exp {int(_ya.get('exp', 0) or 0)}) y pidió crear {char.get('nick')!r} — NO se escribe nada; "
+                         f"recarga corta para que entre con el suyo")
+            st.send_ff55(0x04, build_create_ack(char),
+                         name=f"CREATE frenado (ya tiene {_ya.get('nick')!r}): ack sin escribir")
+            st.send_ff55(0x136, b"\x00", name="FF136 push status=0 (recarga: entra con su personaje)")
+            return
+
         _nick_nuevo = (char.get("nick", "") or "").strip()
         _duenos = [u for u in db_uids_por_nick(_nick_nuevo) if u != getattr(st, "usn", 0)]
         if _duenos:

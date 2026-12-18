@@ -919,6 +919,13 @@ def handle_login(conn, addr):
                         log("LOGIN", f"  ⛔ LAUNCHER PASE rechazado usn={_usn_pase}: {_cerr}")
                         continue
                     _vc = sesion_abrir(_usn_pase)
+                    # ★ 18-dic: un juego NUEVO arranca sin la marca del selector. La dejaba un juego anterior que dijo
+                    #   HOLA y se cerró sin ELEGIR: quedaba puesta horas y el próximo juego —si no decía HOLA— recibía la
+                    #   ficha VACÍA y caía en la pantalla de crear con su personaje guardado (medido: 17 h y 3 min).
+                    #   El juego con selector vuelve a decir HOLA enseguida (necesita esta sesión para decirlo), y el
+                    #   «Cambiar de personaje» y el ELEGIR reconectan con su vcode, no pasan por acá.
+                    from .cuenta_personajes import juego_nuevo
+                    juego_nuevo(_usn_pase)
                     conn.sendall(resp_login_launcher(_usn_pase, _vc, ok=True))
                     log("LOGIN", f"  ★★ LAUNCHER PASE OK -> usn={_usn_pase}, "
                                  f"sesion abierta (vcode de {_vc.bit_length()} bits)")
