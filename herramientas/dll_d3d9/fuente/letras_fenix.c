@@ -175,15 +175,13 @@ static void lf_lengua(const LF_FORMA *f, float *l, float x0, float y0, float alt
         }
 }
 
-/* el cuadro del instante `ms`, premultiplicado A8R8G8B8, en `sale` (`paso` = píxeles por renglón). `l` = w×h×2 prestados */
-static void lf_componer(const LF_FORMA *f, const unsigned char *capas, int cual, long long ms, float *l, unsigned *sale, int paso)
+/* las lenguas de este instante, en `l` (w×h×2). 0 = no lleva (y `l` no se toca) */
+static int lf_lenguas(const LF_FORMA *f, const LF_COLOR *c, long long ms, float *l)
 {
-    const LF_COLOR *c = &g_lf[cual];
-    int w = f->w, h = f->h, n = w * h;
-    const unsigned char *letra = capas, *filo = capas + n, *aro = capas + 2 * n, *canal = capas + 3 * n, *halo = capas + 4 * n;
-    float T = (float)(ms % 3600000) / 1000.0f;                 /* (una vuelta por hora: los float no pierden finura) */
+    int w = f->w, n = w * f->h;
+    if (!c->fuego || !f->np) return 0;
     for (int i = 0; i < 2 * n; i++) l[i] = 0;
-    if (c->fuego && f->np) {
+    {
         int focos = 2 + w / 7;                                 /* cada foco prende UNA lengua, descansa y prende otra en otro lado */
         for (int i = 0; i < focos; i++) {
             int ciclo = 760 + (int)(lf_azar(f->semilla, (unsigned)i, 1) % 900u);
@@ -198,45 +196,28 @@ static void lf_componer(const LF_FORMA *f, const unsigned char *capas, int cual,
             lf_lengua(f, l, f->px[p], f->py[p], 3.6f + 3.6f * g * g, 1.9f + 1.1f * z, (z - 0.36f) * 3.2f, u);
         }
     }
-    for (int x = 0; x < w; x++) {
-        float zona = lf_ruido((float)x * 0.085f + 40, T * 0.95f, f->semilla + 11);   /* el resplandor respira por zonas */
-        float vida = c->f_halo * (0.62f + 0.62f * lf_suave((zona - 0.18f) / 0.64f));
-        for (int y = 0; y < h; y++) {
-            int i = y * w + x;
-            float r[3] = { 0, 0, 0 }, a = 0;
-#define LF_SOBRE(col, al, tapa) do { float q_ = (al), t_ = q_ * (tapa); if (q_ > 1) q_ = 1; if (t_ > 1) t_ = 1;                    \
-            for (int z = 0; z < 3; z++) r[z] = (col)[z] * q_ + r[z] * (1 - t_); a = t_ + a * (1 - t_); } while (0)
-            LF_SOBRE(c->halo, (float)halo[i] / 255.0f * 0.80f * vida, 0.62f);        /* luz: tapa menos de lo que suma */
-            float la = l[2 * i], lb = l[2 * i + 1];
-            if (la > 0.004f) {
-                float q[3], k = lb * 2;
-                for (int z = 0; z < 3; z++)
-                    q[z] = k > 1 ? c->lengua[1][z] + (c->lengua[0][z] - c->lengua[1][z]) * (k - 1) : c->lengua[2][z] + (c->lengua[1][z] - c->lengua[2][z]) * k;
-                LF_SOBRE(q, la * 0.95f, 0.75f);
-            }
-            LF_SOBRE(c->canal, (float)canal[i] / 255.0f * (c->fuego ? 0.55f : 0.70f), 1);
-            LF_SOBRE(c->aro, (float)aro[i] / 255.0f * 0.96f, 1);
-            if (letra[i]) {
-                float yy = f->y1 > f->y0 ? (float)(y - f->y0) / (float)(f->y1 - f->y0) : 0.5f, q[3];
-                yy = yy < 0 ? 0 : yy > 1 ? 1 : yy;
-                /* el moteado: dos ruidos que suben a distinto paso; apretado, para que sean manchas y no niebla */
-                float R = 0.6f * lf_ruido((float)x * 0.34f, (float)y * 0.21f + T * 1.15f, f->semilla + 5) +
-                          0.4f * lf_ruido((float)x * 0.62f + 9, (float)y * 0.40f + T * 2.10f, f->semilla + 6);
-                float m = lf_suave((R - 0.40f) / 0.34f) * c->mancha * (0.45f + 0.55f * yy);
-                for (int z = 0; z < 3; z++) {
-                    q[z] = c->arriba[z] + (c->abajo[z] - c->arriba[z]) * lf_suave(yy);
-                    q[z] += (c->brasa[z] - q[z]) * m;
-                }
-                LF_SOBRE(q, (float)letra[i] / 255.0f, 1);
-                LF_SOBRE(c->filo, (float)filo[i] / 255.0f * (c->fuego ? 0.50f : 0.34f) * (1 - 0.55f * yy), 1);
-            }
-#undef LF_SOBRE
-            unsigned px = (unsigned)(a * 255 + 0.5f) << 24;
-            for (int z = 0; z < 3; z++) { float v = r[z] + 0.5f; px |= (unsigned)(v > 255 ? 255 : v) << (16 - 8 * z); }
-            sale[y * paso + x] = px;
-        }
-    }
-    if (c->fuego && f->np) {                                   /* las chispas: un punto que sube y se apaga */
+    return 1;
+}
+
+/* la altura dentro de la tinta, 0 arriba .. 1 abajo */
+static float lf_alto(const LF_FORMA *f, int y)
+{
+    float yy = f->y1 > f->y0 ? (float)(y - f->y0) / (float)(f->y1 - f->y0) : 0.5f;
+    return yy < 0 ? 0 : yy > 1 ? 1 : yy;
+}
+
+/* el resplandor de la columna `x`: respira por zonas */
+static float lf_vida(const LF_FORMA *f, const LF_COLOR *c, int x, float T)
+{
+    float zona = lf_ruido((float)x * 0.085f + 40, T * 0.95f, f->semilla + 11);
+    return c->f_halo * (0.62f + 0.62f * lf_suave((zona - 0.18f) / 0.64f));
+}
+
+/* las chispas: un punto que sube y se apaga */
+static void lf_chispas(const LF_FORMA *f, const LF_COLOR *c, long long ms, unsigned *sale, int paso)
+{
+    int w = f->w, h = f->h;
+    if (c->fuego && f->np) {
         int chispas = 1 + w / 34;
         for (int i = 0; i < chispas; i++) {
             int ciclo = 1500 + (int)(lf_azar(f->semilla, (unsigned)i, 21) % 1300u);
@@ -261,4 +242,51 @@ static void lf_componer(const LF_FORMA *f, const unsigned char *capas, int cual,
             }
         }
     }
+}
+
+/* el cuadro del instante `ms`, premultiplicado A8R8G8B8, en `sale` (`paso` = píxeles por renglón). `l` = w×h×2 prestados
+ * (★ en el juego va la de letras_rapidas.c, que da lo mismo; ésta es el patrón y la de repuesto) */
+static void lf_componer(const LF_FORMA *f, const unsigned char *capas, int cual, long long ms, float *l, unsigned *sale, int paso)
+{
+    const LF_COLOR *c = &g_lf[cual];
+    int w = f->w, h = f->h, n = w * h, lenguas = lf_lenguas(f, c, ms, l);
+    const unsigned char *letra = capas, *filo = capas + n, *aro = capas + 2 * n, *canal = capas + 3 * n, *halo = capas + 4 * n;
+    float T = (float)(ms % 3600000) / 1000.0f;                 /* (una vuelta por hora: los float no pierden finura) */
+    for (int x = 0; x < w; x++) {
+        float vida = lf_vida(f, c, x, T);
+        for (int y = 0; y < h; y++) {
+            int i = y * w + x;
+            float r[3] = { 0, 0, 0 }, a = 0;
+#define LF_SOBRE(col, al, tapa) do { float q_ = (al), t_ = q_ * (tapa); if (q_ > 1) q_ = 1; if (t_ > 1) t_ = 1;                    \
+            for (int z = 0; z < 3; z++) r[z] = (col)[z] * q_ + r[z] * (1 - t_); a = t_ + a * (1 - t_); } while (0)
+            LF_SOBRE(c->halo, (float)halo[i] / 255.0f * 0.80f * vida, 0.62f);        /* luz: tapa menos de lo que suma */
+            float la = lenguas ? l[2 * i] : 0, lb = lenguas ? l[2 * i + 1] : 0;
+            if (la > 0.004f) {
+                float q[3], k = lb * 2;
+                for (int z = 0; z < 3; z++)
+                    q[z] = k > 1 ? c->lengua[1][z] + (c->lengua[0][z] - c->lengua[1][z]) * (k - 1) : c->lengua[2][z] + (c->lengua[1][z] - c->lengua[2][z]) * k;
+                LF_SOBRE(q, la * 0.95f, 0.75f);
+            }
+            LF_SOBRE(c->canal, (float)canal[i] / 255.0f * (c->fuego ? 0.55f : 0.70f), 1);
+            LF_SOBRE(c->aro, (float)aro[i] / 255.0f * 0.96f, 1);
+            if (letra[i]) {
+                float yy = lf_alto(f, y), q[3];
+                /* el moteado: dos ruidos que suben a distinto paso; apretado, para que sean manchas y no niebla */
+                float R = 0.6f * lf_ruido((float)x * 0.34f, (float)y * 0.21f + T * 1.15f, f->semilla + 5) +
+                          0.4f * lf_ruido((float)x * 0.62f + 9, (float)y * 0.40f + T * 2.10f, f->semilla + 6);
+                float m = lf_suave((R - 0.40f) / 0.34f) * c->mancha * (0.45f + 0.55f * yy);
+                for (int z = 0; z < 3; z++) {
+                    q[z] = c->arriba[z] + (c->abajo[z] - c->arriba[z]) * lf_suave(yy);
+                    q[z] += (c->brasa[z] - q[z]) * m;
+                }
+                LF_SOBRE(q, (float)letra[i] / 255.0f, 1);
+                LF_SOBRE(c->filo, (float)filo[i] / 255.0f * (c->fuego ? 0.50f : 0.34f) * (1 - 0.55f * yy), 1);
+            }
+#undef LF_SOBRE
+            unsigned px = (unsigned)(a * 255 + 0.5f) << 24;
+            for (int z = 0; z < 3; z++) { float v = r[z] + 0.5f; px |= (unsigned)(v > 255 ? 255 : v) << (16 - 8 * z); }
+            sale[y * paso + x] = px;
+        }
+    }
+    lf_chispas(f, c, ms, sale, paso);
 }

@@ -257,6 +257,12 @@ LAPICES_APODO.update({1000164: 31})
 COLORES_APODO = 32
 LAPICES_CIRCULO.update({1000165: 22})
 COLORES_CIRCULO = 23
+# ★ 28-dic · la letra eléctrica (dll letras_electricas.c, estilos 20..27): Cursivo azul y rosa (letra Playball), Medieval azul
+#   y rosa (letra MedievalSharp). Mismo «van JUNTOS» con la dll.
+LAPICES_APODO.update({1000361 + i: 32 + i for i in range(4)})
+COLORES_APODO = 36
+LAPICES_CIRCULO.update({1000365 + i: 23 + i for i in range(4)})
+COLORES_CIRCULO = 27
 
 
 def _vigente(ch, item):

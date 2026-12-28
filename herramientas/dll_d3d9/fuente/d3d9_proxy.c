@@ -2652,7 +2652,9 @@ static int escribir_bytes(DWORD va, const BYTE *espera, const BYTE *nuevo, int n
 #include "resumen.c"              /* ★ 29-nov: el resumen de la carrera para el espectador — usa cartel12.c y pausa_barra.c */
 #include "refresh_sala.c"         /* ★ 04-dic: el icono del Refresh en la lista de salas (la marca «[R] » del server) — después de pausa_barra.c */
 #include "circulo_color.c"        /* ★ 23-oct: los crayones de círculo — el nombre del círculo de color por una marca (CRAYONES_MAZINO.md) */
+#include "medir_cache.c"         /* ★ 28-dic: el ancho de un texto se mide una vez (GetDC/ReleaseDC por nombre y por cuadro) — después de circulo_color.c */
 #include "crayones.c"             /* ★ 23-oct: los crayones del ID Mazino — 12 colores de apodo (CRAYONES_MAZINO.md) */
+#include "nombres_carrera.c"      /* ★ 28-dic: los nombres con estilo, vivos en la carrera (usa los tres de arriba) */
 #include "selector.c"             /* ★ 25-oct: «Elige tu personaje» encima de la creación (SELECTOR_PERSONAJE.md) — después de top5.c */
 #include "cielo_ancho.c"          /* ★ 26-oct: el cielo de las pistas en pantalla ancha, como Steam (CIELO_ANCHO.md) */
 #include "nombres_cortados.c"     /* ★ 28-oct: (127) el corte de textos sumaba los comienzos: «Musica..» en vez de «Musica 12 [Boyfri..» */
@@ -2676,6 +2678,7 @@ static int escribir_bytes(DWORD va, const BYTE *espera, const BYTE *nuevo, int n
 #include "isla_fx.c"               /* ★ 17-nov: la capa 4 de la isla: nuestros sombreadores (APAGADA de fábrica; después de sala_alfa.c e isla_hora.c) */
 #include "npc_globos.c"          /* ★ 29-nov: los globos de los NPC de la sala de Navidad (después de isla_fx.c: usa sus typedefs; los llama fx_present) */
 #include "carteles_anim.c"       /* ★ 05-dic: los carteles del resultado animados (después de isla_fx.c: comparte su gancho de carga) */
+#include "hojas_al_usar.c"        /* ★ 28-dic: cada fondo se carga al usarlo (la sala cargaba los 492 MB) — después de isla_fx.c */
 
 /* ── ★★ el refresco del monitor donde esta la ventana ─────────────────────── */
 static int hz_del_monitor(HWND h)
@@ -2939,10 +2942,12 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD razon, LPVOID reservado)
     selector_iniciar();
     /* ★ los crayones de círculo: el nombre del círculo de color (marca ^+letra que pone el server). [circulo_color] activo=0 */
     circulo_color_iniciar();
+    medir_cache_iniciar();        /* ★ 28-dic · [medir_cache] activo=0 lo apaga */
     /* ★ los estilos de letra de los crayones (contorno grueso, arcoíris animado). [estilos_texto] activo=0 lo apaga. */
     estilos_texto_iniciar();
     /* ★ los crayones del ID Mazino: 12 colores de apodo. [crayones] activo=0 lo apaga. */
     crayones_iniciar();
+    nombres_carrera_iniciar();       /* ★ 28-dic: después de los estilos y los crayones */
     /* ★ 04-dic: el icono del Refresh en la lista de salas. [refresh_sala] activo=0 lo apaga. */
     refresh_sala_iniciar();
     /* ★ (132) el buscador y el carrito de la tienda. [tienda] activo=0 lo apaga. */
@@ -2972,6 +2977,8 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD razon, LPVOID reservado)
     isla_fx_iniciar();
     /* ★ 05-dic: los carteles del resultado animados. DESPUÉS de isla_fx (comparten el gancho de 0x641620). Paso 1: sólo la sonda. */
     carteles_anim_iniciar();
+    /* ★ 28-dic: los fondos se cargan al usarlos. DESPUÉS de isla_fx (comparten el gancho de 0x641620). [hojas_al_usar] activo=0 lo apaga. */
+    hojas_al_usar_iniciar();
 
     apuntar("modo de pantalla: %s",
             g_cambiar_real ? "enganchado (el 16 -> 32 esta cubierto)"

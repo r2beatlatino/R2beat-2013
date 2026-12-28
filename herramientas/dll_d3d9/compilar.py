@@ -42,7 +42,7 @@ def main():
             shutil.copy(os.path.join(FUENTE, f), tmp)
         marcas = ["-DR2_SIN_TEMPORADA"] if prod else []
         r = subprocess.run([zig, "cc", "-target", "x86-windows-gnu", "-shared", "-O2", "-s", *marcas, "-o", "d3d9.dll",
-                            "d3d9_proxy.c", "d3d9.def", "-lkernel32", "-luser32", "-lgdi32"],
+                            "d3d9_proxy.c", "ficha.rc", "d3d9.def", "-lkernel32", "-luser32", "-lgdi32"],
                            cwd=tmp, capture_output=True, text=True)
         dll = os.path.join(tmp, "d3d9.dll")
         if r.returncode or not os.path.isfile(dll):

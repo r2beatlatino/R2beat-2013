@@ -5713,6 +5713,9 @@ ANTITRAMPA_DLL_MD5 = {
     "943a32333609",                   # 17-dic: la Lucky Star sin el logo NB ni los huevos (cibercafe.c) y sin alas ajenas en el armario (alas_propias.c)
     "9ac21c6f1d49",                   # 17-dic: la pose de pareja normal, también con los asientos al revés (pareja_poses.c)
     "b829d57245b1",                   # 28-dic: los fondos y crayones 15xxxxx pasan a 10001xx (d3d9_slots.ini, crayones.c)
+    "0055f374c738",                   # 28-dic: cada fondo se carga al usarlo, no todos al entrar a la sala (hojas_al_usar.c)
+    "7c8681274e3e",                   # 28-dic: los crayones Eléctricos (letras_electricas.c, estilos 20..27)
+    "bde35b405212",                   # 28-dic: la sala entra rápido: portadas al mostrarlas y cada archivo se busca una vez (hojas_al_usar.c)
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.
