@@ -32,7 +32,7 @@ static const DWORD g_cra_nuevos[][2] = {
     { 1000997, 28 },   /* ★ 29-nov Wardrobe: Crayón Ola Roja */
     { 1000998, 29 },   /*                     Crayón Zafira Rojo/Blanco (letra Forum) */
     { 1000795, 30 },   /*                     Crayón Tecno Azul (letra R2 Tecno Black) · era 1001000 (30-nov) */
-    { 1500010, 31 },   /* ★ 17-dic Crayón Fénix Morado (la letra de fuego) */
+    { 1000164, 31 },   /* ★ 17-dic Crayón Fénix Morado (la letra de fuego) */
 };
 #define CRA_NUEVOS 8
 static DWORD g_cra_tabla[CRA_COLORES + 4] = {

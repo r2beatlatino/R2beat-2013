@@ -253,9 +253,9 @@ LAPICES_APODO.update({1000997: 28, 1000998: 29, 1000795: 30})
 COLORES_APODO = 31
 # ★ 17-dic · la letra de fuego del «Fénix» (dll letras_fenix.c, estilos 18 y 19): el nombre en morado azulado y el círculo
 #   en rojo. Mismo «van JUNTOS» con la dll.
-LAPICES_APODO.update({1500010: 31})
+LAPICES_APODO.update({1000164: 31})
 COLORES_APODO = 32
-LAPICES_CIRCULO.update({1500011: 22})
+LAPICES_CIRCULO.update({1000165: 22})
 COLORES_CIRCULO = 23
 
 

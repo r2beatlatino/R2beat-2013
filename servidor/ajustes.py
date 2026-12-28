@@ -5712,6 +5712,7 @@ ANTITRAMPA_DLL_MD5 = {
     "362a7e51d38e",                   # 17-dic: las hojas comprimidas de la interfaz mezclan su transparencia (hojas_dds.c)
     "943a32333609",                   # 17-dic: la Lucky Star sin el logo NB ni los huevos (cibercafe.c) y sin alas ajenas en el armario (alas_propias.c)
     "9ac21c6f1d49",                   # 17-dic: la pose de pareja normal, también con los asientos al revés (pareja_poses.c)
+    "b829d57245b1",                   # 28-dic: los fondos y crayones 15xxxxx pasan a 10001xx (d3d9_slots.ini, crayones.c)
 }
 #   Los R2Beat.exe aceptados: el que deja `herramientas/receta_exe.py` (MD5_ESPERADO). Al cambiar la receta, sumá el
 #   nuevo acá y dejá el anterior mientras haya jugadores con él.
