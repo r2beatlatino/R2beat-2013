@@ -10,6 +10,7 @@ lo encuentra y no aparece en el inventario. Además `p2` es de 16 bits: `código
 
     §1 los crayones del server (`catalogo.LAPICES_APODO` / `LAPICES_CIRCULO`) se pueden rearmar
     §2 los de la dll (`g_cra_nuevos` de `crayones.c`) también, y son los mismos que los del server
+    §3 los fondos de `d3d9_slots.ini`, y los crayones, son de tipo 10: si no, el juego no los marca (28-dic)
     ⟲ el control al revés: 1001000..1001003 (los del Wardrobe del 29-nov) NO se pueden rearmar
 
     python pruebas/probar_codigos_rearmables.py
@@ -62,10 +63,24 @@ chequear("todos se pueden rearmar %s" % (malos(dll) or ""), not malos(dll))
 chequear("cada uno con el mismo color que en el server",
          all(catalogo.LAPICES_APODO.get(c) == e for c, e in dll.items()))
 
+print("§3 los fondos, las tarjetas y los crayones pueden quedar MARCADOS (28-dic)")
+# El cliente saca el tipo del código (0x50E0B0: código % 10.000.000 // 100.000) y sólo guarda «en uso» los de tipo 10
+# (0x48E830). Un 15xxxxx se ponía, pero nunca quedaba marcado en el armario.
+def sin_marca(codigos):
+    return sorted(c for c in codigos if c % 10_000_000 // 100_000 != 10)
+
+
+tabla = open(os.path.join(RAIZ, "herramientas", "dll_d3d9", "fuente", "d3d9_slots.ini"), encoding="utf-8").read()
+fondos = {int(c) for c in re.findall(r"(?m)^(\d+)\s*=", tabla)}
+chequear("la tabla de los fondos se lee (%d)" % len(fondos), len(fondos) > 80)
+chequear("todos son de tipo 10 %s" % (sin_marca(fondos | srv | set(dll)) or ""), not sin_marca(fondos | srv | set(dll)))
+chequear("y se pueden rearmar %s" % (malos(fondos) or ""), not malos(fondos))
+
 print("⟲ el control al revés")
 chequear("1001000..1001003 NO se pueden rearmar (el cliente lee 1000000..1000003)",
          [rearmado(c) for c in range(1001000, 1001004)] == list(range(1000000, 1000004)))
 chequear("un código de 8 cifras con los miles en 0 sí (11000686, el slot animado)", rearmado(11000686) == 11000686)
+chequear("un 15xxxxx SÍ se detecta (y un 10xxxxx y un 110xxxxx pasan)", sin_marca({1500000, 1000154, 11000074}) == [1500000])
 chequear("uno que no entra en 16 bits tampoco (660000000)", rearmado(660000000) is None)
 
 print("\n%s" % ("→ TODO BIEN" if all(ok) else "→ ⛔ ALGO FALLA"))
