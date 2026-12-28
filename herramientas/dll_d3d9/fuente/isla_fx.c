@@ -1839,6 +1839,8 @@ static void fx_samp_sacar(void *dev)
 /* ★ 05-dic: el gancho lo COMPARTE carteles_anim.c (los carteles del resultado animados): si isla_fx está apagado lo
  *   pone él, y entonces lo de la isla no corre (g_fx_usa_carga = 0). */
 static void ca_textura_cargada(BYTE *obj);
+static int hu_saltar(BYTE *obj, BYTE *nombre, void *mem);     /* ★ 28-dic: hojas_al_usar.c (se incluye más abajo) */
+static void hu_cargada(BYTE *obj, void *mem);
 static int g_fx_usa_carga = 0;
 static void fx_textura_cargada(BYTE *obj)
 {
@@ -1866,7 +1868,8 @@ static void fx_textura_cargada(BYTE *obj)
                 idx >= 0 ? "  ★ en el perfil" : "");
     }
     /* ★ turno 9 · los MIPS: cada textura de la isla (rnr_ui_bg/front/) con su cadena entera, en el mismo formato.
-     *   La del juego NO se suelta (podría tener el puntero guardado en otro lado): son ~6,5 MB, una vez.
+     *   La del juego se suelta acá mismo: recién la creó 0x641620 y sólo está en este vector. ★ 28-dic: antes no se soltaba, creyendo que
+     *   era una vez; con la SALA pasa en cada entrada (115 texturas, ~10 MB por sala que no volvían nunca).
      *   ★ 30-nov: y las de la SALA DE NAVIDAD que están en el perfil (sólo ésas: el resto de la sala, como siempre). */
     if (g_fx_mips && g_fx_activo && primero && ultimo > primero && !IsBadReadPtr(primero, sizeof(void *))
         && (CompareStringA(LOCALE_INVARIANT, NORM_IGNORECASE, ruta, 16, "rnr_ui_bg/front/", 16) == CSTR_EQUAL
@@ -1875,7 +1878,7 @@ static void fx_textura_cargada(BYTE *obj)
             void *tx = *pp;
             if (!tx || IsBadReadPtr(tx, sizeof(void *))) continue;
             void *nueva = fx_mips_armar(tx);
-            if (nueva) { *pp = nueva; g_fx_n_mips++; }
+            if (nueva) { *pp = nueva; g_fx_n_mips++; fx_soltar(tx); }   /* ★ 28-dic: estamos en la carga, nadie más la tiene */
             else g_fx_mips_no++;
         }
     }
@@ -1923,10 +1926,12 @@ static void fx_textura_cargada(BYTE *obj)
 static char __fastcall fx_cargar(void *obj, void *edx, void *nombre, void *mem)
 {
     (void)edx;
+    if (hu_saltar((BYTE *)obj, (BYTE *)nombre, mem)) return 1;
     char r = g_fx_cargar_real(obj, NULL, nombre, mem);
     if (r) {
         if (g_fx_usa_carga) fx_textura_cargada((BYTE *)obj);
         ca_textura_cargada((BYTE *)obj);
+        hu_cargada((BYTE *)obj, mem);
     }
     return r;
 }

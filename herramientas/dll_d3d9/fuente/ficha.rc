@@ -1,0 +1,31 @@
+// ficha.rc — LA FICHA DE LA DLL (28-dic-2026): lo que Windows muestra en Propiedades → Detalles, y lo primero que mira un antivirus.
+// Dice de quién es, qué hace y dónde está el código. Al publicar una versión nueva se cambia la fecha de los cuatro renglones de versión.
+#pragma code_page(65001)
+1 VERSIONINFO
+FILEVERSION 2026,12,28,1
+PRODUCTVERSION 2026,12,28,1
+FILEFLAGSMASK 0x3f
+FILEFLAGS 0
+FILEOS 0x40004
+FILETYPE 2
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "0c0a04b0"
+    BEGIN
+      VALUE "CompanyName", "Eñeños"
+      VALUE "FileDescription", "Mejoras de R2Beat Latino: gráficos, interfaz y rendimiento"
+      VALUE "FileVersion", "2026.12.28.1"
+      VALUE "InternalName", "d3d9"
+      VALUE "OriginalFilename", "d3d9.dll"
+      VALUE "ProductName", "R2Beat Latino"
+      VALUE "ProductVersion", "2026.12.28.1"
+      VALUE "LegalCopyright", "Eñeños. Sin fines de lucro."
+      VALUE "Comments", "Código fuente: https://github.com/r2beatlatino/R2beat-2013"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0c0a, 1200
+  END
+END

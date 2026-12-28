@@ -21,7 +21,7 @@
 #define CRA_EST_ITEM0 1000701    /* crayon_crear.APODO_EST0 */
 #define CRA_EST_COLOR0 13        /* crayon_crear.COLOR_APODO_EST0 */
 #define CRA_EST_VIEJOS 11       /* 1000701..711: el rango no crece (1000712.. son de círculo) */
-#define CRA_COLORES 31
+#define CRA_COLORES 35
 /* ★ R2 Banner Studio: los crayones nuevos (ítem -> color de apodo) */
 static const DWORD g_cra_nuevos[][2] = {
     { 1000985, 24 },
@@ -33,8 +33,9 @@ static const DWORD g_cra_nuevos[][2] = {
     { 1000998, 29 },   /*                     Crayón Zafira Rojo/Blanco (letra Forum) */
     { 1000795, 30 },   /*                     Crayón Tecno Azul (letra R2 Tecno Black) · era 1001000 (30-nov) */
     { 1000164, 31 },   /* ★ 17-dic Crayón Fénix Morado (la letra de fuego) */
+    { 1000361, 32 }, { 1000362, 33 }, { 1000363, 34 }, { 1000364, 35 },   /* ★ 28-dic Eléctrico: Cursivo azul y rosa, Medieval azul y rosa */
 };
-#define CRA_NUEVOS 8
+#define CRA_NUEVOS 12
 static DWORD g_cra_tabla[CRA_COLORES + 4] = {
     0xFF7FC05C, 0xFFF36767, 0xFF50C2EC, 0xFFA9A9A9, 0xFFC175E9, 0xFFFFBF5A,      /* 1..6  los de fábrica */
     0xFFFFD45C, 0xFFFB37A9, 0xFF00FFD5, 0xFFFFFFFF, 0xFF9B2CE0, 0xFFFF2626,      /* 7..12 Mazino: dorado, rosa,
@@ -44,6 +45,7 @@ static DWORD g_cra_tabla[CRA_COLORES + 4] = {
     EST_MARCA(11), EST_MARCA(12), EST_MARCA(13), EST_MARCA(14),
     EST_MARCA(15), EST_MARCA(16), EST_MARCA(17),   /* ★ Wardrobe: Ola Roja, Zafira, Tecno Azul */
     EST_MARCA(18),                                 /* ★ Fénix */
+    EST_MARCA(20), EST_MARCA(21), EST_MARCA(22), EST_MARCA(23),   /* ★ Eléctrico */
     0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF };                           /* (colchón: nunca basura) */
 
 /* los 22 lectores: dónde está el disp32, y a qué apuntaba (la tabla, o la tabla − 4) */
